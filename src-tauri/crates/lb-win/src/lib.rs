@@ -8,6 +8,7 @@
 mod audio;
 mod caret;
 mod desktop;
+mod files;
 mod foreground;
 mod hook;
 mod inject;
@@ -20,6 +21,7 @@ pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
     cursor_area, open_target, paste_into, reveal,
 };
+pub use files::{Drive, drives, pick_folder, recycle};
 pub use foreground::{RunningApp, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use layout::{Layout, key_chars, layouts};

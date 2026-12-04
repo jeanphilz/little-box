@@ -23,6 +23,10 @@
       <symbol id="i-remap" viewBox="0 0 24 24"><path d="M4 8h13M14 4.5 17.5 8 14 11.5M20 16H7M10 12.5 6.5 16 10 19.5" /></symbol>
       <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" /></symbol>
       <symbol id="i-launcher" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></symbol>
+      <symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 13h16M13 5v8M17.5 16h.01M14.5 16h.01" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V18H3z" /></symbol>
+      <symbol id="i-reveal" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8M17 14v5H5V7h5" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6" /></symbol>
       <symbol id="i-general" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="6.5" />
         <circle cx="12" cy="12" r="2.2" />
@@ -70,6 +74,14 @@
           <button type="button" class="nav-item" data-module="launcher" data-i18n-label="launcher.title">
             <svg class="line-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
             <span data-i18n="launcher.title"></span>
+          </button>
+        </div>
+
+        <div class="nav-group" role="group" aria-labelledby="group-system">
+          <p class="nav-title" id="group-system" data-i18n="group.system"></p>
+          <button type="button" class="nav-item" data-module="disk" data-i18n-label="disk.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-disk" /></svg>
+            <span data-i18n="disk.title"></span>
           </button>
         </div>
 
@@ -137,6 +149,17 @@
                   <svg class="line-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
                   <strong data-i18n="launcher.title"></strong>
                   <span data-i18n="launcher.about"></span>
+                </button>
+              </div>
+            </div>
+
+            <h2 class="cards-title" data-i18n="group.system"></h2>
+            <div class="cards">
+              <div class="module" data-for="disk">
+                <button type="button" class="card-open" data-module="disk">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-disk" /></svg>
+                  <strong data-i18n="disk.title"></strong>
+                  <span data-i18n="disk.about"></span>
                 </button>
               </div>
             </div>
@@ -467,6 +490,81 @@
                 </details>
               </div>
             </div>
+          </section>
+
+          <section class="view" id="view-disk" hidden>
+            <header class="view-header">
+              <div class="view-title"><h1 data-i18n="disk.title"></h1></div>
+              <p data-i18n="disk.about"></p>
+              <p class="hint" data-i18n="disk.hint"></p>
+            </header>
+
+            <div class="panel" id="disk-start">
+              <h2 data-i18n="disk.choose"></h2>
+              <div id="disk-places" class="places"></div>
+              <button type="button" id="disk-pick" class="lb-btn" data-i18n="disk.folder"></button>
+            </div>
+
+            <div class="panel line" id="disk-progress" role="status" hidden>
+              <span id="disk-advance"></span>
+              <button type="button" id="disk-cancel" class="lb-btn" data-i18n="disk.cancel"></button>
+            </div>
+
+            <p id="disk-message" class="error" role="alert" hidden></p>
+
+            <div id="disk-result" hidden>
+              <div class="disk-bar">
+                <nav id="disk-crumbs" class="crumbs" dir="ltr" data-i18n-label="disk.path"></nav>
+                <span id="disk-total"></span>
+                <button type="button" id="disk-reveal" class="lb-btn" data-i18n="disk.reveal"></button>
+              </div>
+
+              <div class="panel">
+                <div id="disk-map" class="disk-map" dir="ltr" role="img" data-i18n-label="disk.map"></div>
+                <p id="disk-hover" class="disk-hover" dir="auto"></p>
+                <div class="legend">
+                  <span><i class="family" data-family="media"></i><span data-i18n="disk.media"></span></span>
+                  <span><i class="family" data-family="programs"></i><span data-i18n="disk.programs"></span></span>
+                  <span><i class="family" data-family="documents"></i><span data-i18n="disk.documents"></span></span>
+                  <span><i class="family" data-family="other"></i><span data-i18n="disk.otherTypes"></span></span>
+                </div>
+              </div>
+              <p id="disk-errors" class="hint" hidden></p>
+
+              <div class="columns">
+                <div class="column">
+                  <details class="panel" open>
+                    <summary><h2 data-i18n="disk.contents"></h2></summary>
+                    <ul id="disk-list" class="disk-list"></ul>
+                  </details>
+                </div>
+                <div class="column">
+                  <details class="panel">
+                    <summary><h2 data-i18n="disk.types"></h2></summary>
+                    <ul id="disk-types" class="disk-list"></ul>
+                  </details>
+                  <details class="panel">
+                    <summary><h2 data-i18n="disk.largest"></h2></summary>
+                    <ul id="disk-largest" class="disk-list"></ul>
+                  </details>
+                </div>
+              </div>
+
+              <button type="button" id="disk-new" class="lb-btn disk-new" data-i18n="disk.again"></button>
+            </div>
+
+            <dialog id="disk-confirm" class="confirm" aria-labelledby="disk-confirm-title">
+              <form method="dialog">
+                <h2 id="disk-confirm-title" data-i18n="disk.confirmTitle"></h2>
+                <p><strong id="disk-confirm-path" dir="ltr"></strong></p>
+                <p id="disk-confirm-size"></p>
+                <p class="hint" data-i18n="disk.confirmHint"></p>
+                <div class="segmented">
+                  <button class="lb-btn" value="cancel" data-i18n="disk.keep" autofocus></button>
+                  <button class="lb-btn lb-btn-solid" value="trash" data-i18n="disk.trash"></button>
+                </div>
+              </form>
+            </dialog>
           </section>
 
           <section class="view" id="view-general" hidden>

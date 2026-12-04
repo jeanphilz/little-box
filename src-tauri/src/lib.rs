@@ -3,6 +3,7 @@
 
 mod config_store;
 mod desktop;
+mod disk;
 mod engine;
 mod i18n;
 mod index;
@@ -67,6 +68,13 @@ pub fn run() {
             tools::launcher_web,
             tools::launcher_copy,
             tools::clear_history,
+            disk::disk_drives,
+            disk::disk_pick,
+            disk::disk_scan,
+            disk::disk_cancel,
+            disk::disk_view,
+            disk::disk_reveal,
+            disk::disk_trash,
         ])
         .on_window_event(|window, event| {
             if window.label() != settings::WINDOW {
@@ -84,8 +92,12 @@ pub fn run() {
                 {
                     app.exit(0);
                 }
-                // Fenêtre fermée pendant un test du clavier : il s'arrête.
-                WindowEvent::Destroyed => settings::capture_keys(app, false),
+                // Fenêtre fermée : le test du clavier s'arrête et l'analyse du
+                // disque libère sa mémoire.
+                WindowEvent::Destroyed => {
+                    settings::capture_keys(app, false);
+                    disk::release(app);
+                }
                 _ => {}
             }
         })
@@ -95,6 +107,7 @@ pub fn run() {
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);
+            app.manage(disk::DiskState::default());
             tray::build(app.handle())?;
             tools::start(app.handle());
             if first_run {

@@ -878,6 +878,318 @@ input[type="file"] {
   }
 }
 
+/* ---------- Espace disque ---------- */
+
+/* Couleurs des familles, vérifiées pour le daltonisme dans les deux thèmes. */
+:root {
+  --fam-media: #257de0;
+  --fam-programs: #f47230;
+  --fam-documents: #00b894;
+  --fam-other: #c9c9c4;
+  --fam-other-ink: #0b0b0b;
+}
+
+:root.dark {
+  --fam-media: #338ced;
+  --fam-programs: #e76624;
+  --fam-documents: #00a888;
+  --fam-other: #4a4a46;
+  --fam-other-ink: #ffffff;
+}
+
+[data-family="media"] { background: var(--fam-media); color: #ffffff; }
+[data-family="programs"] { background: var(--fam-programs); color: #ffffff; }
+[data-family="documents"] { background: var(--fam-documents); color: #ffffff; }
+[data-family="other"] { background: var(--fam-other); color: var(--fam-other-ink); }
+
+i.family {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 6px;
+  border-radius: 3px;
+}
+
+#disk-start h2 {
+  margin-bottom: 14px;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  color: var(--lb-ink-primary);
+  text-align: start;
+  cursor: pointer;
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-c);
+}
+
+.place:hover {
+  background: var(--lb-bg-hover);
+}
+
+.place small {
+  overflow: hidden;
+  color: var(--lb-ink-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Barre de proportion : `--share` va de 0 à 1. */
+.share {
+  display: block;
+  height: 5px;
+  margin-top: 4px;
+  overflow: hidden;
+  background: var(--lb-line-soft);
+  border-radius: 999px;
+}
+
+.share::before {
+  content: "";
+  display: block;
+  width: calc(var(--share) * 100%);
+  height: 100%;
+  background: var(--lb-ink-secondary);
+  border-radius: 999px;
+}
+
+.disk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.crumbs {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.crumbs .link:disabled {
+  color: var(--lb-ink-primary);
+  text-decoration: none;
+  cursor: default;
+}
+
+.crumbs .separator {
+  color: var(--lb-ink-secondary);
+}
+
+.link {
+  padding: 0;
+  color: var(--lb-ink-primary);
+  font-weight: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.disk-map {
+  position: relative;
+  height: clamp(240px, 46vh, 460px);
+  overflow: hidden;
+}
+
+.tile {
+  position: absolute;
+  overflow: hidden;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.tile:hover {
+  outline: 2px solid var(--lb-ink-primary);
+  outline-offset: -2px;
+}
+
+.tile.is-group {
+  background: var(--lb-bg-hover);
+}
+
+/* Le survol d'un bloc intérieur n'entoure pas tout son dossier. */
+.tile.is-group:has(.tile:hover) {
+  outline: none;
+}
+
+.tile .part {
+  position: absolute;
+}
+
+.tile-title,
+.tile-label,
+.tile-chip {
+  position: absolute;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tile-title {
+  inset: 0 4px auto;
+  color: var(--lb-ink-primary);
+  line-height: 17px;
+}
+
+.tile-label {
+  inset: 2px 4px auto;
+}
+
+/* Sur un mélange de couleurs, le nom a son propre fond. */
+.tile-chip {
+  top: 2px;
+  left: 2px;
+  max-width: calc(100% - 4px);
+  padding: 0 4px;
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-surface);
+  border-radius: 3px;
+}
+
+.disk-hover {
+  min-height: 1.45em;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.disk-list {
+  max-height: 460px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.disk-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--lb-line-soft);
+}
+
+.disk-row > i.family {
+  margin: 0 5px;
+}
+
+.disk-row > .line-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.disk-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.disk-name > :first-child,
+.disk-name small {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.disk-name small {
+  color: var(--lb-ink-secondary);
+  font-size: 0.8rem;
+}
+
+.disk-name .share {
+  align-self: stretch;
+}
+
+.disk-size {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.disk-actions {
+  display: flex;
+  gap: 4px;
+  min-width: 64px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--lb-ink-primary);
+  cursor: pointer;
+  background: none;
+  border: var(--lb-stroke-width) solid transparent;
+  border-radius: 8px;
+}
+
+.icon-button:hover:enabled {
+  background: var(--lb-bg-hover);
+  border-color: var(--lb-ink-primary);
+}
+
+.icon-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.icon-button .line-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.disk-new {
+  margin-top: 18px;
+}
+
+.confirm {
+  width: min(460px, calc(100vw - 32px));
+  padding: 18px 20px;
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-a);
+  overflow-wrap: anywhere;
+}
+
+.confirm::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.confirm .segmented {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
 /* ---------- Personnalisation : couleur d'accent ---------- */
 
 :root,
@@ -1012,6 +1324,14 @@ input {
   .keyboard {
     --u: 28px;
     width: calc(var(--columns) * var(--u));
+  }
+
+  .disk-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .disk-actions {
+    grid-column: 2 / -1;
   }
 
   .history li {

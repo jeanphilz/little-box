@@ -50,6 +50,10 @@ const cards: Record<string, Card> = {
     toggle: () => state.config.launcher,
     detail: () => shortcut(state.config.launcher.hotkey),
   },
+  disk: {
+    title: "disk.title",
+    detail: () => t("dashboard.onDemand"),
+  },
 };
 
 export function initDashboard() {

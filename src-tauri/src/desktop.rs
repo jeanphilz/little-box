@@ -2,8 +2,8 @@
 
 #[cfg(windows)]
 pub use lb_win::{
-    Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut, cursor_area, open_target,
-    paste_into, reveal,
+    Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut, cursor_area, drives,
+    open_target, paste_into, pick_folder, recycle, reveal,
 };
 
 #[cfg(not(windows))]
@@ -76,6 +76,25 @@ mod platform {
 
     pub fn reveal(_path: &str) -> bool {
         false
+    }
+
+    pub struct Drive {
+        pub path: String,
+        pub label: String,
+        pub total: u64,
+        pub free: u64,
+    }
+
+    pub fn drives() -> Vec<Drive> {
+        Vec::new()
+    }
+
+    pub fn pick_folder(_owner: isize) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    pub fn recycle(_path: &std::path::Path, _owner: isize) -> Result<(), String> {
+        Err("unsupported platform".into())
     }
 }
 
