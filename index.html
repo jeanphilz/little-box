@@ -210,11 +210,25 @@
                     <span data-i18n="accents.fullscreen"></span>
                     <input id="fullscreen" type="checkbox" />
                   </label>
-                  <label class="field" for="excluded" data-i18n="accents.excluded"></label>
-                  <textarea id="excluded" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
+                  <p class="field" data-i18n="accents.excluded"></p>
+                  <div id="excluded-apps"></div>
                 </details>
               </div>
             </div>
+
+            <details class="panel">
+              <summary><h2 data-i18n="custom.title"></h2></summary>
+              <p class="hint" data-i18n="custom.hint"></p>
+              <div id="custom-keyboard"></div>
+              <div class="line custom-form">
+                <strong id="custom-key"></strong>
+                <input id="custom-chars" class="lb-input" maxlength="24" spellcheck="false" autocomplete="off" dir="ltr" placeholder="@ # &lt; &gt;" data-i18n-label="custom.chars" />
+                <select id="custom-layout" class="lb-input" data-i18n-label="custom.layout"></select>
+                <button type="button" id="custom-save" class="lb-btn lb-btn-solid" data-i18n="custom.save"></button>
+              </div>
+              <p id="custom-empty" class="hint" data-i18n="custom.none"></p>
+              <ul id="custom-list" class="languages rules"></ul>
+            </details>
           </section>
 
           <section class="view" id="view-keytest" hidden>
@@ -315,8 +329,8 @@
 
                 <details class="panel">
                   <summary><h2 data-i18n="sound.sec.excluded"></h2></summary>
-                  <label class="field" for="sound-excluded" data-i18n="sound.excluded"></label>
-                  <textarea id="sound-excluded" class="lb-input" rows="3" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
+                  <p class="field" data-i18n="sound.excluded"></p>
+                  <div id="sound-excluded-apps"></div>
                 </details>
               </div>
             </div>
@@ -333,9 +347,14 @@
               <p class="hint" data-i18n="remap.safety"></p>
             </header>
 
-            <div class="columns">
+            <div class="panel">
+              <p class="hint" data-i18n="remap.keyboard"></p>
+              <div id="remap-keyboard"></div>
+            </div>
+
+            <div class="columns remap-columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" id="remap-form">
                   <summary><h2 data-i18n="remap.new"></h2></summary>
                   <div class="line">
                     <span data-i18n="remap.from"></span>

@@ -7,6 +7,22 @@ mod platform {
     use super::Config;
     pub use lb_win::{KeyReport, Listener, key_chars};
 
+    /// (identifiant, langue, premières lettres) des dispositions installées.
+    pub fn layouts() -> Vec<(String, String, String)> {
+        lb_win::layouts()
+            .into_iter()
+            .map(|l| (l.id, l.locale, l.sample))
+            .collect()
+    }
+
+    /// (exécutable, titre) des programmes ouverts.
+    pub fn running_apps() -> Vec<(String, String)> {
+        lb_win::running_apps()
+            .into_iter()
+            .map(|app| (app.exe, app.title))
+            .collect()
+    }
+
     pub struct Keyboard(lb_win::Engine);
 
     impl Keyboard {
@@ -51,6 +67,14 @@ mod platform {
         Vec::new()
     }
 
+    pub fn layouts() -> Vec<(String, String, String)> {
+        Vec::new()
+    }
+
+    pub fn running_apps() -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     pub struct Keyboard;
 
     impl Keyboard {
@@ -68,4 +92,4 @@ mod platform {
     }
 }
 
-pub use platform::{KeyReport, Keyboard, Listener, key_chars};
+pub use platform::{KeyReport, Keyboard, Listener, key_chars, layouts, running_apps};

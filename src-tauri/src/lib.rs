@@ -40,6 +40,8 @@ pub fn run() {
             settings::preview_variants,
             settings::set_key_capture,
             settings::key_chars,
+            settings::keyboard_layouts,
+            settings::running_apps,
             settings::preview_sound,
             settings::save_custom_sound,
             tools::popup_state,

@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { appPicker } from "../app-picker";
 import { t, tableName } from "../i18n";
 import { element, renderers, save, state } from "../state";
 
@@ -20,9 +21,17 @@ export function initAccents() {
   const previewEmpty = element("preview-empty");
   const list = element<HTMLUListElement>("languages");
   const fullscreen = element<HTMLInputElement>("fullscreen");
-  const excluded = element<HTMLTextAreaElement>("excluded");
 
   const accents = () => state.config.accents;
+
+  appPicker(
+    element("excluded-apps"),
+    () => accents().excludedApps,
+    (apps) => {
+      accents().excludedApps = apps;
+      save();
+    },
+  );
 
   function showValues() {
     holdValue.textContent = `${hold.value} ms`;
@@ -115,7 +124,6 @@ export function initAccents() {
     autoHideSecs.value = String(config.autoHideSecs);
     scale.value = String(config.popupScale);
     fullscreen.checked = config.disableInFullscreen;
-    excluded.value = config.excludedApps.join("\n");
     showValues();
     renderLanguages();
     renderPreview();
@@ -143,11 +151,6 @@ export function initAccents() {
       save();
     });
   }
-
-  excluded.addEventListener("change", () => {
-    accents().excludedApps = excluded.value.split("\n");
-    save();
-  });
 
   letter.addEventListener("input", renderPreview);
   letter.addEventListener("focus", () => letter.select());

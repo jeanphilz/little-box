@@ -2,7 +2,8 @@
 
 import { startCapture, stopCapture, type KeyEvent } from "../capture";
 import { t } from "../i18n";
-import { keyName, knownKeys, loadChars } from "../keyboard-layout";
+import { keyLabel, keyName, knownKeys, loadChars } from "../keyboard-layout";
+import { keyboardView } from "../keyboard-view";
 import { element, renderers, save, showError, state } from "../state";
 
 const MAX_KEYS = 4;
@@ -28,6 +29,30 @@ export function initRemap() {
   const describe = (keys: number[]) =>
     keys.length ? keys.map(keyName).join(" + ") : t("remap.disabled");
 
+  // Cliquer une touche du dessin ouvre sa règle, existante ou nouvelle.
+  const keyboard = keyboardView(element("remap-keyboard"), (id) => {
+    if (recording) finish();
+    const rule = remap().rules.find((known) => known.from === id);
+    from = id;
+    to = rule ? [...rule.to] : [];
+    disable.checked = rule !== undefined && rule.to.length === 0;
+    element<HTMLDetailsElement>("remap-form").open = true;
+    drawForm();
+  });
+
+  function drawKeyboard() {
+    keyboard.draw((cap, id) => {
+      cap.classList.toggle("is-selected", id === from);
+      const rule = remap().rules.find((known) => known.from === id);
+      if (!rule) return;
+      cap.classList.add("is-remapped");
+      cap.title = `${keyName(id)} → ${describe(rule.to)}`;
+      const target = document.createElement("small");
+      target.textContent = rule.to.length ? `→${rule.to.map(keyLabel).join("+")}` : "⊘";
+      cap.append(target);
+    });
+  }
+
   function drawForm() {
     const idle = t("remap.record");
     const waiting = t("remap.waiting");
@@ -36,6 +61,7 @@ export function initRemap() {
     toButton.textContent = to.length ? describe(to) : recording === "to" ? waiting : idle;
     toButton.disabled = pick.disabled = disable.checked;
     add.disabled = from === null || (!disable.checked && to.length === 0) || recording !== null;
+    drawKeyboard();
   }
 
   function drawRules() {

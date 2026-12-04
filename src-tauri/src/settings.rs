@@ -208,6 +208,37 @@ pub fn key_chars(ids: Vec<u32>) -> Vec<(u32, char)> {
     engine::key_chars(&ids)
 }
 
+#[derive(Serialize)]
+pub struct Layout {
+    id: String,
+    locale: String,
+    sample: String,
+}
+
+/// Dispositions de clavier installées.
+#[tauri::command]
+pub fn keyboard_layouts() -> Vec<Layout> {
+    engine::layouts()
+        .into_iter()
+        .map(|(id, locale, sample)| Layout { id, locale, sample })
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct RunningApp {
+    exe: String,
+    title: String,
+}
+
+/// Programmes ouverts, à proposer dans les listes d'exclusion.
+#[tauri::command]
+pub async fn running_apps() -> Vec<RunningApp> {
+    engine::running_apps()
+        .into_iter()
+        .map(|(exe, title)| RunningApp { exe, title })
+        .collect()
+}
+
 #[tauri::command]
 pub fn preview_sound(state: State<'_, AppState>, sound: String, volume: u32) {
     if let Ok(keyboard) = &state.keyboard {

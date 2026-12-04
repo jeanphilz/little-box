@@ -26,6 +26,7 @@ export interface Config {
     autoHide: boolean;
     autoHideSecs: number;
     popupScale: number;
+    custom: { key: number; chars: string; layout: string }[];
   };
   remap: {
     enabled: boolean;

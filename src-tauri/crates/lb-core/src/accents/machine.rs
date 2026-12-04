@@ -126,13 +126,24 @@ impl AccentMachine {
     /// `eligible` : faux si la fonction est inactive dans le contexte courant
     /// (plein écran, etc.). N'est lu qu'au premier appui d'une lettre.
     pub fn key(&mut self, event: KeyEvent, eligible: impl FnOnce() -> bool) -> Output {
+        self.key_with(event, eligible, Vec::new)
+    }
+
+    /// Comme [`Self::key`], avec les caractères que l'utilisateur a ajoutés à la
+    /// touche. `custom` n'est lu qu'à un premier appui sans raccourci.
+    pub fn key_with(
+        &mut self,
+        event: KeyEvent,
+        eligible: impl FnOnce() -> bool,
+        custom: impl FnOnce() -> Vec<char>,
+    ) -> Output {
         let mut out = Output::default();
         if !event.pressed {
             self.release(event.code, &mut out);
         } else if !self.held.insert(event.code) {
             self.repeat(event, &mut out);
         } else {
-            self.press(event, eligible, &mut out);
+            self.press(event, eligible, custom, &mut out);
         }
         out
     }
@@ -163,7 +174,13 @@ impl AccentMachine {
         }
     }
 
-    fn press(&mut self, event: KeyEvent, eligible: impl FnOnce() -> bool, out: &mut Output) {
+    fn press(
+        &mut self,
+        event: KeyEvent,
+        eligible: impl FnOnce() -> bool,
+        custom: impl FnOnce() -> Vec<char>,
+        out: &mut Output,
+    ) {
         match event.kind {
             // Maj ne change rien, ni à l'attente ni à la fenêtre ouverte.
             KeyKind::Shift => return,
@@ -188,14 +205,24 @@ impl AccentMachine {
             self.dead_pending = !after_dead_key;
             return;
         }
-        if event.kind != KeyKind::Other || event.shortcut || after_dead_key {
+        // Les chiffres n'ont pas d'accents, mais peuvent avoir des caractères ajoutés.
+        if !matches!(event.kind, KeyKind::Other | KeyKind::Digit(_))
+            || event.shortcut
+            || after_dead_key
+        {
             return;
         }
-        let Some(variants) = event.ch.and_then(|c| self.table.get(c)) else {
-            return;
-        };
-        let variants = variants.to_vec();
-        if !eligible() {
+        let mut variants = custom();
+        if event.kind == KeyKind::Other
+            && let Some(accents) = event.ch.and_then(|c| self.table.get(c))
+        {
+            for &accent in accents {
+                if !variants.contains(&accent) {
+                    variants.push(accent);
+                }
+            }
+        }
+        if variants.is_empty() || !eligible() {
             return;
         }
         self.generation += 1;
@@ -446,6 +473,58 @@ mod tests {
             out.effects[..],
             [Effect::StopTimer, Effect::Show { .. }]
         ));
+    }
+
+    fn held(
+        m: &mut AccentMachine,
+        code: u32,
+        kind: KeyKind,
+        ch: Option<char>,
+        added: &[char],
+    ) -> Output {
+        m.key_with(event(code, true, kind, ch), || true, || added.to_vec())
+    }
+
+    fn shown(m: &mut AccentMachine, out: &Output) -> Vec<char> {
+        m.timeout(generation_of(out))
+            .effects
+            .into_iter()
+            .find_map(|effect| match effect {
+                Effect::Show { variants } => Some(variants),
+                _ => None,
+            })
+            .expect("la fenêtre devait s'ouvrir")
+    }
+
+    #[test]
+    fn added_characters_work_on_a_digit_key() {
+        let mut m = machine();
+        let out = held(&mut m, ONE, KeyKind::Digit(1), None, &['@', '#']);
+        assert!(!out.swallow);
+        assert_eq!(shown(&mut m, &out), ['@', '#']);
+        // La fenêtre ouverte, une autre touche chiffre choisit.
+        up(&mut m, ONE);
+        let out = down(&mut m, 50, KeyKind::Digit(2), None);
+        assert!(out.swallow);
+        assert!(out.effects.contains(&Effect::Replace { ch: '#' }));
+    }
+
+    #[test]
+    fn added_characters_come_before_accents_without_duplicates() {
+        let mut m = machine();
+        let out = held(&mut m, E, KeyKind::Other, Some('e'), &['€', 'é']);
+        let variants = shown(&mut m, &out);
+        assert_eq!(variants[..2], ['€', 'é']);
+        assert_eq!(variants.iter().filter(|&&c| c == 'é').count(), 1);
+    }
+
+    #[test]
+    fn no_added_character_leaves_digits_alone() {
+        let mut m = machine();
+        assert_eq!(
+            down(&mut m, ONE, KeyKind::Digit(1), None),
+            Output::default()
+        );
     }
 
     #[test]

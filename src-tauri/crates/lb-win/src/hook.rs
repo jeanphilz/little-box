@@ -578,9 +578,13 @@ fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         }
         let event = layout::key_event(data.vkCode, data.scanCode, pressed);
         let fullscreen_matters = c.config.accents.disable_in_fullscreen;
-        let out = c.machine.key(event, || {
-            !(fullscreen_matters && foreground::is_fullscreen())
-        });
+        let accents = &c.config.accents;
+        let extended = data.flags.contains(LLKHF_EXTENDED);
+        let out = c.machine.key_with(
+            event,
+            || !(fullscreen_matters && foreground::is_fullscreen()),
+            || layout::custom_chars(accents, data.vkCode, data.scanCode, extended),
+        );
         // Le minuteur part tout de suite ; le reste attend la sortie du rappel.
         let mut later = Vec::new();
         for effect in out.effects {

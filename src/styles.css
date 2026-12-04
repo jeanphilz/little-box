@@ -718,6 +718,145 @@ input[type="file"] {
   margin-top: 8px;
 }
 
+.remap-columns {
+  margin-top: 18px;
+}
+
+/* ---------- Clavier cliquable : remappage et caractères au maintien ---------- */
+
+.keyboard button.keycap {
+  flex-direction: column;
+  padding: 0;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.keyboard button.keycap:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.keycap small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.9em;
+  font-weight: 800;
+  text-overflow: ellipsis;
+}
+
+.keycap.is-remapped {
+  background: color-mix(in srgb, var(--lb-accent) 34%, var(--lb-bg-surface));
+  border: 2px solid var(--lb-accent);
+}
+
+.keycap.is-selected {
+  z-index: 1;
+  outline: 3px solid var(--lb-accent);
+  outline-offset: 1px;
+}
+
+.custom-form {
+  justify-content: flex-start;
+  margin-block: 10px;
+}
+
+#custom-key {
+  min-width: 4em;
+}
+
+#custom-chars {
+  width: 14em;
+  max-width: 100%;
+  font-size: 1.15rem;
+}
+
+.rule-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+  padding: 4px 0;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.rule-text small {
+  color: var(--lb-ink-secondary);
+}
+
+/* ---------- Liste de programmes ---------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 3px;
+  padding-inline: 12px 6px;
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: 999px;
+}
+
+.chips button {
+  padding: 0 4px;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.app-choices {
+  max-height: 220px;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px dashed var(--lb-ink-secondary);
+  border-radius: 10px;
+}
+
+.app-choices li.hint {
+  padding: 7px 12px;
+}
+
+.app-choices button {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 12px;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.app-choices button:hover {
+  background: var(--lb-bg-hover);
+}
+
+.app-choices small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lb-ink-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #waveform {
   display: block;
   width: 100%;

@@ -15,6 +15,9 @@ pub const ACCENT_COLORS: [&str; 6] = ["ink", "blue", "green", "red", "violet", "
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
+/// Caractères ajoutés au plus à une touche.
+pub const MAX_CUSTOM_CHARS: usize = 12;
+const MAX_CUSTOM_KEYS: usize = 200;
 
 /// Réglages de toute l'application : une section par module.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +185,20 @@ pub struct AccentsConfig {
     pub auto_hide_secs: u32,
     /// Taille de la fenêtre, en pourcentage de la taille normale.
     pub popup_scale: u32,
+    /// Caractères choisis par l'utilisateur pour certaines touches.
+    pub custom: Vec<CustomKey>,
+}
+
+/// Caractères proposés en maintenant une touche, en plus des accents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[derive(Default)]
+pub struct CustomKey {
+    /// Touche physique (voir `crate::keys`).
+    pub key: u32,
+    pub chars: String,
+    /// Disposition de clavier (« 0409040C ») ; vide : toutes.
+    pub layout: String,
 }
 
 impl Default for AccentsConfig {
@@ -199,6 +216,7 @@ impl Default for AccentsConfig {
             auto_hide: false,
             auto_hide_secs: DEFAULT_AUTO_HIDE_SECS,
             popup_scale: 100,
+            custom: Vec::new(),
         }
     }
 }
@@ -206,6 +224,20 @@ impl Default for AccentsConfig {
 impl AccentsConfig {
     pub fn auto_hide_ms(&self) -> Option<u32> {
         self.auto_hide.then(|| self.auto_hide_secs * 1000)
+    }
+
+    /// Caractères ajoutés à une touche : ceux de la disposition active, sinon
+    /// ceux prévus pour tous les claviers.
+    pub fn custom_chars(&self, key: u32, layout: &str) -> Vec<char> {
+        let find = |wanted: &str| {
+            self.custom
+                .iter()
+                .find(|entry| entry.key == key && entry.layout == wanted)
+        };
+        find(layout)
+            .or_else(|| find(""))
+            .map(|entry| entry.chars.chars().collect())
+            .unwrap_or_default()
     }
 }
 
@@ -243,6 +275,7 @@ impl Config {
         accents.languages = languages;
 
         accents.excluded_apps = clean_apps(&accents.excluded_apps);
+        accents.custom = clean_custom(&accents.custom);
 
         let sound = &mut self.sound;
         sound.volume = sound.volume.min(100);
@@ -275,6 +308,39 @@ impl Config {
         self.remap.rules = rules;
         self
     }
+}
+
+/// Une entrée par touche et par disposition ; ni espaces ni doublons.
+fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
+    let mut kept: Vec<CustomKey> = Vec::new();
+    for entry in list {
+        let mut chars = String::new();
+        for ch in entry.chars.chars() {
+            if !ch.is_whitespace() && !ch.is_control() && !chars.contains(ch) {
+                chars.push(ch);
+            }
+        }
+        let chars: String = chars.chars().take(MAX_CUSTOM_CHARS).collect();
+        let layout = entry.layout.to_uppercase();
+        let layout = if layout.len() <= 8 && layout.chars().all(|c| c.is_ascii_hexdigit()) {
+            layout
+        } else {
+            String::new()
+        };
+        // Seules les touches de caractères, sans préfixe étendu.
+        let usable = (1..=0xFF).contains(&entry.key) && !crate::keys::is_modifier(entry.key);
+        let known = kept
+            .iter()
+            .any(|other| other.key == entry.key && other.layout == layout);
+        if usable && !chars.is_empty() && !known && kept.len() < MAX_CUSTOM_KEYS {
+            kept.push(CustomKey {
+                key: entry.key,
+                chars,
+                layout,
+            });
+        }
+    }
+    kept
 }
 
 /// Noms d'exécutables en minuscules, sans vides ni doublons.
@@ -327,6 +393,24 @@ mod tests {
         let from: Vec<u32> = config.remap.rules.iter().map(|rule| rule.from).collect();
         assert_eq!(from, [58, 31]);
         assert_eq!(config.remap.rules[0].to, [29]);
+    }
+
+    #[test]
+    fn custom_keys_are_cleaned_and_looked_up() {
+        let json = r#"{"accents":{"custom":[
+            {"key":3,"chars":"@ @#"},
+            {"key":3,"chars":"<>","layout":"0409040c"},
+            {"key":3,"chars":"!"},
+            {"key":42,"chars":"x"},
+            {"key":4,"chars":"  "}]}}"#;
+        let accents = serde_json::from_str::<Config>(json)
+            .unwrap()
+            .sanitized()
+            .accents;
+        assert_eq!(accents.custom.len(), 2);
+        assert_eq!(accents.custom_chars(3, "040C040C"), ['@', '#']);
+        assert_eq!(accents.custom_chars(3, "0409040C"), ['<', '>']);
+        assert!(accents.custom_chars(4, "0409040C").is_empty());
     }
 
     #[test]

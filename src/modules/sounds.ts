@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { appPicker } from "../app-picker";
 import { soundName, t } from "../i18n";
 import { element, renderers, save, state } from "../state";
 import { initImportSound } from "./import-sound";
@@ -13,9 +14,16 @@ export function initSounds() {
   const volume = element<HTMLInputElement>("volume");
   const volumeValue = element<HTMLOutputElement>("volume-value");
   const release = element<HTMLInputElement>("sound-release");
-  const excluded = element<HTMLTextAreaElement>("sound-excluded");
 
   const sound = () => state.config.sound;
+  appPicker(
+    element("sound-excluded-apps"),
+    () => sound().excludedApps,
+    (apps) => {
+      sound().excludedApps = apps;
+      save();
+    },
+  );
   const preview = (id: string) => invoke("preview_sound", { sound: id, volume: sound().volume });
 
   function renderList() {
@@ -55,7 +63,6 @@ export function initSounds() {
     volume.value = String(config.volume);
     volumeValue.textContent = `${config.volume} %`;
     release.checked = config.release;
-    excluded.value = config.excludedApps.join("\n");
     renderList();
   });
 
@@ -73,10 +80,6 @@ export function initSounds() {
   volume.addEventListener("change", () => {
     sound().volume = Number(volume.value);
     preview(sound().sound);
-    save();
-  });
-  excluded.addEventListener("change", () => {
-    sound().excludedApps = excluded.value.split("\n");
     save();
   });
 }

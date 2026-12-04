@@ -8,6 +8,7 @@
 import { listen } from "@tauri-apps/api/event";
 
 import { initAccents } from "./modules/accents";
+import { initCustomKeys } from "./modules/custom-keys";
 import { initDashboard } from "./modules/dashboard";
 import { initGeneral } from "./modules/general";
 import { initKeytest } from "./modules/keytest";
@@ -49,6 +50,7 @@ for (const button of buttons) {
 
 pages[""] = initDashboard();
 initAccents();
+pages.accents = initCustomKeys();
 initGeneral();
 initSounds();
 pages.keytest = initKeytest();

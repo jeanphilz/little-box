@@ -1,6 +1,7 @@
 //! Informations sur la fenêtre active : exécutable, élévation, plein écran.
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -13,10 +14,11 @@ use windows::Win32::UI::Shell::{
     QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, WS_CAPTION,
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindow,
+    GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+    WS_CAPTION, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
-use windows::core::PWSTR;
+use windows::core::{BOOL, PWSTR};
 
 struct Handle(HANDLE);
 
@@ -149,4 +151,76 @@ pub fn is_fullscreen() -> bool {
             && rect.right >= screen.right
             && rect.bottom >= screen.bottom
     }
+}
+
+/// Un programme qui a une fenêtre à l'écran ou dans la barre des tâches.
+#[derive(Debug, Clone)]
+pub struct RunningApp {
+    /// Nom de l'exécutable, en minuscules.
+    pub exe: String,
+    /// Titre d'une de ses fenêtres.
+    pub title: String,
+}
+
+/// Vrai pour une fenêtre que l'utilisateur voit comme une application.
+fn is_app_window(window: HWND) -> bool {
+    unsafe {
+        if !IsWindowVisible(window).as_bool() {
+            return false;
+        }
+        let style = GetWindowLongW(window, GWL_EXSTYLE) as u32;
+        let owned = GetWindow(window, GW_OWNER).is_ok_and(|owner| !owner.is_invalid());
+        if style & WS_EX_TOOLWINDOW.0 != 0 || (owned && style & WS_EX_APPWINDOW.0 == 0) {
+            return false;
+        }
+        // Les fenêtres « masquées » des applications en veille restent visibles
+        // au sens ancien.
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast(),
+            size_of::<u32>() as u32,
+        );
+        cloaked == 0
+    }
+}
+
+unsafe extern "system" fn collect_window(window: HWND, found: LPARAM) -> BOOL {
+    // `EnumWindows` est synchrone : la liste vit pendant tout l'appel.
+    let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
+    if is_app_window(window) {
+        found.push(window);
+    }
+    BOOL::from(true)
+}
+
+/// Programmes ouverts, sans doublon, triés par nom. little-box est omis.
+pub fn running_apps() -> Vec<RunningApp> {
+    let mut windows: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect_window), LPARAM((&raw mut windows) as isize));
+    }
+    let ourselves = unsafe { GetCurrentProcessId() };
+    let mut apps: Vec<RunningApp> = Vec::new();
+    for window in windows {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        let mut title = [0u16; 256];
+        let len = unsafe { GetWindowTextW(window, &mut title) }.max(0) as usize;
+        if pid == ourselves || len == 0 {
+            continue;
+        }
+        let Some(exe) = open_process_of(window).and_then(|process| exe_name(&process)) else {
+            continue;
+        };
+        if apps.iter().all(|known| known.exe != exe) {
+            apps.push(RunningApp {
+                exe,
+                title: String::from_utf16_lossy(&title[..len]),
+            });
+        }
+    }
+    apps.sort_by(|a, b| a.exe.cmp(&b.exe));
+    apps
 }

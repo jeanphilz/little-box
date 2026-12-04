@@ -18,5 +18,6 @@ pub use desktop::{
     Desktop, DesktopEvent, DesktopListener, DesktopSettings, Shortcut, cursor_area, open_target,
     paste_into, reveal,
 };
+pub use foreground::{RunningApp, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
-pub use layout::key_chars;
+pub use layout::{Layout, key_chars, layouts};
