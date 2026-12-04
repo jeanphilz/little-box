@@ -1,0 +1,58 @@
+//! Application : icône de notification, réglages et démarrage des fonctions.
+//! Aucune fenêtre au repos, donc aucun processus WebView2.
+
+mod config_store;
+mod engine;
+mod i18n;
+mod settings;
+mod tray;
+
+use tauri::{Manager, RunEvent};
+use tauri_plugin_autostart::MacosLauncher;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        // Doit rester le premier : un second lancement ouvre les réglages.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            settings::open(app);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .invoke_handler(tauri::generate_handler![
+            settings::get_state,
+            settings::save_config,
+            settings::set_autostart,
+            settings::preview_variants,
+        ])
+        .setup(|app| {
+            let path = app.path().app_config_dir()?.join("config.json");
+            let first_run = !path.exists();
+            let state = settings::AppState::load(path);
+            let open_window = state.config().general.open_window_on_start;
+            app.manage(state);
+            tray::build(app.handle())?;
+            if first_run {
+                settings::persist(app.handle());
+            }
+            // Au premier lancement, la fenêtre s'affiche pour montrer où est l'application.
+            if first_run || open_window {
+                settings::open(app.handle());
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("impossible de démarrer little-box");
+
+    app.run(|_app, event| {
+        // Fermer la dernière fenêtre ne doit pas quitter ; « Quitter » fournit un code.
+        if let RunEvent::ExitRequested {
+            code: None, api, ..
+        } = event
+        {
+            api.prevent_exit();
+        }
+    });
+}

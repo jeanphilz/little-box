@@ -1,0 +1,78 @@
+//! Icône de la zone de notification.
+
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Wry};
+
+use lb_core::config::Config;
+
+use crate::i18n;
+use crate::settings::{self, AppState};
+
+/// Entrées à retraduire ou à cocher quand les réglages changent.
+struct Items {
+    settings: MenuItem<Wry>,
+    accents: CheckMenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+pub fn build(app: &AppHandle) -> tauri::Result<()> {
+    let config = app.state::<AppState>().config();
+    let text = i18n::strings(&config);
+    let open = MenuItem::with_id(app, "settings", text.settings, true, None::<&str>)?;
+    let accents = CheckMenuItem::with_id(
+        app,
+        "accents",
+        text.accents,
+        true,
+        config.accents.enabled,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &accents, &PredefinedMenuItem::separator(app)?, &quit],
+    )?;
+    app.manage(Items {
+        settings: open,
+        accents,
+        quit,
+    });
+
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("little-box")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "settings" => settings::open(app),
+            "accents" => settings::toggle_accents(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                settings::open(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+pub fn refresh(app: &AppHandle, config: &Config) {
+    let Some(items) = app.try_state::<Items>() else {
+        return;
+    };
+    let text = i18n::strings(config);
+    let _ = items.settings.set_text(text.settings);
+    let _ = items.accents.set_text(text.accents);
+    let _ = items.accents.set_checked(config.accents.enabled);
+    let _ = items.quit.set_text(text.quit);
+}

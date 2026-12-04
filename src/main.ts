@@ -1,0 +1,58 @@
+// Coquille de la fenêtre : grille des modules, puis rail latéral. Les paramètres
+// de l'application (« general ») ne sont pas un module : bouton dans le coin.
+// Ajouter un module : une tuile et une section dans index.html, un fichier dans
+// modules/, et son appel ci-dessous.
+
+import { listen } from "@tauri-apps/api/event";
+
+import { initAccents } from "./modules/accents";
+import { initGeneral } from "./modules/general";
+import { element, load, showError } from "./state";
+
+const shell = element("shell");
+const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>(".tile"));
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Anime les tuiles de leur ancienne place vers la nouvelle. */
+function animateTiles(change: () => void) {
+  const before = tiles.map((tile) => tile.getBoundingClientRect());
+  change();
+  if (reducedMotion.matches) return;
+  tiles.forEach((tile, index) => {
+    const from = before[index];
+    const to = tile.getBoundingClientRect();
+    if (!from.width || !to.width) return;
+    tile.animate(
+      [{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: "0 0" }],
+      { duration: 220, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" },
+    );
+  });
+}
+
+function open(module: string) {
+  const change = () => {
+    shell.classList.toggle("lb-rail-mode", module !== "");
+    for (const view of document.querySelectorAll<HTMLElement>(".view")) {
+      view.hidden = view.id !== `view-${module}`;
+    }
+    for (const tile of tiles) {
+      const active = module !== "" && tile.dataset.module === module;
+      tile.classList.toggle("is-active", active);
+      if (active) tile.setAttribute("aria-current", "page");
+      else tile.removeAttribute("aria-current");
+    }
+    element("content").scrollTop = 0;
+  };
+  // Seul le passage entre grille et rail déplace les tuiles.
+  if (shell.classList.contains("lb-rail-mode") === (module !== "")) change();
+  else animateTiles(change);
+}
+
+for (const tile of tiles) {
+  tile.addEventListener("click", () => open(tile.dataset.module ?? ""));
+}
+
+initAccents();
+initGeneral();
+listen("config-changed", load);
+load().catch((error) => showError("error.engine", error));

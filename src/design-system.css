@@ -1,0 +1,151 @@
+/* ==========================================================================
+   LITTLE BOX DESIGN SYSTEM — Notion Monochrome × Odoo Grid × Sketch Imperfect
+   Optimisé pour Tauri (zéro dépendance lourde, 60fps natif)
+   ========================================================================== */
+
+:root {
+  /* Palette Monochrome Papier & Encre */
+  --lb-bg-canvas: #fdfdfb;       /* Blanc papier légèrement chaud façon Notion */
+  --lb-bg-surface: #ffffff;      /* Fond des tuiles / cartes */
+  --lb-bg-rail: #f4f4f1;         /* Fond du rail latéral gauche */
+  --lb-bg-hover: #eaeae5;        /* Survol subtil */
+
+  --lb-ink-primary: #141414;     /* Encre noire principale */
+  --lb-ink-secondary: #5e5e5a;   /* Texte secondaire / labels */
+  --lb-ink-inverse: #ffffff;     /* Texte sur fond noir actif */
+
+  /* Traits & Ombres Franches */
+  --lb-stroke-width: 1.75px;
+  --lb-shadow-hard: 3px 3px 0px var(--lb-ink-primary);
+  --lb-shadow-hover: 5px 5px 0px var(--lb-ink-primary);
+
+  /* Courbes asymétriques "Fait main" (pas trop uniformes) */
+  --lb-radius-sketch-a: 14px 18px 13px 17px / 17px 13px 18px 14px;
+  --lb-radius-sketch-b: 18px 13px 16px 14px / 14px 17px 13px 18px;
+  --lb-radius-sketch-c: 13px 16px 18px 13px / 16px 14px 17px 14px;
+}
+
+.dark {
+  --lb-bg-canvas: #161616;
+  --lb-bg-surface: #1f1f1f;
+  --lb-bg-rail: #121212;
+  --lb-bg-hover: #2a2a2a;
+
+  --lb-ink-primary: #f2f2ef;
+  --lb-ink-secondary: #9a9a94;
+  --lb-ink-inverse: #141414;
+
+  --lb-shadow-hard: 3px 3px 0px #000000;
+  --lb-shadow-hover: 5px 5px 0px #000000;
+}
+
+/* Base Tauri Desktop */
+.lb-app {
+  background-color: var(--lb-bg-canvas);
+  color: var(--lb-ink-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==========================================================================
+   1. BORDURES CRAYON & EFFET BAVANT (Non-uniforme)
+   ========================================================================== */
+.lb-sketch-box {
+  background-color: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-a);
+  box-shadow: var(--lb-shadow-hard);
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+              box-shadow 0.14s ease,
+              background-color 0.14s ease;
+}
+
+/* Variation organique des tuiles pour éviter l'effet robotique */
+.lb-sketch-box:nth-child(3n + 1) { border-radius: var(--lb-radius-sketch-a); }
+.lb-sketch-box:nth-child(3n + 2) { border-radius: var(--lb-radius-sketch-b); transform: rotate(-0.4deg); }
+.lb-sketch-box:nth-child(3n + 3) { border-radius: var(--lb-radius-sketch-c); transform: rotate(0.35deg); }
+
+.lb-sketch-box:hover {
+  transform: translate(-2px, -2px) rotate(0deg);
+  box-shadow: var(--lb-shadow-hover);
+  filter: url(#lb-pencil-bleed); /* Applique le trait crayon bavant au survol */
+}
+
+.lb-sketch-box:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px var(--lb-ink-primary);
+}
+
+/* Effet "bavant" intermittent sur certains éléments marqués */
+.lb-bleed-occasionally {
+  animation: lb-ink-wobble 7s infinite ease-in-out;
+}
+
+@keyframes lb-ink-wobble {
+  0%, 88%, 100% { filter: none; }
+  90%, 96% { filter: url(#lb-pencil-bleed); }
+}
+
+/* ==========================================================================
+   2. TUILES CARRÉES ODOO & TRANSITION RAIL GAUCHE
+   ========================================================================== */
+.lb-odoo-tile {
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.lb-odoo-tile.is-active {
+  background-color: var(--lb-ink-primary);
+  color: var(--lb-ink-inverse);
+}
+
+/* Mode compact quand une feature est ouverte (tout décalé à gauche) */
+.lb-rail-mode .lb-odoo-tile {
+  width: 48px;
+  height: 48px;
+  box-shadow: 2px 2px 0px var(--lb-ink-primary);
+}
+
+/* Boutons & Inputs style Croquis */
+.lb-btn {
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: 10px 14px 11px 13px / 13px 11px 14px 10px;
+  padding: 0.45rem 0.9rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  background: var(--lb-bg-surface);
+  color: var(--lb-ink-primary);
+  box-shadow: 2px 2px 0px var(--lb-ink-primary);
+  transition: all 0.12s ease;
+}
+
+.lb-btn:hover {
+  filter: url(#lb-pencil-bleed);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px var(--lb-ink-primary);
+}
+
+.lb-btn-solid {
+  background: var(--lb-ink-primary);
+  color: var(--lb-ink-inverse);
+}
+
+.lb-input {
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: 11px 9px 13px 10px / 10px 13px 9px 11px;
+  background: var(--lb-bg-surface);
+  color: var(--lb-ink-primary);
+  padding: 0.55rem 0.85rem;
+  outline: none;
+  user-select: text;
+}
+
+.lb-input:focus {
+  box-shadow: 3px 3px 0px var(--lb-ink-primary);
+  filter: url(#lb-pencil-bleed);
+}

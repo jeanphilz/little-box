@@ -1,0 +1,170 @@
+//! État partagé, commandes et fenêtre des réglages.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use lb_core::accents::{LANGUAGES, VariantTable};
+use lb_core::config::{Config, Theme};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::engine::Accents;
+use crate::{config_store, i18n, tray};
+
+const WINDOW: &str = "settings";
+/// Version affichée : numéro sémantique suivi de la date (jjmmaa).
+const VERSION_LABEL: &str = "0.1.0.031226";
+
+/// `None` : suivre le système.
+fn window_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::Auto => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+pub struct AppState {
+    path: PathBuf,
+    config: Mutex<Config>,
+    accents: Result<Accents, String>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl AppState {
+    pub fn load(path: PathBuf) -> Self {
+        let config = config_store::load(&path);
+        let accents = Accents::start(config.clone());
+        Self {
+            path,
+            config: Mutex::new(config),
+            accents,
+        }
+    }
+
+    pub fn config(&self) -> Config {
+        lock(&self.config).clone()
+    }
+}
+
+/// Applique puis enregistre de nouveaux réglages.
+pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
+    let state = app.state::<AppState>();
+    let config = config.sanitized();
+    *lock(&state.config) = config.clone();
+    if let Ok(accents) = &state.accents {
+        accents.set_config(config.clone());
+    }
+    tray::refresh(app, &config);
+    app.set_theme(window_theme(config.general.theme));
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.set_title(i18n::strings(&config).title);
+    }
+    config_store::save(&state.path, &config).map_err(|error| error.to_string())?;
+    Ok(config)
+}
+
+pub fn persist(app: &AppHandle) {
+    let config = app.state::<AppState>().config();
+    if let Err(error) = update(app, config) {
+        eprintln!("{error}");
+    }
+}
+
+/// Modification venue du menu : prévient aussi la fenêtre si elle est ouverte.
+pub fn toggle_accents(app: &AppHandle) {
+    let mut config = app.state::<AppState>().config();
+    config.accents.enabled = !config.accents.enabled;
+    if let Err(error) = update(app, config) {
+        eprintln!("{error}");
+    }
+    let _ = app.emit("config-changed", ());
+}
+
+/// Ouvre la fenêtre, ou la ramène au premier plan.
+pub fn open(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    // Créer la fenêtre depuis un gestionnaire d'événement peut bloquer Windows.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let config = app.state::<AppState>().config();
+        let built = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App("index.html".into()))
+            .title(i18n::strings(&config).title)
+            .theme(window_theme(config.general.theme))
+            .inner_size(780.0, 680.0)
+            .min_inner_size(520.0, 460.0)
+            .center()
+            .build();
+        if let Err(error) = built {
+            eprintln!("Fenêtre des réglages : {error}");
+        }
+    });
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsState {
+    config: Config,
+    /// Langue de l'interface, une fois « auto » résolu.
+    language: &'static str,
+    accent_languages: Vec<&'static str>,
+    autostart: bool,
+    version: &'static str,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Saved {
+    config: Config,
+    language: &'static str,
+}
+
+#[tauri::command]
+pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
+    let config = state.config();
+    SettingsState {
+        language: i18n::language(&config),
+        config,
+        accent_languages: LANGUAGES.iter().map(|l| l.id).collect(),
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        version: VERSION_LABEL,
+        error: state.accents.as_ref().err().cloned(),
+    }
+}
+
+#[tauri::command]
+pub fn save_config(app: AppHandle, config: Config) -> Result<Saved, String> {
+    let config = update(&app, config)?;
+    Ok(Saved {
+        language: i18n::language(&config),
+        config,
+    })
+}
+
+/// Variantes proposées pour une lettre, pour l'aperçu.
+#[tauri::command]
+pub fn preview_variants(letter: char, languages: Vec<String>) -> Vec<char> {
+    VariantTable::new(&languages)
+        .get(letter)
+        .map(<[char]>::to_vec)
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let autolaunch = app.autolaunch();
+    let result = if enabled {
+        autolaunch.enable()
+    } else {
+        autolaunch.disable()
+    };
+    result.map_err(|error| error.to_string())
+}

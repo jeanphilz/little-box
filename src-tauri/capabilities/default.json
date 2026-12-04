@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Fenêtre des réglages",
+  "windows": ["settings"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,349 @@
+/* Mise en page et compléments au design system (design-system.css, inchangé). */
+
+:root {
+  color-scheme: light;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+input {
+  accent-color: var(--lb-ink-primary);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.hint {
+  margin: 4px 0 10px;
+  color: var(--lb-ink-secondary);
+}
+
+/* ---------- Grille d'accueil, puis rail ---------- */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100vh;
+  padding: 48px 24px 24px;
+  overflow: auto;
+}
+
+.home-header {
+  text-align: center;
+}
+
+.rail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 32px;
+}
+
+.tile {
+  flex-direction: column;
+  gap: 6px;
+  color: var(--lb-ink-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.tile svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tile .glyph {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+/* Paramètres de l'application : en bas, côté début de ligne, sur l'accueil
+   comme dans le rail. */
+.tile.app-settings {
+  position: fixed;
+  inset-block-end: 18px;
+  inset-inline-start: 14px;
+  width: 48px;
+  height: 48px;
+}
+
+.tile.app-settings svg {
+  width: 22px;
+  height: 22px;
+}
+
+.lb-rail-mode .tile.app-settings {
+  position: static;
+  margin-top: auto;
+}
+
+.content {
+  display: none;
+}
+
+.shell.lb-rail-mode {
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+
+.lb-rail-mode .home-header {
+  display: none;
+}
+
+.lb-rail-mode .rail {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  flex: none;
+  width: 76px;
+  margin: 0;
+  padding: 18px 0;
+  gap: 16px;
+  background: var(--lb-bg-rail);
+  border-inline-end: var(--lb-stroke-width) solid var(--lb-ink-primary);
+}
+
+.lb-rail-mode .tile span:not(.glyph) {
+  display: none;
+}
+
+.lb-rail-mode .tile svg {
+  width: 22px;
+  height: 22px;
+}
+
+.lb-rail-mode .tile .glyph {
+  font-size: 22px;
+  line-height: 22px;
+}
+
+.shell:not(.lb-rail-mode) .home-tile {
+  display: none;
+}
+
+.lb-rail-mode .content {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 24px 28px;
+}
+
+.view {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+/* ---------- Panneaux : le trait du design system, sans effet au survol ---------- */
+
+.panel {
+  margin-top: 18px;
+  padding: 16px 18px;
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-a);
+  box-shadow: var(--lb-shadow-hard);
+}
+
+.panel:nth-of-type(even) {
+  border-radius: var(--lb-radius-sketch-b);
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+}
+
+.field {
+  display: block;
+  margin: 10px 0 4px;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slider input {
+  flex: 1;
+  min-width: 0;
+}
+
+.slider output {
+  min-width: 5em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+textarea.lb-input {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+
+select.lb-input {
+  min-width: 12em;
+}
+
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.segmented + .line {
+  margin-top: 12px;
+}
+
+.lb-btn {
+  cursor: pointer;
+}
+
+.lb-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+
+.languages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.languages li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.languages label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+
+.languages .lb-btn {
+  padding: 0.1rem 0.55rem;
+}
+
+.error {
+  margin: 12px auto 0;
+  max-width: 620px;
+  padding: 10px 14px;
+  border: var(--lb-stroke-width) dashed var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-c);
+}
+
+:focus-visible {
+  outline: 2px dashed var(--lb-ink-primary);
+  outline-offset: 4px;
+}
+
+/* ---------- Aperçu de la fenêtre des accents ----------
+   Mêmes dimensions que le dessin natif (crates/lb-win/src/popup.rs). */
+
+.preview {
+  display: flex;
+  margin-top: 10px;
+  padding: 18px;
+  overflow: auto;
+  background: radial-gradient(var(--lb-bg-hover) 1.5px, transparent 1.5px) 0 0 / 14px 14px;
+  border: 1px dashed var(--lb-ink-secondary);
+  border-radius: 12px;
+}
+
+.popup-preview {
+  display: flex;
+  flex: none;
+  height: 64px;
+  margin: auto;
+  padding: 6px;
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-a);
+  box-shadow: var(--lb-shadow-hard);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.popup-preview span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 40px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.popup-preview small {
+  color: var(--lb-ink-secondary);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.letter-input {
+  width: 4em;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

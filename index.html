@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/design-system.css" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>little-box</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+
+  <body class="lb-app">
+    <!-- Trait « crayon qui bave » utilisé par le design system. -->
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <filter id="lb-pencil-bleed" x="-8%" y="-8%" width="116%" height="116%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
+
+    <div id="shell" class="shell">
+      <header class="home-header">
+        <h1>little-box</h1>
+        <p class="hint" data-i18n="home.hint"></p>
+      </header>
+
+      <nav id="rail" class="rail">
+        <button type="button" class="lb-sketch-box lb-odoo-tile tile home-tile" data-module="" data-i18n-label="nav.home">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+          </svg>
+        </button>
+        <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="accents" data-i18n-label="accents.title">
+          <span class="glyph" aria-hidden="true">é</span>
+          <span data-i18n="accents.title"></span>
+        </button>
+        <!-- Pas un module : les paramètres de l'application, dans un coin. -->
+        <button type="button" class="lb-sketch-box lb-odoo-tile tile app-settings" data-module="general" data-i18n-label="general.title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="6.5" />
+            <circle cx="12" cy="12" r="2.2" />
+            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
+          </svg>
+        </button>
+      </nav>
+
+      <main class="content" id="content">
+        <section class="view" id="view-accents" hidden>
+          <h1 data-i18n="accents.title"></h1>
+          <p class="hint" data-i18n="accents.hint"></p>
+
+          <div class="panel">
+            <label class="line">
+              <span data-i18n="accents.enabled"></span>
+              <input id="enabled" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="accents.timing"></h2>
+            <label class="field" for="hold" data-i18n="accents.hold"></label>
+            <div class="slider">
+              <input id="hold" type="range" min="200" max="1000" step="50" />
+              <output id="hold-value" for="hold" dir="ltr"></output>
+            </div>
+            <label class="line">
+              <span data-i18n="accents.autoHide"></span>
+              <input id="auto-hide" type="checkbox" />
+            </label>
+            <div id="auto-hide-options">
+              <label class="field" for="auto-hide-secs" data-i18n="accents.autoHideAfter"></label>
+              <div class="slider">
+                <input id="auto-hide-secs" type="range" min="1" max="30" step="1" />
+                <output id="auto-hide-value" for="auto-hide-secs" dir="ltr"></output>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="accents.appearance"></h2>
+            <label class="field" for="scale" data-i18n="accents.size"></label>
+            <div class="slider">
+              <input id="scale" type="range" min="75" max="200" step="5" />
+              <output id="scale-value" for="scale" dir="ltr"></output>
+            </div>
+            <label class="line">
+              <span data-i18n="accents.previewLetter"></span>
+              <input id="preview-letter" class="lb-input letter-input" maxlength="1" value="e" spellcheck="false" />
+            </label>
+            <div class="preview" dir="ltr">
+              <div id="popup-preview" class="popup-preview"></div>
+            </div>
+            <p id="preview-empty" class="hint" data-i18n="accents.noVariants" hidden></p>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="accents.languages"></h2>
+            <p class="hint" data-i18n="accents.languagesHint"></p>
+            <ul id="languages" class="languages"></ul>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="accents.exclusions"></h2>
+            <label class="line">
+              <span data-i18n="accents.fullscreen"></span>
+              <input id="fullscreen" type="checkbox" />
+            </label>
+            <label class="field" for="excluded" data-i18n="accents.excluded"></label>
+            <textarea id="excluded" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
+          </div>
+
+          <div class="panel">
+            <h2><label for="try" data-i18n="accents.try"></label></h2>
+            <textarea id="try" class="lb-input" rows="2" data-i18n-placeholder="accents.tryPlaceholder"></textarea>
+          </div>
+        </section>
+
+        <section class="view" id="view-general" hidden>
+          <h1 data-i18n="general.title"></h1>
+
+          <div class="panel">
+            <label class="line">
+              <span data-i18n="general.language"></span>
+              <select id="ui-language" class="lb-input">
+                <option value="auto" data-i18n="general.languageAuto"></option>
+                <option value="fr">Français</option>
+                <option value="en">English</option>
+                <option value="es">Español</option>
+                <option value="ar">العربية</option>
+                <option value="pt">Português</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="general.theme"></h2>
+            <div class="segmented" id="themes">
+              <button type="button" class="lb-btn" data-theme-choice="auto" data-i18n="general.themeAuto"></button>
+              <button type="button" class="lb-btn" data-theme-choice="light" data-i18n="general.themeLight"></button>
+              <button type="button" class="lb-btn" data-theme-choice="dark" data-i18n="general.themeDark"></button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="general.startup"></h2>
+            <div class="segmented" id="startup">
+              <button type="button" class="lb-btn" data-open-window="true" data-i18n="general.startupWindow"></button>
+              <button type="button" class="lb-btn" data-open-window="false" data-i18n="general.startupTray"></button>
+            </div>
+            <label class="line">
+              <span data-i18n="general.autostart"></span>
+              <input id="autostart" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="general.about"></h2>
+            <p>little-box <span id="version" dir="ltr"></span></p>
+            <p class="hint" data-i18n="general.license"></p>
+          </div>
+        </section>
+
+        <p id="error" class="error" role="alert" hidden></p>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,85 @@
+// État partagé entre les modules et échanges avec l'application.
+
+import { invoke } from "@tauri-apps/api/core";
+
+import { t, translate, type Key } from "./i18n";
+
+export type Theme = "auto" | "light" | "dark";
+
+export interface Config {
+  version: number;
+  general: {
+    language: string;
+    theme: Theme;
+    openWindowOnStart: boolean;
+  };
+  accents: {
+    enabled: boolean;
+    holdMs: number;
+    languages: string[];
+    excludedApps: string[];
+    disableInFullscreen: boolean;
+    autoHide: boolean;
+    autoHideSecs: number;
+    popupScale: number;
+  };
+}
+
+export interface SettingsState {
+  config: Config;
+  language: string;
+  accentLanguages: string[];
+  autostart: boolean;
+  version: string;
+  error: string | null;
+}
+
+export const state = {} as SettingsState;
+
+/** Chaque module redessine ses contrôles après un changement. */
+export const renderers: (() => void)[] = [];
+
+export function element<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+export function showError(key?: Key, detail?: unknown) {
+  const box = element("error");
+  box.textContent = key ? `${t(key)} : ${String(detail)}` : "";
+  box.hidden = !key;
+}
+
+const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme() {
+  const theme = state.config.general.theme;
+  const dark = theme === "dark" || (theme === "auto" && darkSystem.matches);
+  document.documentElement.classList.toggle("dark", dark);
+}
+
+darkSystem.addEventListener("change", () => state.config && applyTheme());
+
+export function render() {
+  translate(state.language);
+  applyTheme();
+  for (const renderer of renderers) renderer();
+}
+
+export async function load() {
+  Object.assign(state, await invoke<SettingsState>("get_state"));
+  render();
+  if (state.error) showError("error.engine", state.error);
+}
+
+export async function save() {
+  try {
+    const saved = await invoke<{ config: Config; language: string }>("save_config", {
+      config: state.config,
+    });
+    Object.assign(state, saved);
+    showError();
+  } catch (error) {
+    showError("error.save", error);
+  }
+  render();
+}
