@@ -44,6 +44,8 @@ pub struct ClipboardConfig {
     pub hotkey: Vec<u32>,
     /// Nombre d'éléments non épinglés conservés.
     pub max_items: u32,
+    /// Conserver aussi les images copiées.
+    pub images: bool,
 }
 
 impl Default for ClipboardConfig {
@@ -52,6 +54,7 @@ impl Default for ClipboardConfig {
             enabled: true,
             hotkey: CLIPBOARD_HOTKEY.into(),
             max_items: 50,
+            images: true,
         }
     }
 }
@@ -63,6 +66,9 @@ pub struct LauncherConfig {
     pub hotkey: Vec<u32>,
     /// Dossiers parcourus ; vide : les dossiers personnels habituels.
     pub folders: Vec<String>,
+    /// Au démarrage, rester dans les icônes cachées ; sinon, afficher la barre
+    /// de recherche.
+    pub minimized: bool,
 }
 
 impl Default for LauncherConfig {
@@ -71,6 +77,7 @@ impl Default for LauncherConfig {
             enabled: true,
             hotkey: LAUNCHER_HOTKEY.into(),
             folders: Vec::new(),
+            minimized: true,
         }
     }
 }

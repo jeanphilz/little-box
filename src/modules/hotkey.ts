@@ -6,6 +6,7 @@ import { keyName, loadChars } from "../keyboard-layout";
 import { element, renderers, save, showError, state } from "../state";
 
 const MODIFIERS = [0x1d, 0x11d, 0x2a, 0x36, 0x38, 0x138, 0x15b, 0x15c];
+const SHIFTS = [0x2a, 0x36];
 const ESCAPE = 0x01;
 const ALTGR_CONTROL = 0x21d;
 
@@ -15,6 +16,7 @@ export function hotkeyField(
 ): { show(): void; hide(): void } {
   const button = element<HTMLButtonElement>(`${id}-hotkey`);
   const refused = element(`${id}-refused`);
+  const overridden = element(`${id}-overridden`);
   let held: number[] = [];
   let recording = false;
   // « Alt + Maj + V » se lit de gauche à droite, même en arabe.
@@ -24,6 +26,7 @@ export function hotkeyField(
     const keys = recording ? held : state.config[tool].hotkey;
     button.textContent = keys.length ? keys.map(keyName).join(" + ") : t("remap.waiting");
     refused.hidden = !state.refused.includes(tool);
+    overridden.hidden = !state.overridden.includes(tool);
   }
 
   function finish() {
@@ -40,7 +43,8 @@ export function hotkeyField(
       held = held.filter((k) => k !== key);
     } else if (MODIFIERS.includes(key)) {
       if (!held.includes(key) && held.length < 3) held.push(key);
-    } else if (held.length) {
+    } else if (held.some((modifier) => !SHIFTS.includes(modifier))) {
+      // Maj seule prendrait la place d'une majuscule.
       state.config[tool].hotkey = [...held, key];
       finish();
       save();

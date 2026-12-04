@@ -7,6 +7,7 @@ use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
 
 use lb_core::keys;
+use lb_core::picture;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
@@ -16,7 +17,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
-use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{DROPFILES, DragQueryFileW, HDROP, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -38,24 +39,50 @@ pub enum Shortcut {
 
 #[derive(Debug)]
 pub enum DesktopEvent {
-    /// Nouveau contenu dans le presse-papiers : texte ou fichiers.
-    Copied { text: String, files: Vec<String> },
+    /// Nouveau contenu dans le presse-papiers : texte, fichiers ou image.
+    Copied {
+        text: String,
+        files: Vec<String>,
+        picture: Option<Picture>,
+    },
     /// Raccourci pressé, avec la fenêtre qui était active.
     Shortcut { shortcut: Shortcut, window: isize },
 }
 
 pub type DesktopListener = Box<dyn Fn(DesktopEvent) + Send>;
 
+/// Image copiée, telle que son auteur l'a fournie.
+#[derive(Debug)]
+pub enum Picture {
+    Png(Vec<u8>),
+    Dib(Vec<u8>),
+}
+
+/// Ce qu'on place dans le presse-papiers.
+#[derive(Debug, Clone, Copy)]
+pub enum Content<'a> {
+    Text(&'a str),
+    Files(&'a [String]),
+    /// Les deux formats d'une même image.
+    Image {
+        png: &'a [u8],
+        dib: &'a [u8],
+    },
+}
+
 /// `None` : fonction désactivée.
 #[derive(Debug, Clone, Default)]
 pub struct DesktopSettings {
     pub clipboard: Option<Vec<u32>>,
     pub launcher: Option<Vec<u32>>,
+    /// Conserver aussi les images copiées.
+    pub images: bool,
 }
 
 struct State {
     listener: DesktopListener,
     watch: bool,
+    images: bool,
 }
 
 thread_local! {
@@ -78,6 +105,7 @@ impl Desktop {
                 STATE.set(Some(State {
                     listener,
                     watch: false,
+                    images: false,
                 }));
                 let _ = ready_tx.send(window.map(|w| w.0 as isize));
                 if !ok {
@@ -123,9 +151,13 @@ impl Desktop {
     }
 
     /// Place un élément de l'historique dans le presse-papiers.
-    pub fn copy(&self, text: &str, files: &[String]) -> bool {
-        let content = (text.to_string(), files.to_vec());
+    pub fn copy(&self, content: Content<'_>) -> bool {
         self.send(WM_APP_WRITE, (&raw const content).cast()) != 0
+    }
+
+    /// Fenêtre qui reçoit `WM_HOTKEY`, y compris de la part du hook clavier.
+    pub fn window(&self) -> isize {
+        self.window
     }
 }
 
@@ -214,6 +246,7 @@ fn apply(window: HWND, settings: &DesktopSettings) -> isize {
     let watch = settings.clipboard.is_some();
     STATE.with_borrow_mut(|state| {
         let Some(state) = state else { return };
+        state.images = settings.images;
         if state.watch != watch {
             let done = unsafe {
                 if watch {
@@ -246,8 +279,10 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     match message {
         WM_CLIPBOARDUPDATE => {
-            if let Some((text, files)) = read(window) {
-                emit(DesktopEvent::Copied { text, files });
+            let images = STATE.with_borrow(|state| state.as_ref().is_some_and(|s| s.images));
+            // Le presse-papiers est refermé avant tout traitement.
+            if let Some(event) = read(window, images) {
+                emit(event);
             }
         }
         WM_HOTKEY => {
@@ -268,8 +303,8 @@ unsafe extern "system" fn window_proc(
             return LRESULT(apply(window, settings));
         }
         WM_APP_WRITE => {
-            let content = unsafe { &*(lparam.0 as *const (String, Vec<String>)) };
-            return LRESULT(isize::from(write(window, &content.0, &content.1).is_ok()));
+            let content = unsafe { *(lparam.0 as *const Content<'_>) };
+            return LRESULT(isize::from(write(window, content).is_ok()));
         }
         WM_CLOSE => unsafe {
             let _ = DestroyWindow(window);
@@ -331,7 +366,60 @@ fn is_private() -> bool {
     false
 }
 
-fn read(window: HWND) -> Option<(String, Vec<String>)> {
+/// Copie d'un bloc du presse-papiers, s'il existe et reste raisonnable.
+unsafe fn bytes(format: u32, limit: usize) -> Option<Vec<u8>> {
+    unsafe {
+        let memory = HGLOBAL(GetClipboardData(format).ok()?.0);
+        let size = GlobalSize(memory);
+        if size == 0 || size > limit {
+            return None;
+        }
+        let data = GlobalLock(memory).cast::<u8>();
+        if data.is_null() {
+            return None;
+        }
+        let copy = std::slice::from_raw_parts(data, size).to_vec();
+        let _ = GlobalUnlock(memory);
+        Some(copy)
+    }
+}
+
+/// Format sous lequel la plupart des programmes proposent une image PNG.
+fn png_format() -> u32 {
+    unsafe { RegisterClipboardFormatW(w!("PNG")) }
+}
+
+unsafe fn read_picture() -> Option<Picture> {
+    unsafe {
+        // Une marge : la taille du bloc peut dépasser celle de l'image.
+        if let Some(png) = bytes(png_format(), picture::MAX_PNG + 4096)
+            && let Some(png) = picture::trim_png(&png)
+        {
+            return Some(Picture::Png(png.to_vec()));
+        }
+        bytes(u32::from(CF_DIB.0), picture::MAX_DIB).map(Picture::Dib)
+    }
+}
+
+unsafe fn read_text() -> Option<String> {
+    unsafe {
+        let handle = GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?;
+        let memory = HGLOBAL(handle.0);
+        let data = GlobalLock(memory).cast::<u16>();
+        if data.is_null() {
+            return None;
+        }
+        let capacity = GlobalSize(memory) / 2;
+        let units = std::slice::from_raw_parts(data, capacity);
+        let length = units.iter().position(|&u| u == 0).unwrap_or(capacity);
+        let text = (length <= MAX_TEXT).then(|| String::from_utf16_lossy(&units[..length]));
+        let _ = GlobalUnlock(memory);
+        text
+    }
+}
+
+/// Des fichiers d'abord, sinon du texte, sinon une image.
+fn read(window: HWND, images: bool) -> Option<DesktopEvent> {
     let _clipboard = Clipboard::open(window)?;
     if is_private() {
         return None;
@@ -348,20 +436,26 @@ fn read(window: HWND) -> Option<(String, Vec<String>)> {
                     String::from_utf16_lossy(&buffer[..length])
                 })
                 .collect();
-            return Some((String::new(), files));
+            return Some(DesktopEvent::Copied {
+                text: String::new(),
+                files,
+                picture: None,
+            });
         }
-        let handle = GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?;
-        let memory = HGLOBAL(handle.0);
-        let data = GlobalLock(memory).cast::<u16>();
-        if data.is_null() {
+        let text = read_text().unwrap_or_default();
+        let picture = if text.trim().is_empty() && images {
+            read_picture()
+        } else {
+            None
+        };
+        if text.is_empty() && picture.is_none() {
             return None;
         }
-        let capacity = GlobalSize(memory) / 2;
-        let units = std::slice::from_raw_parts(data, capacity);
-        let length = units.iter().position(|&u| u == 0).unwrap_or(capacity);
-        let text = (length <= MAX_TEXT).then(|| String::from_utf16_lossy(&units[..length]));
-        let _ = GlobalUnlock(memory);
-        text.map(|text| (text, Vec::new()))
+        Some(DesktopEvent::Copied {
+            text,
+            files: Vec::new(),
+            picture,
+        })
     }
 }
 
@@ -383,34 +477,41 @@ fn utf16_bytes(units: impl Iterator<Item = u16>) -> Vec<u8> {
     units.flat_map(u16::to_le_bytes).collect()
 }
 
-fn write(window: HWND, text: &str, files: &[String]) -> Result<()> {
+fn write(window: HWND, content: Content<'_>) -> Result<()> {
     let Some(_clipboard) = Clipboard::open(window) else {
         return Err(windows::core::Error::from_thread());
     };
     unsafe {
         EmptyClipboard()?;
-        if files.is_empty() {
-            let bytes = utf16_bytes(text.encode_utf16().chain([0]));
-            SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(global(&bytes)?))?;
-        } else {
-            // En-tête DROPFILES, puis les chemins séparés et terminés par zéro.
-            let header = DROPFILES {
-                pFiles: size_of::<DROPFILES>() as u32,
-                fWide: true.into(),
-                ..Default::default()
-            };
-            let mut bytes = std::slice::from_raw_parts(
-                (&raw const header).cast::<u8>(),
-                size_of::<DROPFILES>(),
-            )
-            .to_vec();
-            bytes.extend(utf16_bytes(
-                files
-                    .iter()
-                    .flat_map(|file| file.encode_utf16().chain([0]))
-                    .chain([0]),
-            ));
-            SetClipboardData(u32::from(CF_HDROP.0), Some(global(&bytes)?))?;
+        match content {
+            Content::Text(text) => {
+                let bytes = utf16_bytes(text.encode_utf16().chain([0]));
+                SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(global(&bytes)?))?;
+            }
+            Content::Files(files) => {
+                // En-tête DROPFILES, puis les chemins séparés et terminés par zéro.
+                let header = DROPFILES {
+                    pFiles: size_of::<DROPFILES>() as u32,
+                    fWide: true.into(),
+                    ..Default::default()
+                };
+                let mut bytes = std::slice::from_raw_parts(
+                    (&raw const header).cast::<u8>(),
+                    size_of::<DROPFILES>(),
+                )
+                .to_vec();
+                bytes.extend(utf16_bytes(
+                    files
+                        .iter()
+                        .flat_map(|file| file.encode_utf16().chain([0]))
+                        .chain([0]),
+                ));
+                SetClipboardData(u32::from(CF_HDROP.0), Some(global(&bytes)?))?;
+            }
+            Content::Image { png, dib } => {
+                SetClipboardData(png_format(), Some(global(png)?))?;
+                SetClipboardData(u32::from(CF_DIB.0), Some(global(dib)?))?;
+            }
         }
     }
     Ok(())

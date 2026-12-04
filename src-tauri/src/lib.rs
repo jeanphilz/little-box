@@ -6,6 +6,7 @@ mod desktop;
 mod engine;
 mod i18n;
 mod index;
+mod pins;
 mod settings;
 mod tools;
 mod tray;
@@ -15,6 +16,11 @@ use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Appelé par le désinstallateur : remettre les réglages Windows modifiés.
+    if std::env::args().any(|argument| argument == "--restore-windows-settings") {
+        engine::restore_windows_settings();
+        return;
+    }
     let mut context = tauri::generate_context!();
     // Un build de développement a ses propres réglages et sa propre instance :
     // les essais ne touchent pas à l'application installée.
@@ -42,12 +48,16 @@ pub fn run() {
             settings::key_chars,
             settings::keyboard_layouts,
             settings::running_apps,
+            settings::windows_settings,
+            settings::set_windows_setting,
             settings::preview_sound,
             settings::save_custom_sound,
             tools::popup_state,
             tools::popup_ready,
             tools::popup_close,
+            tools::launcher_resize,
             tools::clip_list,
+            tools::clip_image,
             tools::clip_paste,
             tools::clip_pin,
             tools::clip_remove,

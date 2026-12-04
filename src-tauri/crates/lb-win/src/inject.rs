@@ -91,6 +91,16 @@ pub fn send_strokes(strokes: &[Stroke]) {
     send(&inputs);
 }
 
+/// Touche sans fonction, envoyée après un raccourci pris par le hook : relâcher
+/// Win ou Alt n'ouvre alors ni le menu Démarrer ni le menu de la fenêtre.
+pub fn mask() {
+    const NEUTRAL: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+    send(&[
+        key(NEUTRAL, 0, KEYBD_EVENT_FLAGS(0), MAGIC),
+        key(NEUTRAL, 0, KEYEVENTF_KEYUP, MAGIC),
+    ]);
+}
+
 /// Ctrl+V, pour coller un élément de l'historique.
 pub fn paste() {
     let scan = |vk: VIRTUAL_KEY| unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) } as u16;

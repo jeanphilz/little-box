@@ -1,5 +1,5 @@
 //! Thread du hook : reçoit clavier et souris et distribue chaque touche, dans
-//! cet ordre : sons, test du clavier, remappage, accents.
+//! cet ordre : sons, test du clavier, remappage, raccourcis, accents.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -12,6 +12,7 @@ use lb_core::accents::{AccentMachine, Effect, Output, VariantTable};
 use lb_core::config::{AccentsConfig, Config};
 use lb_core::keys;
 use lb_core::remap::{Remapper, Stroke};
+use lb_core::shortcut::{Combo, Match, Matcher, Modifiers};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -19,7 +20,10 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    VIRTUAL_KEY, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RSHIFT,
+    VK_RWIN,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::Result;
 
@@ -33,6 +37,7 @@ const WM_APP_EFFECTS: u32 = WM_APP + 3;
 const WM_APP_HOVER: u32 = WM_APP + 4;
 const WM_APP_CAPTURE: u32 = WM_APP + 5;
 const WM_APP_REPORT: u32 = WM_APP + 6;
+const WM_APP_SHORTCUTS: u32 = WM_APP + 7;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -58,6 +63,8 @@ struct Pending {
     config: Option<Config>,
     /// `Some(None)` : arrêter la capture.
     listener: Option<Option<Listener>>,
+    /// Fenêtre à prévenir et raccourcis à surveiller.
+    shortcuts: Option<(isize, Vec<(usize, Combo)>)>,
 }
 
 /// La fonctionnalité en marche. La détruire retire les hooks.
@@ -108,6 +115,15 @@ impl Engine {
         post(self.thread_id, WM_APP_CAPTURE, 0);
     }
 
+    /// Raccourcis à traiter avant Windows. `window` reçoit `WM_HOTKEY` avec le
+    /// numéro associé au raccourci reconnu.
+    pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.shortcuts = Some((window, combos));
+        }
+        post(self.thread_id, WM_APP_SHORTCUTS, 0);
+    }
+
     /// Fournit les échantillons du son importé (mono, 16 bits, 44,1 kHz).
     pub fn set_custom_sound(&self, samples: Vec<i16>) {
         self.player.custom(samples);
@@ -149,6 +165,11 @@ struct Context {
     /// Appuis avalés par le test : leur relâchement doit l'être aussi.
     captured: HashSet<u32>,
     reports: Vec<KeyReport>,
+    shortcuts: Matcher,
+    /// Fenêtre qui reçoit les raccourcis reconnus.
+    shortcut_window: isize,
+    /// AltGr enfoncé : Windows le présente comme Ctrl + Alt.
+    altgr: bool,
     popup: PopupHandle,
     keyboard_hook: Option<HHOOK>,
     /// Installé seulement pendant l'attente et l'affichage.
@@ -214,6 +235,9 @@ fn run(
             capture: false,
             captured: HashSet::new(),
             reports: Vec::new(),
+            shortcuts: Matcher::default(),
+            shortcut_window: 0,
+            altgr: false,
             config,
             popup,
             keyboard_hook: None,
@@ -262,6 +286,17 @@ fn run(
                         listener = next;
                         with_context(|c| {
                             c.capture = listener.is_some();
+                            let _ = c.refresh_hook();
+                        });
+                    }
+                }
+                WM_APP_SHORTCUTS => {
+                    if let Some((window, combos)) =
+                        pending.lock().ok().and_then(|mut p| p.shortcuts.take())
+                    {
+                        with_context(|c| {
+                            c.shortcut_window = window;
+                            c.shortcuts.set(combos);
                             let _ = c.refresh_hook();
                         });
                     }
@@ -336,7 +371,8 @@ impl Context {
             || self.sound_on
             || self.capture
             || !self.remapper.is_empty()
-            || !self.captured.is_empty();
+            || !self.captured.is_empty()
+            || !self.shortcuts.is_idle();
         if !needed {
             return Ok(());
         }
@@ -468,8 +504,8 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let message = wparam.0 as u32;
         let swallow = match data.dwExtraInfo {
             inject::MAGIC => false,
-            // Notre touche remappée : seuls les accents la voient.
-            inject::REMAP_MAGIC => handle_accents(data, message),
+            // Notre touche remappée : raccourcis et accents la voient.
+            inject::REMAP_MAGIC => handle_shortcut(data, message) || handle_accents(data, message),
             _ => handle_key(data, message),
         };
         if swallow {
@@ -490,17 +526,16 @@ enum Decision {
 /// Renvoie vrai si la touche doit être avalée.
 fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+    let key = key_id(data);
     let decision = with_context(|c| {
+        if keys::is_altgr_control(key) {
+            c.altgr = pressed;
+        }
         // Les frappes d'autres programmes ne sont ni remappées, ni sonores, ni
         // comptées par le test.
         if data.flags.contains(LLKHF_INJECTED) && !c.options.accept_injected {
             return Decision::Accents;
         }
-        let key = keys::id(
-            data.vkCode,
-            data.scanCode,
-            data.flags.contains(LLKHF_EXTENDED),
-        );
         c.play_sound(key, pressed);
         if c.capture_key(key, pressed, data.time) {
             return Decision::Swallow;
@@ -517,8 +552,62 @@ fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
             inject::send_strokes(&strokes);
             true
         }
-        Some(Decision::Accents) => handle_accents(data, message),
+        Some(Decision::Accents) => handle_shortcut(data, message) || handle_accents(data, message),
         None => false,
+    }
+}
+
+fn key_id(data: &KBDLLHOOKSTRUCT) -> u32 {
+    keys::id(
+        data.vkCode,
+        data.scanCode,
+        data.flags.contains(LLKHF_EXTENDED),
+    )
+}
+
+/// Modificateurs enfoncés. AltGr n'en est aucun.
+fn held_modifiers(altgr: bool) -> Modifiers {
+    let down = layout::is_down;
+    let altgr = altgr && down(VK_RMENU);
+    Modifiers {
+        ctrl: down(VK_RCONTROL) || (down(VK_LCONTROL) && !altgr),
+        shift: down(VK_LSHIFT) || down(VK_RSHIFT),
+        alt: down(VK_LMENU) || (down(VK_RMENU) && !altgr),
+        win: down(VK_LWIN) || down(VK_RWIN),
+    }
+}
+
+/// Raccourcis de little-box : ils passent avant ceux de Windows. Renvoie vrai si
+/// la touche est prise.
+fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
+    let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+    let found = with_context(|c| {
+        let altgr = c.altgr;
+        let found = c
+            .shortcuts
+            .key(key_id(data), pressed, data.time, || held_modifiers(altgr));
+        if matches!(found, Match::Trigger(_)) {
+            let out = c.machine.cancel();
+            queue(c, out.effects);
+        }
+        (found, c.shortcut_window)
+    });
+    match found {
+        Some((Match::Trigger(action), window)) => {
+            // Le contexte est libéré : la touche neutre repasse par notre hook.
+            inject::mask();
+            unsafe {
+                let _ = PostMessageW(
+                    Some(HWND(window as *mut c_void)),
+                    WM_HOTKEY,
+                    WPARAM(action),
+                    LPARAM(0),
+                );
+            }
+            true
+        }
+        Some((Match::Swallow, _)) => true,
+        _ => false,
     }
 }
 

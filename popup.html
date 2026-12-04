@@ -20,8 +20,11 @@
       <ul id="clips" class="results"></ul>
     </section>
 
-    <section id="launcher" hidden>
-      <input id="query" class="lb-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="launcher.placeholder" />
+    <section id="launcher" class="is-compact" hidden>
+      <div class="search-row">
+        <input id="query" class="lb-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="launcher.placeholder" />
+        <button type="button" id="close" class="icon" data-i18n-label="tool.close" hidden>✕</button>
+      </div>
       <ul id="found" class="results"></ul>
       <p id="indexing" class="hint" data-i18n="launcher.indexing" hidden></p>
       <p class="hint keys" data-i18n="launcher.keys"></p>

@@ -13,11 +13,15 @@ mod hook;
 mod inject;
 mod layout;
 mod popup;
+mod process;
+mod winsettings;
 
 pub use desktop::{
-    Desktop, DesktopEvent, DesktopListener, DesktopSettings, Shortcut, cursor_area, open_target,
-    paste_into, reveal,
+    Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
+    cursor_area, open_target, paste_into, reveal,
 };
 pub use foreground::{RunningApp, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use layout::{Layout, key_chars, layouts};
+pub use process::is_running;
+pub use winsettings::{SettingState, WindowsSetting};

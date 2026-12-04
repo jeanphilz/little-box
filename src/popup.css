@@ -8,6 +8,7 @@ body.popup {
 
 .popup section {
   display: flex;
+  box-sizing: border-box;
   flex-direction: column;
   height: 100%;
   padding: 12px;
@@ -93,9 +94,38 @@ body.popup {
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 #query {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   font-size: 1.2rem;
+}
+
+/* Le lanceur prend la hauteur de son contenu : la fenêtre le suit. */
+.popup #launcher {
+  height: auto;
+}
+
+#found {
+  flex: none;
+  max-height: 300px;
+}
+
+/* Sans saisie, il n'est qu'une barre de recherche. */
+#launcher.is-compact > :not(.search-row) {
+  display: none;
+}
+
+.clip-image {
+  display: block;
+  max-width: 100%;
+  max-height: 96px;
+  border-radius: 4px;
 }
 
 /* Seul champ de la fenêtre, toujours actif : le curseur suffit. */

@@ -150,6 +150,7 @@
               </div>
               <p data-i18n="accents.about"></p>
               <p class="hint" data-i18n="accents.hint"></p>
+              <p id="accents-conflict" class="error" role="alert" data-i18n="accents.quickAccent" hidden></p>
             </header>
 
             <div class="columns">
@@ -402,6 +403,7 @@
                     <button type="button" id="clipboard-hotkey" class="lb-btn"></button>
                   </div>
                   <p class="hint" data-i18n="tool.hotkeyHint"></p>
+                  <p id="clipboard-overridden" class="hint" data-i18n="tool.overridden" hidden></p>
                 </details>
               </div>
 
@@ -413,6 +415,10 @@
                     <input id="clipboard-max" type="range" min="5" max="200" step="5" />
                     <output id="clipboard-max-value" for="clipboard-max" dir="ltr"></output>
                   </div>
+                  <label class="line">
+                    <span data-i18n="clipboard.images"></span>
+                    <input id="clipboard-images" type="checkbox" />
+                  </label>
                   <p class="hint" data-i18n="clipboard.privacy"></p>
                   <button type="button" id="clipboard-forget" class="lb-btn" data-i18n="clipboard.clear"></button>
                 </details>
@@ -440,6 +446,16 @@
                     <button type="button" id="launcher-hotkey" class="lb-btn"></button>
                   </div>
                   <p class="hint" data-i18n="tool.hotkeyHint"></p>
+                  <p id="launcher-overridden" class="hint" data-i18n="tool.overridden" hidden></p>
+                </details>
+
+                <details class="panel">
+                  <summary><h2 data-i18n="launcher.sec.start"></h2></summary>
+                  <label class="line">
+                    <span data-i18n="launcher.minimized"></span>
+                    <input id="launcher-minimized" type="checkbox" />
+                  </label>
+                  <p class="hint" data-i18n="launcher.minimizedHint"></p>
                 </details>
               </div>
 
@@ -524,6 +540,22 @@
                     <span data-i18n="general.autostart"></span>
                     <input id="autostart" type="checkbox" />
                   </label>
+                </details>
+
+                <details class="panel" id="windows-panel">
+                  <summary><h2 data-i18n="windows.title"></h2></summary>
+                  <p class="hint" data-i18n="windows.hint"></p>
+                  <label class="line">
+                    <span data-i18n="windows.textSuggestions"></span>
+                    <input type="checkbox" data-windows="textSuggestions" />
+                  </label>
+                  <p class="hint" data-windows-off="textSuggestions" data-i18n="windows.alreadyOff" hidden></p>
+                  <label class="line">
+                    <span data-i18n="windows.clipboardHistory"></span>
+                    <input type="checkbox" data-windows="clipboardHistory" />
+                  </label>
+                  <p class="hint" data-windows-off="clipboardHistory" data-i18n="windows.alreadyOff" hidden></p>
+                  <p class="hint" data-i18n="windows.clipboardWarning"></p>
                 </details>
 
                 <details class="panel">

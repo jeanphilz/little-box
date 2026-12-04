@@ -7,6 +7,8 @@ description = "Logique de little-box, indépendante du système d'exploitation"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+# Images du presse-papiers (déjà utilisée par Tauri).
+png = "0.18"
 
 [dev-dependencies]
 serde_json = "1"

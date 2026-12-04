@@ -51,7 +51,7 @@ for (const button of buttons) {
 pages[""] = initDashboard();
 initAccents();
 pages.accents = initCustomKeys();
-initGeneral();
+pages.general = initGeneral();
 initSounds();
 pages.keytest = initKeytest();
 pages.remap = initRemap();

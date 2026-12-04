@@ -31,10 +31,14 @@ pub fn is_modifier(id: u32) -> bool {
     )
 }
 
-/// Raccourci global : des modificateurs et une seule autre touche.
+/// Raccourci global : des modificateurs et une seule autre touche. Maj ne suffit
+/// pas : le raccourci prendrait la place d'une majuscule.
 pub fn is_hotkey(keys: &[u32]) -> bool {
     let others = keys.iter().filter(|&&key| !is_modifier(key)).count();
-    (2..=4).contains(&keys.len()) && others == 1 && !keys.contains(&0)
+    let more_than_shift = keys
+        .iter()
+        .any(|&key| is_modifier(key) && !matches!(key, 0x2A | 0x36));
+    (2..=4).contains(&keys.len()) && others == 1 && more_than_shift && !keys.contains(&0)
 }
 
 /// Vrai pour l'événement ajouté par Windows, sans touche physique.

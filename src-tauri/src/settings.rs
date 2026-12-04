@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lb_core::accents::{LANGUAGES, VariantTable};
 use lb_core::config::{Config, Theme};
+use lb_core::shortcut::Combo;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
@@ -51,6 +52,17 @@ impl AppState {
 
     pub fn config(&self) -> Config {
         lock(&self.config).clone()
+    }
+
+    /// Confie des raccourcis au hook clavier. Faux s'il n'a pas démarré.
+    pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) -> bool {
+        match &self.keyboard {
+            Ok(keyboard) => {
+                keyboard.set_shortcuts(window, combos);
+                true
+            }
+            Err(_) => false,
+        }
     }
 }
 
@@ -125,8 +137,11 @@ pub struct SettingsState {
     custom_sound: bool,
     version: &'static str,
     error: Option<String>,
-    /// Raccourcis que Windows a refusés.
+    /// Raccourcis impossibles à prendre.
     refused: Vec<&'static str>,
+    /// Raccourcis pris à Windows.
+    overridden: Vec<&'static str>,
+    quick_accent: bool,
 }
 
 #[derive(Serialize)]
@@ -134,6 +149,7 @@ pub struct Saved {
     config: Config,
     language: &'static str,
     refused: Vec<&'static str>,
+    overridden: Vec<&'static str>,
 }
 
 #[tauri::command]
@@ -149,6 +165,8 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
         version: VERSION_LABEL,
         error: state.keyboard.as_ref().err().cloned(),
         refused: crate::tools::refused(&app),
+        overridden: crate::tools::overridden(&app),
+        quick_accent: engine::quick_accent_running(),
     }
 }
 
@@ -159,6 +177,7 @@ pub fn save_config(app: AppHandle, config: Config) -> Result<Saved, String> {
         language: i18n::language(&config),
         config,
         refused: crate::tools::refused(&app),
+        overridden: crate::tools::overridden(&app),
     })
 }
 
@@ -237,6 +256,28 @@ pub async fn running_apps() -> Vec<RunningApp> {
         .into_iter()
         .map(|(exe, title)| RunningApp { exe, title })
         .collect()
+}
+
+#[derive(Serialize)]
+pub struct WindowsSetting {
+    id: &'static str,
+    off: bool,
+    held: bool,
+}
+
+/// Réglages de Windows que little-box sait couper.
+#[tauri::command]
+pub fn windows_settings() -> Vec<WindowsSetting> {
+    engine::windows_settings()
+        .into_iter()
+        .map(|(id, off, held)| WindowsSetting { id, off, held })
+        .collect()
+}
+
+#[tauri::command]
+pub fn set_windows_setting(id: String, off: bool) -> Result<Vec<WindowsSetting>, String> {
+    engine::set_windows_setting(&id, off)?;
+    Ok(windows_settings())
 }
 
 #[tauri::command]

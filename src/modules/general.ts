@@ -4,7 +4,13 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { element, renderers, save, showError, state, type Theme } from "../state";
 
-export function initGeneral() {
+interface WindowsSetting {
+  id: string;
+  off: boolean;
+  held: boolean;
+}
+
+export function initGeneral(): { show(): void; hide(): void } {
   const language = element<HTMLSelectElement>("ui-language");
   const themes = document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]");
   const startup = document.querySelectorAll<HTMLButtonElement>("[data-open-window]");
@@ -15,6 +21,39 @@ export function initGeneral() {
   const swatches = document.querySelectorAll<HTMLButtonElement>("[data-accent-choice]");
   const scale = element<HTMLInputElement>("ui-scale");
   const scaleValue = element<HTMLOutputElement>("ui-scale-value");
+
+  // Réglages de Windows : leur état vient de Windows, pas de notre fichier.
+  const windows = document.querySelectorAll<HTMLInputElement>("[data-windows]");
+  let settings: WindowsSetting[] = [];
+
+  function drawWindows() {
+    for (const checkbox of windows) {
+      const setting = settings.find((known) => known.id === checkbox.dataset.windows);
+      checkbox.checked = setting?.held ?? false;
+      // Coupé par quelqu'un d'autre : rien à faire ni à remettre.
+      const already = setting !== undefined && setting.off && !setting.held;
+      checkbox.disabled = setting === undefined || already;
+      const note = document.querySelector<HTMLElement>(`[data-windows-off="${checkbox.dataset.windows}"]`);
+      if (note) note.hidden = !already;
+    }
+    element("windows-panel").hidden = settings.length === 0;
+  }
+
+  async function readWindows(command: string, args?: Record<string, unknown>) {
+    try {
+      settings = await invoke<WindowsSetting[]>(command, args);
+      showError();
+    } catch (error) {
+      showError("error.engine", error);
+    }
+    drawWindows();
+  }
+
+  for (const checkbox of windows) {
+    checkbox.addEventListener("change", () =>
+      readWindows("set_windows_setting", { id: checkbox.dataset.windows, off: checkbox.checked }),
+    );
+  }
 
   /** Met en évidence le bouton retenu d'un groupe de choix. */
   function mark(button: HTMLButtonElement, active: boolean) {
@@ -102,4 +141,9 @@ export function initGeneral() {
       showError("error.autostart", error);
     }
   });
+
+  return {
+    show: () => void readWindows("windows_settings"),
+    hide() {},
+  };
 }

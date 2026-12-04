@@ -43,11 +43,13 @@ export interface Config {
     enabled: boolean;
     hotkey: number[];
     maxItems: number;
+    images: boolean;
   };
   launcher: {
     enabled: boolean;
     hotkey: number[];
     folders: string[];
+    minimized: boolean;
   };
 }
 
@@ -59,6 +61,9 @@ export interface SettingsState {
   sounds: string[];
   customSound: boolean;
   refused: string[];
+  /** Raccourcis que little-box prend à Windows. */
+  overridden: string[];
+  quickAccent: boolean;
   version: string;
   error: string | null;
 }
@@ -107,9 +112,10 @@ export async function load() {
 
 export async function save() {
   try {
-    const saved = await invoke<{ config: Config; language: string; refused: string[] }>("save_config", {
-      config: state.config,
-    });
+    const saved = await invoke<Pick<SettingsState, "config" | "language" | "refused" | "overridden">>(
+      "save_config",
+      { config: state.config },
+    );
     Object.assign(state, saved);
     showError();
   } catch (error) {

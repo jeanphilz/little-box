@@ -124,6 +124,7 @@ export function initAccents() {
     autoHideSecs.value = String(config.autoHideSecs);
     scale.value = String(config.popupScale);
     fullscreen.checked = config.disableInFullscreen;
+    element("accents-conflict").hidden = !(config.enabled && state.quickAccent);
     showValues();
     renderLanguages();
     renderPreview();

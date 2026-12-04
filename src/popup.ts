@@ -12,6 +12,7 @@ interface Item {
   text: string;
   files: string[];
   pinned: boolean;
+  image: { width: number; height: number; size: number } | null;
 }
 
 interface Entry {
@@ -97,6 +98,39 @@ async function clipboard() {
   const list = element("clips");
   const choose = chooser(list);
   let items: Item[] = [];
+  /** Vignettes déjà demandées : une image ne change jamais. */
+  const thumbnails = new Map<number, Promise<string>>();
+
+  function thumbnail(id: number) {
+    let url = thumbnails.get(id);
+    if (!url) {
+      url = invoke<ArrayBuffer>("clip_image", { id }).then((png) =>
+        URL.createObjectURL(new Blob([png], { type: "image/png" })),
+      );
+      thumbnails.set(id, url);
+    }
+    return url;
+  }
+
+  function picture(id: number, { width, height, size }: NonNullable<Item["image"]>) {
+    const image = document.createElement("img");
+    image.className = "clip-image";
+    const detail = `${width} × ${height} · ${Math.max(1, Math.round(size / 1024))} ko`;
+    image.alt = t("clipboard.image", detail);
+    thumbnail(id).then(
+      (url) => (image.src = url),
+      (error) => console.error(error),
+    );
+    return block("text", image, text("small", detail));
+  }
+
+  function content(item: Item) {
+    if (item.image) return picture(item.id, item.image);
+    const names = item.files.map((path) => path.split("\\").pop() ?? path);
+    const clip = block("clip-text", item.files.length ? `📄 ${names.join("\n📄 ")}` : item.text.slice(0, 600));
+    clip.dir = "auto";
+    return block("text", clip);
+  }
 
   function icon(symbol: string, label: string, pressed: boolean, action: () => void) {
     const button = document.createElement("button");
@@ -120,15 +154,16 @@ async function clipboard() {
   function show(next: Item[], keep = false) {
     items = next;
     element("clip-empty").hidden = items.length > 0;
+    for (const [id, url] of thumbnails) {
+      if (items.some((item) => item.id === id)) continue;
+      thumbnails.delete(id);
+      url.then(URL.revokeObjectURL, () => {});
+    }
     choose.set(
       items.map((item) => {
-        const names = item.files.map((path) => path.split("\\").pop() ?? path);
-        const content = item.files.length ? `📄 ${names.join("\n📄 ")}` : item.text.slice(0, 600);
-        const clip = block("clip-text", content);
-        clip.dir = "auto";
         return {
           row: row(
-            block("text", clip),
+            content(item),
             block(
               "actions",
               icon("✕", t("clipboard.remove"), false, () => update("clip_remove", item.id)),
@@ -155,7 +190,17 @@ async function clipboard() {
   show(await invoke<Item[]>("clip_list"));
 }
 
+/** La fenêtre du lanceur suit la hauteur de son contenu. */
+function followHeight(section: HTMLElement) {
+  new ResizeObserver(() => {
+    // Les bordures de la fenêtre s'ajoutent à la hauteur de la section.
+    const border = document.body.offsetHeight - document.body.clientHeight;
+    invoke("launcher_resize", { height: section.offsetHeight + border });
+  }).observe(section);
+}
+
 async function launcher() {
+  const section = element("launcher");
   const query = element<HTMLInputElement>("query");
   const choose = chooser(element("found"));
   const badges = { app: "◆", folder: "▣", file: "▤" };
@@ -195,6 +240,8 @@ async function launcher() {
       });
     }
     choose.set(rows);
+    // Sans saisie, la fenêtre n'est qu'une barre.
+    section.classList.toggle("is-compact", rows.length === 0);
   }
 
   query.addEventListener("input", search);
@@ -202,6 +249,12 @@ async function launcher() {
     if (!event.isComposing) choose.key(event);
   });
   await listen("index-ready", search);
+
+  // La barre affichée au démarrage ne se ferme pas d'elle-même.
+  const close = element("close");
+  close.hidden = !new URLSearchParams(location.search).has("bar");
+  close.addEventListener("click", () => invoke("popup_close"));
+  followHeight(section);
 }
 
 async function start() {
@@ -213,6 +266,7 @@ async function start() {
   applyAppearance(config);
   translate(language);
   element(view).hidden = false;
+  document.body.classList.add(`is-${view}`);
   await (view === "launcher" ? launcher() : clipboard());
   await invoke("popup_ready");
   if (view === "launcher") element("query").focus();

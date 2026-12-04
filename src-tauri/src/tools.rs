@@ -5,29 +5,40 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lb_core::clipboard::{History, Item};
 use lb_core::config::Config;
+use lb_core::picture;
+use lb_core::shortcut::Combo;
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc,
 };
 
-use crate::desktop::{self, Desktop, DesktopEvent, DesktopSettings, Shortcut};
+use crate::desktop::{self, Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut};
 use crate::index::{Entry, Index};
+use crate::pins;
 use crate::settings::AppState;
 
 pub const CLIPBOARD: &str = "clipboard";
 pub const LAUNCHER: &str = "launcher";
 
+const LAUNCHER_WIDTH: f64 = 640.0;
+/// Barre de recherche seule, puis avec ses résultats.
+const LAUNCHER_COMPACT: f64 = 64.0;
+const LAUNCHER_HEIGHT: f64 = 440.0;
+
 #[derive(Default)]
 pub struct Tools {
-    pins: PathBuf,
+    /// Dossier de la configuration, pour les éléments épinglés.
+    folder: PathBuf,
     desktop: Option<Desktop>,
     history: Mutex<History>,
     /// Fenêtre active au moment du raccourci, pour y coller.
     target: Mutex<isize>,
     index: Index,
-    /// Raccourcis refusés par Windows.
+    /// Raccourcis impossibles à prendre.
     refused: Mutex<Vec<&'static str>>,
+    /// Raccourcis que Windows garde pour lui et que le hook lui prend.
+    overridden: Mutex<Vec<&'static str>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -37,35 +48,43 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Seuls les éléments épinglés survivent à un redémarrage.
 fn save_pins(tools: &Tools) {
     let pinned = lock(&tools.history).pinned();
-    let result = serde_json::to_vec(&pinned)
-        .map_err(std::io::Error::from)
-        .and_then(|bytes| std::fs::write(&tools.pins, bytes));
-    if let Err(error) = result {
+    if let Err(error) = pins::save(&tools.folder, &pinned) {
         eprintln!("Éléments épinglés : {error}");
     }
 }
 
 pub fn start(app: &AppHandle) {
-    let pins = app
-        .path()
-        .app_config_dir()
-        .map(|dir| dir.join("pinned-clips.json"))
-        .unwrap_or_default();
-    let restored: Vec<Item> = std::fs::read(&pins)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
+    let folder = app.path().app_config_dir().unwrap_or_default();
+    let restored = pins::load(&folder);
     let handle = app.clone();
     let desktop = Desktop::start(Box::new(move |event| on_event(&handle, event)))
         .inspect_err(|error| eprintln!("Raccourcis : {error}"))
         .ok();
     app.manage(Tools {
-        pins,
+        folder,
         desktop,
         history: Mutex::new(History::restore(restored)),
         ..Default::default()
     });
-    configure(app, &app.state::<AppState>().config());
+    let config = app.state::<AppState>().config();
+    configure(app, &config);
+    if config.launcher.enabled && !config.launcher.minimized {
+        show_bar(app);
+    }
+}
+
+/// Barre de recherche affichée au démarrage : elle reste jusqu'à Échap ou une
+/// recherche ouverte.
+fn show_bar(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(tools) = app.try_state::<Tools>() {
+            refresh_index(&app, &tools);
+        }
+        if let Err(error) = open(&app, LAUNCHER, true) {
+            eprintln!("Barre du lanceur : {error}");
+        }
+    });
 }
 
 /// Applique les réglages. Aucun verrou n'est tenu pendant l'appel au bureau.
@@ -86,16 +105,45 @@ pub fn configure(app: &AppHandle, config: &Config) {
             .launcher
             .enabled
             .then(|| config.launcher.hotkey.clone()),
+        images: config.clipboard.images,
     };
-    let refused = desktop
-        .configure(&settings)
-        .into_iter()
-        .map(|shortcut| match shortcut {
-            Shortcut::Clipboard => CLIPBOARD,
-            Shortcut::Launcher => LAUNCHER,
-        })
-        .collect();
+    let refused_by_windows = desktop.configure(&settings);
+
+    // Le hook clavier voit les raccourcis avant Windows : il les prend tous,
+    // sauf ceux que Windows garde quoi qu'il arrive.
+    let combos: Vec<(usize, Combo)> = [
+        (Shortcut::Clipboard, &settings.clipboard),
+        (Shortcut::Launcher, &settings.launcher),
+    ]
+    .into_iter()
+    .filter_map(|(shortcut, ids)| {
+        let combo = Combo::parse(ids.as_ref()?)?;
+        (!combo.is_reserved()).then_some((shortcut as usize, combo))
+    })
+    .collect();
+    let hooked: Vec<usize> = combos.iter().map(|(action, _)| *action).collect();
+    let hooking = app
+        .state::<AppState>()
+        .set_shortcuts(desktop.window(), combos);
+
+    let (mut refused, mut overridden) = (Vec::new(), Vec::new());
+    for shortcut in refused_by_windows {
+        let name = label(shortcut);
+        if hooking && hooked.contains(&(shortcut as usize)) {
+            overridden.push(name);
+        } else {
+            refused.push(name);
+        }
+    }
     *lock(&tools.refused) = refused;
+    *lock(&tools.overridden) = overridden;
+}
+
+fn label(shortcut: Shortcut) -> &'static str {
+    match shortcut {
+        Shortcut::Clipboard => CLIPBOARD,
+        Shortcut::Launcher => LAUNCHER,
+    }
 }
 
 pub fn refused(app: &AppHandle) -> Vec<&'static str> {
@@ -104,33 +152,64 @@ pub fn refused(app: &AppHandle) -> Vec<&'static str> {
         .unwrap_or_default()
 }
 
+pub fn overridden(app: &AppHandle) -> Vec<&'static str> {
+    app.try_state::<Tools>()
+        .map(|tools| lock(&tools.overridden).clone())
+        .unwrap_or_default()
+}
+
+/// Image copiée, en PNG et de taille raisonnable.
+fn to_png(copied: Picture) -> Option<picture::Png> {
+    let png = match copied {
+        Picture::Png(data) => {
+            let (width, height) = picture::png_size(&data)?;
+            picture::Png {
+                data,
+                width,
+                height,
+            }
+        }
+        Picture::Dib(dib) => picture::dib_to_png(&dib)?,
+    };
+    (png.data.len() <= picture::MAX_PNG).then_some(png)
+}
+
 fn on_event(app: &AppHandle, event: DesktopEvent) {
     let Some(tools) = app.try_state::<Tools>() else {
         return;
     };
     match event {
-        DesktopEvent::Copied { text, files } => {
-            let max = app.state::<AppState>().config().clipboard.max_items;
-            lock(&tools.history).push(text, files, max as usize);
+        DesktopEvent::Copied {
+            text,
+            files,
+            picture,
+        } => {
+            let max = app.state::<AppState>().config().clipboard.max_items as usize;
+            match picture {
+                None => lock(&tools.history).push(text, files, max),
+                Some(copied) => {
+                    let Some(png) = to_png(copied) else { return };
+                    lock(&tools.history).push_image(png.data, png.width, png.height, max);
+                }
+            }
             let _ = app.emit_to(CLIPBOARD, "history-changed", ());
         }
-        DesktopEvent::Shortcut { shortcut, window } => {
-            let label = match shortcut {
-                Shortcut::Clipboard => CLIPBOARD,
-                Shortcut::Launcher => LAUNCHER,
-            };
-            toggle(app, label, window);
-        }
+        DesktopEvent::Shortcut { shortcut, window } => toggle(app, label(shortcut), window),
     }
 }
 
-/// Ouvre la fenêtre demandée, ou la ferme si elle est déjà là.
+/// Ouvre la fenêtre demandée ; déjà là, elle se ferme, ou reprend le focus si
+/// elle l'avait perdu.
 pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
     let app = app.clone();
     // Créer une fenêtre depuis un gestionnaire d'événement peut bloquer Windows.
     std::thread::spawn(move || {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window.destroy();
+            if window.is_focused().unwrap_or(true) {
+                let _ = window.destroy();
+            } else {
+                let _ = window.set_focus();
+            }
             return;
         }
         if let Some(tools) = app.try_state::<Tools>() {
@@ -139,7 +218,7 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
                 refresh_index(&app, &tools);
             }
         }
-        if let Err(error) = open(&app, label) {
+        if let Err(error) = open(&app, label, false) {
             eprintln!("Fenêtre {label} : {error}");
         }
     });
@@ -153,8 +232,10 @@ fn refresh_index(app: &AppHandle, tools: &Tools) {
     });
 }
 
-fn open(app: &AppHandle, label: &'static str) -> tauri::Result<()> {
-    let url = WebviewUrl::App(format!("popup.html?view={label}").into());
+/// `bar` : barre du démarrage, qui reste ouverte quand elle perd le focus.
+fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
+    let mode = if bar { "&bar=1" } else { "" };
+    let url = WebviewUrl::App(format!("popup.html?view={label}{mode}").into());
     let window = WebviewWindowBuilder::new(app, label, url)
         .title("little-box")
         .decorations(false)
@@ -168,7 +249,10 @@ fn open(app: &AppHandle, label: &'static str) -> tauri::Result<()> {
     place(&window, label)?;
     let handle = window.clone();
     window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Focused(false)) && handle.is_visible().unwrap_or(false) {
+        if !bar
+            && matches!(event, WindowEvent::Focused(false))
+            && handle.is_visible().unwrap_or(false)
+        {
             let _ = handle.destroy();
         }
     });
@@ -184,7 +268,7 @@ fn place(window: &WebviewWindow, label: &str) -> tauri::Result<()> {
     let (width, height) = if label == CLIPBOARD {
         (380.0, 480.0)
     } else {
-        (640.0, 440.0)
+        (LAUNCHER_WIDTH, LAUNCHER_HEIGHT)
     };
     let width = ((width * scale) as i32).min(right - left);
     let height = ((height * scale) as i32).min(bottom - top);
@@ -198,6 +282,12 @@ fn place(window: &WebviewWindow, label: &str) -> tauri::Result<()> {
             left + (right - left - width) / 2,
             top + (bottom - top - height) / 3,
         )
+    };
+    // Le lanceur est placé pour sa taille dépliée, mais s'ouvre en barre.
+    let height = if label == LAUNCHER {
+        (LAUNCHER_COMPACT * scale) as i32
+    } else {
+        height
     };
     window.set_size(PhysicalSize::new(width as u32, height as u32))?;
     window.set_position(PhysicalPosition::new(x, y))
@@ -225,6 +315,15 @@ pub fn popup_state(state: State<'_, AppState>) -> PopupState {
     }
 }
 
+/// La barre du lanceur suit la hauteur de ses résultats.
+#[tauri::command]
+pub fn launcher_resize(window: WebviewWindow, height: f64) {
+    if window.label() == LAUNCHER && height.is_finite() {
+        let height = height.clamp(LAUNCHER_COMPACT, LAUNCHER_HEIGHT);
+        let _ = window.set_size(LogicalSize::new(LAUNCHER_WIDTH, height));
+    }
+}
+
 #[tauri::command]
 pub fn popup_ready(window: WebviewWindow) {
     let _ = window.show();
@@ -248,13 +347,35 @@ pub async fn clip_paste(app: AppHandle, id: u64) -> Result<(), String> {
     let item = lock(&tools.history).get(id).cloned().ok_or("missing")?;
     let target = *lock(&tools.target);
     let desktop = tools.desktop.as_ref().ok_or("unavailable")?;
-    if !desktop.copy(&item.text, &item.files) {
+    let copied = match &item.image {
+        Some(image) => {
+            let dib = picture::png_to_dib(&image.png).ok_or("unreadable image")?;
+            desktop.copy(Content::Image {
+                png: &image.png,
+                dib: &dib,
+            })
+        }
+        None if item.files.is_empty() => desktop.copy(Content::Text(&item.text)),
+        None => desktop.copy(Content::Files(&item.files)),
+    };
+    if !copied {
         return Err("clipboard busy".into());
     }
     // La fenêtre doit encore avoir le focus pour le rendre à la précédente.
     desktop::paste_into(target);
     close(&app, CLIPBOARD);
     Ok(())
+}
+
+/// PNG d'une image de l'historique, pour sa vignette.
+#[tauri::command]
+pub fn clip_image(tools: State<'_, Tools>, id: u64) -> Result<ipc::Response, String> {
+    let history = lock(&tools.history);
+    let image = history
+        .get(id)
+        .and_then(|item| item.image.as_ref())
+        .ok_or("missing")?;
+    Ok(ipc::Response::new(image.png.to_vec()))
 }
 
 #[tauri::command]
@@ -326,7 +447,7 @@ pub fn launcher_web(app: AppHandle, query: String) -> bool {
 #[tauri::command]
 pub fn launcher_copy(app: AppHandle, text: String) {
     if let Some(desktop) = &app.state::<Tools>().desktop {
-        desktop.copy(&text, &[]);
+        desktop.copy(Content::Text(&text));
     }
     close(&app, LAUNCHER);
 }
