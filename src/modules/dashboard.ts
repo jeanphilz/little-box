@@ -54,6 +54,10 @@ const cards: Record<string, Card> = {
     title: "disk.title",
     detail: () => t("dashboard.onDemand"),
   },
+  memory: {
+    title: "memory.title",
+    detail: () => t("dashboard.onDemand"),
+  },
 };
 
 export function initDashboard() {

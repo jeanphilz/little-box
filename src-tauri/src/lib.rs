@@ -7,6 +7,7 @@ mod disk;
 mod engine;
 mod i18n;
 mod index;
+mod memory;
 mod pins;
 mod settings;
 mod tools;
@@ -22,11 +23,28 @@ pub fn run() {
         engine::restore_windows_settings();
         return;
     }
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    // Surveillance des applications en pause (voir `memory`).
+    if arguments.first().is_some_and(|first| first == "--watch") {
+        memory::watch(&arguments[1..]);
+        return;
+    }
     let mut context = tauri::generate_context!();
     // Un build de développement a ses propres réglages et sa propre instance :
     // les essais ne touchent pas à l'application installée.
     if cfg!(debug_assertions) {
         context.config_mut().identifier.push_str(".dev");
+    }
+    // Appelé par le désinstallateur : ne rien laisser en pause.
+    if arguments
+        .iter()
+        .any(|argument| argument == "--resume-paused")
+    {
+        if let Some(folder) = std::env::var_os("APPDATA") {
+            let folder = std::path::PathBuf::from(folder).join(&context.config().identifier);
+            memory::recover(&memory::journal_path(&folder));
+        }
+        return;
     }
     let app = tauri::Builder::default()
         // Sans cela, tao s'abonne à l'entrée brute quand notre fenêtre a le
@@ -75,6 +93,11 @@ pub fn run() {
             disk::disk_view,
             disk::disk_reveal,
             disk::disk_trash,
+            memory::memory_state,
+            memory::memory_app,
+            memory::memory_resume_all,
+            memory::memory_profile,
+            memory::memory_restart_services,
         ])
         .on_window_event(|window, event| {
             if window.label() != settings::WINDOW {
@@ -102,12 +125,14 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let path = app.path().app_config_dir()?.join("config.json");
+            let folder = app.path().app_config_dir()?;
+            let path = folder.join("config.json");
             let first_run = !path.exists();
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);
             app.manage(disk::DiskState::default());
+            app.manage(memory::MemoryState::load(memory::journal_path(&folder)));
             tray::build(app.handle())?;
             tools::start(app.handle());
             if first_run {
@@ -122,13 +147,20 @@ pub fn run() {
         .build(context)
         .expect("impossible de démarrer little-box");
 
-    app.run(|_app, event| {
-        // Fermer la dernière fenêtre ne doit pas quitter ; « Quitter » fournit un code.
-        if let RunEvent::ExitRequested {
-            code: None, api, ..
-        } = event
-        {
-            api.prevent_exit();
+    app.run(|app, event| {
+        match event {
+            // Fermer la dernière fenêtre ne doit pas quitter ; « Quitter »
+            // fournit un code.
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } => api.prevent_exit(),
+            // Rien ne reste en pause quand little-box n'est plus là.
+            RunEvent::Exit => {
+                if let Some(state) = app.try_state::<memory::MemoryState>() {
+                    state.release_all();
+                }
+            }
+            _ => {}
         }
     });
 }

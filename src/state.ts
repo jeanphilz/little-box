@@ -51,6 +51,10 @@ export interface Config {
     folders: string[];
     minimized: boolean;
   };
+  memory: {
+    apps: string[];
+    services: string[];
+  };
 }
 
 export interface SettingsState {

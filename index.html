@@ -24,6 +24,7 @@
       <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" /></symbol>
       <symbol id="i-launcher" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></symbol>
       <symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 13h16M13 5v8M17.5 16h.01M14.5 16h.01" /></symbol>
+      <symbol id="i-memory" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9.5 7V3.5M14.5 7V3.5M9.5 20.5V17M14.5 20.5V17M7 9.5H3.5M7 14.5H3.5M20.5 9.5H17M20.5 14.5H17" /></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V18H3z" /></symbol>
       <symbol id="i-reveal" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8M17 14v5H5V7h5" /></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6" /></symbol>
@@ -82,6 +83,10 @@
           <button type="button" class="nav-item" data-module="disk" data-i18n-label="disk.title">
             <svg class="line-icon" aria-hidden="true"><use href="#i-disk" /></svg>
             <span data-i18n="disk.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="memory" data-i18n-label="memory.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-memory" /></svg>
+            <span data-i18n="memory.title"></span>
           </button>
         </div>
 
@@ -160,6 +165,13 @@
                   <svg class="line-icon" aria-hidden="true"><use href="#i-disk" /></svg>
                   <strong data-i18n="disk.title"></strong>
                   <span data-i18n="disk.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="memory">
+                <button type="button" class="card-open" data-module="memory">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-memory" /></svg>
+                  <strong data-i18n="memory.title"></strong>
+                  <span data-i18n="memory.about"></span>
                 </button>
               </div>
             </div>
@@ -565,6 +577,57 @@
                 </div>
               </form>
             </dialog>
+          </section>
+
+          <section class="view" id="view-memory" hidden>
+            <header class="view-header">
+              <div class="view-title"><h1 data-i18n="memory.title"></h1></div>
+              <p data-i18n="memory.about"></p>
+              <p class="hint" data-i18n="memory.hint"></p>
+            </header>
+
+            <div class="panel">
+              <div class="line">
+                <strong id="memory-total"></strong>
+                <button type="button" id="memory-resume-all" class="lb-btn" data-i18n="memory.resumeAll" hidden></button>
+              </div>
+              <span id="memory-meter" class="share meter"></span>
+            </div>
+
+            <div class="panel">
+              <div class="line">
+                <h2 data-i18n="memory.profile"></h2>
+                <button type="button" id="memory-profile" class="lb-btn lb-btn-solid"></button>
+              </div>
+              <p class="hint" data-i18n="memory.profileHint"></p>
+              <p id="memory-profile-summary"></p>
+              <button type="button" id="memory-restart" class="lb-btn" data-i18n="memory.restartServices" hidden></button>
+            </div>
+
+            <p id="memory-message" class="error" role="alert" hidden></p>
+
+            <div class="columns remap-columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="memory.sec.apps"></h2></summary>
+                  <p class="hint" data-i18n="memory.profileAppsHint"></p>
+                  <div id="memory-profile-apps"></div>
+                </details>
+              </div>
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="memory.sec.services"></h2></summary>
+                  <p class="hint" data-i18n="memory.servicesHint"></p>
+                  <ul id="memory-services" class="languages"></ul>
+                </details>
+              </div>
+            </div>
+
+            <details class="panel" open>
+              <summary><h2 data-i18n="memory.list"></h2></summary>
+              <p class="hint" data-i18n="memory.listHint"></p>
+              <ul id="memory-apps" class="memory-list"></ul>
+            </details>
           </section>
 
           <section class="view" id="view-general" hidden>

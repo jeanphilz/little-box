@@ -67,7 +67,7 @@ pub fn drives() -> Vec<Drive> {
 
 /// Les fenêtres et opérations de l'Explorateur veulent leur propre appartement
 /// COM : un thread à part le leur donne.
-fn on_shell_thread<T: Send>(action: impl FnOnce() -> T + Send) -> Option<T> {
+pub(crate) fn on_shell_thread<T: Send>(action: impl FnOnce() -> T + Send) -> Option<T> {
     std::thread::scope(|scope| {
         scope
             .spawn(|| {

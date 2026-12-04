@@ -1190,6 +1190,62 @@ i.family {
   margin-top: 16px;
 }
 
+/* ---------- Mémoire ---------- */
+
+.share.meter {
+  height: 10px;
+  margin-top: 10px;
+}
+
+.panel > .line > h2 {
+  margin: 0;
+}
+
+.memory-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--lb-line-soft);
+}
+
+.memory-row .disk-name {
+  flex: 1 1 220px;
+}
+
+.memory-row .disk-size {
+  min-width: 5.5em;
+  text-align: end;
+}
+
+.memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.memory-actions .lb-btn {
+  min-width: 7.5em;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.badge {
+  margin-inline-start: 8px;
+  padding: 0 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: 999px;
+}
+
 /* ---------- Personnalisation : couleur d'accent ---------- */
 
 :root,
@@ -1362,5 +1418,22 @@ input {
 
   .nav-item {
     padding-block: 5px;
+  }
+}
+
+/* Très peu de hauteur : toutes les entrées restent visibles. */
+@media (max-height: 520px) {
+  .menu {
+    gap: 0;
+  }
+
+  .nav-group {
+    gap: 0;
+    margin-top: 2px;
+    padding-top: 2px;
+  }
+
+  .nav-item {
+    padding-block: 2px;
   }
 }

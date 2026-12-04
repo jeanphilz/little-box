@@ -1,10 +1,20 @@
-//! Presse-papiers, raccourcis et ouverture de fichiers, propres à la plateforme.
+//! Presse-papiers, raccourcis, fichiers, processus et services, propres à la
+//! plateforme.
 
 #[cfg(windows)]
 pub use lb_win::{
     Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut, cursor_area, drives,
     open_target, paste_into, pick_folder, recycle, reveal,
 };
+#[cfg(windows)]
+pub use lb_win::{
+    busy_pids, close_windows, control_services, file_description, lower, memory_status, own_mark,
+    priority, processes, restore_priority, resume, running_services, suspend, system_folders,
+    wait_for_exit,
+};
+/// Services que le profil mémoire peut arrêter.
+#[cfg(windows)]
+pub const SERVICES: &[lb_core::memory::ServiceGroup] = lb_core::memory::WINDOWS_SERVICES;
 
 #[cfg(not(windows))]
 mod platform {
@@ -95,6 +105,57 @@ mod platform {
 
     pub fn recycle(_path: &std::path::Path, _owner: isize) -> Result<(), String> {
         Err("unsupported platform".into())
+    }
+
+    use lb_core::memory::{Mark, Process, ServiceGroup};
+
+    pub const SERVICES: &[ServiceGroup] = &[];
+
+    pub fn processes() -> Vec<Process> {
+        Vec::new()
+    }
+    pub fn memory_status() -> (u64, u64) {
+        (0, 0)
+    }
+    pub fn suspend(_mark: Mark) -> bool {
+        false
+    }
+    pub fn resume(_mark: Mark) -> bool {
+        false
+    }
+    pub fn priority(_mark: Mark) -> Option<u32> {
+        None
+    }
+    pub fn lower(_mark: Mark) -> bool {
+        false
+    }
+    pub fn restore_priority(_mark: Mark, _priority: u32) -> bool {
+        false
+    }
+    pub fn close_windows(_marks: &[Mark]) -> usize {
+        0
+    }
+    pub fn busy_pids() -> Vec<u32> {
+        Vec::new()
+    }
+    pub fn system_folders() -> Vec<String> {
+        Vec::new()
+    }
+    pub fn own_mark() -> Mark {
+        Mark {
+            pid: std::process::id(),
+            started: 0,
+        }
+    }
+    pub fn wait_for_exit(_mark: Mark) {}
+    pub fn running_services<'a>(_names: &[&'a str]) -> Vec<&'a str> {
+        Vec::new()
+    }
+    pub fn control_services(_stop: bool, _names: &[&str]) -> Result<(), String> {
+        Err("unsupported platform".into())
+    }
+    pub fn file_description(_path: &str) -> Option<String> {
+        None
     }
 }
 

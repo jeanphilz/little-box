@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager, Wry};
 use lb_core::config::Config;
 
 use crate::i18n;
+use crate::memory::{self, MemoryState};
 use crate::settings::{self, AppState};
 
 /// Entrées à retraduire ou à cocher quand les réglages changent.
@@ -15,6 +16,8 @@ struct Items {
     accents: CheckMenuItem<Wry>,
     /// Interrupteur de secours si une règle gêne la frappe.
     remap: CheckMenuItem<Wry>,
+    profile: CheckMenuItem<Wry>,
+    resume: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -38,6 +41,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         config.remap.enabled,
         None::<&str>,
     )?;
+    let profile = CheckMenuItem::with_id(app, "profile", text.profile, false, false, None::<&str>)?;
+    let resume = MenuItem::with_id(app, "resume", text.resume, false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -46,6 +51,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &accents,
             &remap,
             &PredefinedMenuItem::separator(app)?,
+            &profile,
+            &resume,
+            &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
     )?;
@@ -53,8 +61,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         settings: open,
         accents,
         remap,
+        profile,
+        resume,
         quit,
     });
+    refresh_memory(app);
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("little-box")
@@ -64,6 +75,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "settings" => settings::open(app),
             "accents" => settings::change(app, |c| c.accents.enabled = !c.accents.enabled),
             "remap" => settings::change(app, |c| c.remap.enabled = !c.remap.enabled),
+            "profile" => memory::toggle_profile(app),
+            "resume" => memory::resume_from_menu(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -95,4 +108,25 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.remap.set_text(text.remap);
     let _ = items.remap.set_checked(config.remap.enabled);
     let _ = items.quit.set_text(text.quit);
+    refresh_memory(app);
+}
+
+/// Profil utilisable seulement s'il contient quelque chose.
+pub fn refresh_memory(app: &AppHandle) {
+    let (Some(items), Some(state), Some(settings)) = (
+        app.try_state::<Items>(),
+        app.try_state::<MemoryState>(),
+        app.try_state::<AppState>(),
+    ) else {
+        return;
+    };
+    let config = settings.config();
+    let text = i18n::strings(&config);
+    let (changed, active) = state.summary();
+    let chosen = !config.memory.apps.is_empty() || !config.memory.services.is_empty();
+    let _ = items.profile.set_text(text.profile);
+    let _ = items.profile.set_checked(active);
+    let _ = items.profile.set_enabled(active || chosen);
+    let _ = items.resume.set_text(text.resume);
+    let _ = items.resume.set_enabled(changed);
 }

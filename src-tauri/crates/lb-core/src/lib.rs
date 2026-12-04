@@ -1,5 +1,6 @@
 //! Logique partagée entre les plateformes : configuration, langue, accents,
-//! remappage, sons, raccourcis, presse-papiers, lanceur et espace disque.
+//! remappage, sons, raccourcis, presse-papiers, lanceur, espace disque et
+//! mémoire.
 
 pub mod accents;
 pub mod calc;
@@ -8,6 +9,7 @@ pub mod config;
 pub mod disk;
 pub mod keys;
 pub mod locale;
+pub mod memory;
 pub mod picture;
 pub mod remap;
 pub mod search;

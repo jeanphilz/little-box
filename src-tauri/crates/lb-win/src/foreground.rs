@@ -195,12 +195,18 @@ unsafe extern "system" fn collect_window(window: HWND, found: LPARAM) -> BOOL {
     BOOL::from(true)
 }
 
-/// Programmes ouverts, sans doublon, triés par nom. little-box est omis.
-pub fn running_apps() -> Vec<RunningApp> {
+/// Fenêtres d'applications, de la plus haute à la plus basse.
+pub(crate) fn app_windows() -> Vec<HWND> {
     let mut windows: Vec<HWND> = Vec::new();
     unsafe {
         let _ = EnumWindows(Some(collect_window), LPARAM((&raw mut windows) as isize));
     }
+    windows
+}
+
+/// Programmes ouverts, sans doublon, triés par nom. little-box est omis.
+pub fn running_apps() -> Vec<RunningApp> {
+    let windows = app_windows();
     let ourselves = unsafe { GetCurrentProcessId() };
     let mut apps: Vec<RunningApp> = Vec::new();
     for window in windows {

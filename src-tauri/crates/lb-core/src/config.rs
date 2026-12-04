@@ -30,6 +30,17 @@ pub struct Config {
     pub sound: SoundConfig,
     pub clipboard: ClipboardConfig,
     pub launcher: LauncherConfig,
+    pub memory: MemoryConfig,
+}
+
+/// Profil « petit PC » : ce qu'un seul bouton met en pause ou arrête.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MemoryConfig {
+    /// Noms d'exécutables, en minuscules.
+    pub apps: Vec<String>,
+    /// Identifiants de `memory::WINDOWS_SERVICES`.
+    pub services: Vec<String>,
 }
 
 /// Alt gauche + Maj gauche + V.
@@ -313,6 +324,14 @@ impl Config {
             }
         }
         self.remap.rules = rules;
+
+        self.memory.apps = clean_apps(&self.memory.apps);
+        let chosen = std::mem::take(&mut self.memory.services);
+        self.memory.services = crate::memory::WINDOWS_SERVICES
+            .iter()
+            .filter(|group| chosen.iter().any(|id| id == group.id))
+            .map(|group| group.id.to_string())
+            .collect();
         self
     }
 }
