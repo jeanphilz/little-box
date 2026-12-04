@@ -13,6 +13,8 @@ use crate::settings::{self, AppState};
 struct Items {
     settings: MenuItem<Wry>,
     accents: CheckMenuItem<Wry>,
+    /// Interrupteur de secours si une règle gêne la frappe.
+    remap: CheckMenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -28,14 +30,29 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         config.accents.enabled,
         None::<&str>,
     )?;
+    let remap = CheckMenuItem::with_id(
+        app,
+        "remap",
+        text.remap,
+        true,
+        config.remap.enabled,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&open, &accents, &PredefinedMenuItem::separator(app)?, &quit],
+        &[
+            &open,
+            &accents,
+            &remap,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
     )?;
     app.manage(Items {
         settings: open,
         accents,
+        remap,
         quit,
     });
 
@@ -45,7 +62,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "settings" => settings::open(app),
-            "accents" => settings::toggle_accents(app),
+            "accents" => settings::change(app, |c| c.accents.enabled = !c.accents.enabled),
+            "remap" => settings::change(app, |c| c.remap.enabled = !c.remap.enabled),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -74,5 +92,7 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.settings.set_text(text.settings);
     let _ = items.accents.set_text(text.accents);
     let _ = items.accents.set_checked(config.accents.enabled);
+    let _ = items.remap.set_text(text.remap);
+    let _ = items.remap.set_checked(config.remap.enabled);
     let _ = items.quit.set_text(text.quit);
 }

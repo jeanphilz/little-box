@@ -9,10 +9,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::engine::Accents;
+use crate::engine::{self, KeyReport, Keyboard, Listener};
 use crate::{config_store, i18n, tray};
 
-const WINDOW: &str = "settings";
+pub const WINDOW: &str = "settings";
 /// Version affichée : numéro sémantique suivi de la date (jjmmaa).
 const VERSION_LABEL: &str = "0.1.0.031226";
 
@@ -28,7 +28,7 @@ fn window_theme(theme: Theme) -> Option<tauri::Theme> {
 pub struct AppState {
     path: PathBuf,
     config: Mutex<Config>,
-    accents: Result<Accents, String>,
+    keyboard: Result<Keyboard, String>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -38,11 +38,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl AppState {
     pub fn load(path: PathBuf) -> Self {
         let config = config_store::load(&path);
-        let accents = Accents::start(config.clone());
+        let keyboard = Keyboard::start(config.clone());
         Self {
             path,
             config: Mutex::new(config),
-            accents,
+            keyboard,
         }
     }
 
@@ -56,8 +56,8 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     let state = app.state::<AppState>();
     let config = config.sanitized();
     *lock(&state.config) = config.clone();
-    if let Ok(accents) = &state.accents {
-        accents.set_config(config.clone());
+    if let Ok(keyboard) = &state.keyboard {
+        keyboard.set_config(config.clone());
     }
     tray::refresh(app, &config);
     app.set_theme(window_theme(config.general.theme));
@@ -76,9 +76,9 @@ pub fn persist(app: &AppHandle) {
 }
 
 /// Modification venue du menu : prévient aussi la fenêtre si elle est ouverte.
-pub fn toggle_accents(app: &AppHandle) {
+pub fn change(app: &AppHandle, change: impl FnOnce(&mut Config)) {
     let mut config = app.state::<AppState>().config();
-    config.accents.enabled = !config.accents.enabled;
+    change(&mut config);
     if let Err(error) = update(app, config) {
         eprintln!("{error}");
     }
@@ -117,6 +117,7 @@ pub struct SettingsState {
     language: &'static str,
     accent_languages: Vec<&'static str>,
     autostart: bool,
+    sounds: Vec<&'static str>,
     version: &'static str,
     error: Option<String>,
 }
@@ -135,8 +136,9 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
         config,
         accent_languages: LANGUAGES.iter().map(|l| l.id).collect(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        sounds: lb_core::sounds::ids().collect(),
         version: VERSION_LABEL,
-        error: state.accents.as_ref().err().cloned(),
+        error: state.keyboard.as_ref().err().cloned(),
     }
 }
 
@@ -156,6 +158,50 @@ pub fn preview_variants(letter: char, languages: Vec<String>) -> Vec<char> {
         .get(letter)
         .map(<[char]>::to_vec)
         .unwrap_or_default()
+}
+
+#[derive(Clone, Serialize)]
+struct Key {
+    key: u32,
+    pressed: bool,
+    time: u32,
+}
+
+/// Active ou arrête le test du clavier : les touches sont envoyées à la page.
+pub fn capture_keys(app: &AppHandle, active: bool) {
+    let Ok(keyboard) = &app.state::<AppState>().keyboard else {
+        return;
+    };
+    let listener = active.then(|| {
+        let app = app.clone();
+        Box::new(move |report: KeyReport| {
+            let key = Key {
+                key: report.key,
+                pressed: report.pressed,
+                time: report.time,
+            };
+            let _ = app.emit_to(WINDOW, "key", key);
+        }) as Listener
+    });
+    keyboard.set_capture(listener);
+}
+
+#[tauri::command]
+pub fn set_key_capture(app: AppHandle, active: bool) {
+    capture_keys(&app, active);
+}
+
+/// Caractères gravés sur les touches, selon la disposition active.
+#[tauri::command]
+pub fn key_chars(ids: Vec<u32>) -> Vec<(u32, char)> {
+    engine::key_chars(&ids)
+}
+
+#[tauri::command]
+pub fn preview_sound(state: State<'_, AppState>, sound: String, volume: u32) {
+    if let Ok(keyboard) = &state.keyboard {
+        keyboard.preview_sound(&sound, volume);
+    }
 }
 
 #[tauri::command]

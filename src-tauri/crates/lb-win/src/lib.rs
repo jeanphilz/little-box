@@ -1,9 +1,11 @@
-//! Accents par maintien d'une touche sous Windows.
+//! Fonctions clavier sous Windows : accents, remappage, sons et test.
 //!
-//! Deux threads : celui du hook (clavier, souris, minuteur, injection), dont le
-//! rappel doit rester minimal, et celui de la fenêtre (position et dessin).
+//! Trois threads : celui du hook (clavier, souris, minuteur, injection), dont le
+//! rappel doit rester minimal, celui de la fenêtre des accents (position et
+//! dessin) et celui du son.
 #![cfg(windows)]
 
+mod audio;
 mod caret;
 mod foreground;
 mod hook;
@@ -11,4 +13,5 @@ mod inject;
 mod layout;
 mod popup;
 
-pub use hook::{Engine, Options};
+pub use hook::{Engine, KeyReport, Listener, Options};
+pub use layout::key_chars;

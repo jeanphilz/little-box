@@ -1,7 +1,8 @@
-//! Thread du hook : reçoit clavier et souris, fait avancer la machine à états
-//! et applique ses effets.
+//! Thread du hook : reçoit clavier et souris et distribue chaque touche, dans
+//! cet ordre : sons, test du clavier, remappage, accents.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -9,6 +10,8 @@ use std::thread::JoinHandle;
 
 use lb_core::accents::{AccentMachine, Effect, Output, VariantTable};
 use lb_core::config::{AccentsConfig, Config};
+use lb_core::keys;
+use lb_core::remap::{Remapper, Stroke};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -20,6 +23,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::Result;
 
+use crate::audio::Player;
 use crate::popup::{self, PopupEvent, PopupHandle, Style};
 use crate::{foreground, inject, layout};
 
@@ -27,6 +31,8 @@ const WM_APP_CONFIG: u32 = WM_APP + 1;
 const WM_APP_CLICK: u32 = WM_APP + 2;
 const WM_APP_EFFECTS: u32 = WM_APP + 3;
 const WM_APP_HOVER: u32 = WM_APP + 4;
+const WM_APP_CAPTURE: u32 = WM_APP + 5;
+const WM_APP_REPORT: u32 = WM_APP + 6;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -35,38 +41,75 @@ pub struct Options {
     pub accept_injected: bool,
 }
 
+/// Touche vue par le test du clavier.
+#[derive(Debug, Clone, Copy)]
+pub struct KeyReport {
+    /// Identifiant de `lb_core::keys`.
+    pub key: u32,
+    pub pressed: bool,
+    /// Horloge du système, en millisecondes.
+    pub time: u32,
+}
+
+pub type Listener = Box<dyn Fn(KeyReport) + Send>;
+
+#[derive(Default)]
+struct Pending {
+    config: Option<Config>,
+    /// `Some(None)` : arrêter la capture.
+    listener: Option<Option<Listener>>,
+}
+
 /// La fonctionnalité en marche. La détruire retire les hooks.
 pub struct Engine {
     thread_id: u32,
-    pending_config: Arc<Mutex<Option<Config>>>,
+    pending: Arc<Mutex<Pending>>,
+    player: Player,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Engine {
     pub fn start(config: Config, options: Options) -> Result<Self> {
-        let pending_config = Arc::new(Mutex::new(None));
-        let shared = pending_config.clone();
+        let pending = Arc::new(Mutex::new(Pending::default()));
+        let shared = pending.clone();
+        let player = Player::spawn();
+        let sounds = player.clone();
         let (ready_tx, ready_rx) = channel();
         let thread = std::thread::Builder::new()
             .name("lb-hook".into())
-            .spawn(move || run(config, options, shared, ready_tx))
+            .spawn(move || run(config, options, shared, sounds, ready_tx))
             .map_err(|_| windows::core::Error::from_thread())?;
         let thread_id = ready_rx
             .recv()
             .map_err(|_| windows::core::Error::from_thread())??;
         Ok(Self {
             thread_id,
-            pending_config,
+            pending,
+            player,
             thread: Some(thread),
         })
     }
 
     /// Applique de nouveaux réglages sans redémarrer.
     pub fn set_config(&self, config: Config) {
-        if let Ok(mut pending) = self.pending_config.lock() {
-            *pending = Some(config);
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.config = Some(config);
         }
         post(self.thread_id, WM_APP_CONFIG, 0);
+    }
+
+    /// Test du clavier : tant qu'un destinataire est fourni et qu'une de nos
+    /// fenêtres est au premier plan, les touches lui sont signalées et
+    /// n'agissent pas.
+    pub fn set_capture(&self, listener: Option<Listener>) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.listener = Some(listener);
+        }
+        post(self.thread_id, WM_APP_CAPTURE, 0);
+    }
+
+    pub fn preview_sound(&self, sound: &str, volume: u32) {
+        self.player.preview(sound, volume);
     }
 }
 
@@ -90,6 +133,17 @@ struct Context {
     options: Options,
     config: Config,
     machine: AccentMachine,
+    /// Accents actifs pour la fenêtre au premier plan.
+    accents_on: bool,
+    remapper: Remapper,
+    player: Player,
+    sound_on: bool,
+    /// Touches enfoncées : pas de son à la répétition.
+    sounding: HashSet<u32>,
+    capture: bool,
+    /// Appuis avalés par le test : leur relâchement doit l'être aussi.
+    captured: HashSet<u32>,
+    reports: Vec<KeyReport>,
     popup: PopupHandle,
     keyboard_hook: Option<HHOOK>,
     /// Installé seulement pendant l'attente et l'affichage.
@@ -120,7 +174,8 @@ fn new_machine(config: &AccentsConfig) -> AccentMachine {
 fn run(
     config: Config,
     options: Options,
-    pending_config: Arc<Mutex<Option<Config>>>,
+    pending: Arc<Mutex<Pending>>,
+    player: Player,
     ready: Sender<Result<u32>>,
 ) {
     unsafe {
@@ -141,10 +196,19 @@ fn run(
             }
         };
 
+        player.select(&config.sound.sound, config.sound.volume);
         CONTEXT.set(Some(Context {
             thread_id,
             options,
             machine: new_machine(&config.accents),
+            accents_on: false,
+            remapper: new_remapper(&config),
+            player,
+            sound_on: false,
+            sounding: HashSet::new(),
+            capture: false,
+            captured: HashSet::new(),
+            reports: Vec::new(),
             config,
             popup,
             keyboard_hook: None,
@@ -169,6 +233,7 @@ fn run(
         );
         let _ = ready.send(Ok(thread_id));
 
+        let mut listener: Option<Listener> = None;
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             match message.message {
                 WM_TIMER => timer_elapsed(message.wParam.0),
@@ -182,9 +247,27 @@ fn run(
                     apply(out.unwrap_or_default());
                 }
                 WM_APP_CONFIG => {
-                    let config = pending_config.lock().ok().and_then(|mut p| p.take());
+                    let config = pending.lock().ok().and_then(|mut p| p.config.take());
                     if let Some(config) = config {
                         reconfigure(config);
+                    }
+                }
+                WM_APP_CAPTURE => {
+                    if let Some(next) = pending.lock().ok().and_then(|mut p| p.listener.take()) {
+                        listener = next;
+                        with_context(|c| {
+                            c.capture = listener.is_some();
+                            let _ = c.refresh_hook();
+                        });
+                    }
+                }
+                WM_APP_REPORT => {
+                    let reports = with_context(|c| std::mem::take(&mut c.reports));
+                    // Hors du contexte : le destinataire peut prendre son temps.
+                    if let Some(listener) = &listener {
+                        for report in reports.unwrap_or_default() {
+                            listener(report);
+                        }
                     }
                 }
                 _ => {
@@ -197,6 +280,7 @@ fn run(
             let _ = UnhookWinEvent(foreground_hook);
         }
         if let Some(mut context) = CONTEXT.take() {
+            inject::send_strokes(&context.remapper.release_all());
             context.remove_keyboard_hook();
             context.remove_mouse_hook();
         }
@@ -208,9 +292,24 @@ fn reconfigure(config: Config) {
     apply(out);
     with_context(|c| {
         c.machine = new_machine(&config.accents);
+        // Les touches déjà enfoncées gardent leur relâchement prévu.
+        c.remapper.set_rules(remap_rules(&config));
+        c.player.select(&config.sound.sound, config.sound.volume);
         c.config = config;
         let _ = c.refresh_hook();
     });
+}
+
+fn remap_rules(config: &Config) -> &[lb_core::config::RemapRule] {
+    if config.remap.enabled {
+        &config.remap.rules
+    } else {
+        &[]
+    }
+}
+
+fn new_remapper(config: &Config) -> Remapper {
+    Remapper::new(remap_rules(config))
 }
 
 impl Context {
@@ -223,7 +322,17 @@ impl Context {
         self.machine
             .retain_held(|vk| layout::is_down(VIRTUAL_KEY(vk as u16)));
         let accents = &self.config.accents;
-        if !accents.enabled || foreground::is_blocked(&accents.excluded_apps) {
+        self.accents_on = accents.enabled && !foreground::is_blocked(&accents.excluded_apps);
+        let sound = &self.config.sound;
+        self.sound_on = sound.enabled && !foreground::is_blocked(&sound.excluded_apps);
+        // Les relâchements survenus sans nous ne doivent pas rendre muet.
+        self.sounding.clear();
+        let needed = self.accents_on
+            || self.sound_on
+            || self.capture
+            || !self.remapper.is_empty()
+            || !self.captured.is_empty();
+        if !needed {
             return Ok(());
         }
         let instance = HINSTANCE(unsafe { GetModuleHandleW(None)? }.0);
@@ -351,18 +460,110 @@ fn timer_elapsed(id: usize) {
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         let data = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        if data.dwExtraInfo != inject::MAGIC && handle_key(data, wparam.0 as u32) {
+        let message = wparam.0 as u32;
+        let swallow = match data.dwExtraInfo {
+            inject::MAGIC => false,
+            // Notre touche remappée : seuls les accents la voient.
+            inject::REMAP_MAGIC => handle_accents(data, message),
+            _ => handle_key(data, message),
+        };
+        if swallow {
             return LRESULT(1);
         }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
+/// Sort réservé à une touche physique.
+enum Decision {
+    Swallow,
+    /// L'avaler et envoyer ces frappes à la place.
+    Replace(Vec<Stroke>),
+    Accents,
+}
+
 /// Renvoie vrai si la touche doit être avalée.
 fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
-    with_context(|c| {
+    let decision = with_context(|c| {
+        // Les frappes d'autres programmes ne sont ni remappées, ni sonores, ni
+        // comptées par le test.
         if data.flags.contains(LLKHF_INJECTED) && !c.options.accept_injected {
+            return Decision::Accents;
+        }
+        let key = keys::id(
+            data.vkCode,
+            data.scanCode,
+            data.flags.contains(LLKHF_EXTENDED),
+        );
+        c.play_sound(key, pressed);
+        if c.capture_key(key, pressed, data.time) {
+            return Decision::Swallow;
+        }
+        match c.remapper.key(key, pressed) {
+            Some(strokes) => Decision::Replace(strokes),
+            None => Decision::Accents,
+        }
+    });
+    match decision {
+        Some(Decision::Swallow) => true,
+        Some(Decision::Replace(strokes)) => {
+            // Le contexte est libéré : ces frappes repassent par notre hook.
+            inject::send_strokes(&strokes);
+            true
+        }
+        Some(Decision::Accents) => handle_accents(data, message),
+        None => false,
+    }
+}
+
+impl Context {
+    fn play_sound(&mut self, key: u32, pressed: bool) {
+        if !self.sound_on || keys::is_altgr_control(key) {
+            return;
+        }
+        if pressed {
+            if self.sounding.insert(key) {
+                self.player.key(false);
+            }
+        } else if self.sounding.remove(&key) && self.config.sound.release {
+            self.player.key(true);
+        }
+    }
+
+    /// Vrai si la touche revient au test du clavier.
+    fn capture_key(&mut self, key: u32, pressed: bool, time: u32) -> bool {
+        let taken = if pressed {
+            let taken = self.capture && foreground::is_ours();
+            if taken {
+                self.captured.insert(key);
+            } else {
+                // Relâchement perdu (verrouillage) : ne pas avaler le prochain.
+                self.captured.remove(&key);
+            }
+            taken
+        } else {
+            self.captured.remove(&key)
+        };
+        if taken && self.capture && !keys::is_altgr_control(key) {
+            if self.reports.is_empty() {
+                post(self.thread_id, WM_APP_REPORT, 0);
+            }
+            self.reports.push(KeyReport { key, pressed, time });
+        }
+        taken
+    }
+}
+
+/// Renvoie vrai si la touche doit être avalée.
+fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
+    let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+    with_context(|c| {
+        if !c.accents_on {
+            return false;
+        }
+        let ours = data.dwExtraInfo == inject::REMAP_MAGIC;
+        if data.flags.contains(LLKHF_INJECTED) && !ours && !c.options.accept_injected {
             // Un autre programme écrit : ne rien remplacer à l'aveugle.
             if pressed {
                 let out = c.machine.cancel();

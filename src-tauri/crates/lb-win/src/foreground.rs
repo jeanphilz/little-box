@@ -6,7 +6,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::Shell::{
@@ -92,6 +92,19 @@ pub fn is_blocked(excluded: &[String]) -> bool {
     }
     let ourselves = unsafe { is_elevated(GetCurrentProcess()) }.unwrap_or(false);
     !ourselves && is_elevated(process.0).unwrap_or(true)
+}
+
+/// Vrai si la fenêtre active appartient à notre processus.
+pub fn is_ours() -> bool {
+    let mut pid = 0;
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_invalid() {
+            return false;
+        }
+        GetWindowThreadProcessId(window, Some(&mut pid));
+        pid == GetCurrentProcessId()
+    }
 }
 
 /// Jeu, vidéo ou présentation en plein écran.

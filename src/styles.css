@@ -339,6 +339,135 @@ select.lb-input {
   text-align: center;
 }
 
+/* ---------- Test du clavier ---------- */
+
+.view-wide {
+  max-width: 1040px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tile {
+  text-align: center;
+}
+
+/* Une colonne vaut la largeur d'une touche ordinaire. */
+.keyboard-box {
+  container-type: inline-size;
+  margin: 12px 0;
+}
+
+.keyboard {
+  --u: calc(100cqw / var(--columns));
+  position: relative;
+  height: calc(var(--u) * var(--rows));
+}
+
+.keyboard .keycap {
+  position: absolute;
+  left: calc(var(--x) * var(--u));
+  top: calc(var(--y) * var(--u));
+  width: calc(var(--w) * var(--u) - 3px);
+  height: calc(var(--h) * var(--u) - 3px);
+  font-size: calc(var(--u) * 0.3);
+}
+
+/* Les trois états : papier, encre pendant l'appui, grisé hachuré ensuite. */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--lb-bg-surface);
+  color: var(--lb-ink-primary);
+  border: 1.25px solid var(--lb-ink-secondary);
+  border-radius: 5px 7px 5px 6px;
+  box-shadow: 1.5px 1.5px 0 var(--lb-ink-secondary);
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.keycap.is-tested {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--lb-bg-hover) 0 4px,
+    color-mix(in srgb, var(--lb-ink-secondary) 38%, var(--lb-bg-hover)) 4px 6px
+  );
+  border-color: var(--lb-ink-primary);
+}
+
+.keycap.is-pressed {
+  background: var(--lb-ink-primary);
+  color: var(--lb-ink-inverse);
+  border-color: var(--lb-ink-primary);
+  box-shadow: none;
+  translate: 1.5px 1.5px;
+}
+
+.other-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.other-keys .keycap {
+  padding: 4px 8px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 10px 0;
+  color: var(--lb-ink-secondary);
+}
+
+.legend > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend .keycap {
+  width: 18px;
+  height: 18px;
+}
+
+.history {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 1fr 5em 6em 7em;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--lb-bg-hover);
+}
+
+.history span + span {
+  color: var(--lb-ink-secondary);
+  text-align: end;
+}
+
+.rules li {
+  justify-content: space-between;
+}
+
+#remap-add {
+  margin-top: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -346,4 +475,8 @@ select.lb-input {
     transition: none !important;
     animation: none !important;
   }
+}
+
+#view-remap .line + .line {
+  margin-top: 8px;
 }

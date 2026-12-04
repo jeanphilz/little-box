@@ -7,12 +7,15 @@ mod i18n;
 mod settings;
 mod tray;
 
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // Sans cela, tao s'abonne à l'entrée brute quand notre fenêtre a le
+        // focus, et le hook clavier peut alors ne plus rien recevoir.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         // Doit rester le premier : un second lancement ouvre les réglages.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             settings::open(app);
@@ -26,7 +29,16 @@ pub fn run() {
             settings::save_config,
             settings::set_autostart,
             settings::preview_variants,
+            settings::set_key_capture,
+            settings::key_chars,
+            settings::preview_sound,
         ])
+        // Fenêtre fermée pendant un test du clavier : il s'arrête.
+        .on_window_event(|window, event| {
+            if window.label() == settings::WINDOW && matches!(event, WindowEvent::Destroyed) {
+                settings::capture_keys(window.app_handle(), false);
+            }
+        })
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let first_run = !path.exists();

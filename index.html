@@ -34,6 +34,24 @@
           <span class="glyph" aria-hidden="true">é</span>
           <span data-i18n="accents.title"></span>
         </button>
+        <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="keytest" data-i18n-label="keytest.title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h18v12H3zM6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8" />
+          </svg>
+          <span data-i18n="keytest.title"></span>
+        </button>
+        <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="sounds" data-i18n-label="sound.title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />
+          </svg>
+          <span data-i18n="sound.title"></span>
+        </button>
+        <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="remap" data-i18n-label="remap.title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 8h13M14 4.5 17.5 8 14 11.5M20 16H7M10 12.5 6.5 16 10 19.5" />
+          </svg>
+          <span data-i18n="remap.title"></span>
+        </button>
         <!-- Pas un module : les paramètres de l'application, dans un coin. -->
         <button type="button" class="lb-sketch-box lb-odoo-tile tile app-settings" data-module="general" data-i18n-label="general.title">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -112,6 +130,111 @@
           <div class="panel">
             <h2><label for="try" data-i18n="accents.try"></label></h2>
             <textarea id="try" class="lb-input" rows="2" data-i18n-placeholder="accents.tryPlaceholder"></textarea>
+          </div>
+        </section>
+
+        <section class="view view-wide" id="view-keytest" hidden>
+          <h1 data-i18n="keytest.title"></h1>
+          <p class="hint" data-i18n="keytest.hint"></p>
+
+          <div class="panel">
+            <div class="line">
+              <div class="segmented" role="group" data-i18n-label="keytest.shape">
+                <button type="button" class="lb-btn" data-shape="ansi">ANSI</button>
+                <button type="button" class="lb-btn" data-shape="iso">ISO</button>
+              </div>
+              <label class="check"><input id="numpad" type="checkbox" /><span data-i18n="keytest.numpad"></span></label>
+            </div>
+            <div class="keyboard-box" dir="ltr">
+              <div id="keyboard" class="keyboard"></div>
+            </div>
+            <div id="other-keys-box" hidden>
+              <p class="field" data-i18n="keytest.others"></p>
+              <div id="other-keys" class="other-keys" dir="ltr"></div>
+            </div>
+            <div class="legend">
+              <span><i class="keycap"></i><span data-i18n="keytest.idle"></span></span>
+              <span><i class="keycap is-pressed"></i><span data-i18n="keytest.pressed"></span></span>
+              <span><i class="keycap is-tested"></i><span data-i18n="keytest.done"></span></span>
+            </div>
+            <div class="line">
+              <span><span data-i18n="keytest.tested"></span> : <output id="tested-count" dir="ltr"></output></span>
+              <button type="button" id="keytest-reset" class="lb-btn" data-i18n="keytest.reset"></button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="keytest.history"></h2>
+            <p class="hint" data-i18n="keytest.historyHint"></p>
+            <p id="history-empty" class="hint" data-i18n="keytest.empty"></p>
+            <ol id="history" class="history"></ol>
+          </div>
+        </section>
+
+        <section class="view" id="view-sounds" hidden>
+          <h1 data-i18n="sound.title"></h1>
+          <p class="hint" data-i18n="sound.hint"></p>
+
+          <div class="panel">
+            <label class="line">
+              <span data-i18n="sound.enabled"></span>
+              <input id="sound-enabled" type="checkbox" />
+            </label>
+            <label class="field" for="volume" data-i18n="sound.volume"></label>
+            <div class="slider">
+              <input id="volume" type="range" min="0" max="100" step="5" />
+              <output id="volume-value" for="volume" dir="ltr"></output>
+            </div>
+            <label class="line">
+              <span data-i18n="sound.release"></span>
+              <input id="sound-release" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="sound.choose"></h2>
+            <ul id="sound-list" class="languages"></ul>
+          </div>
+
+          <div class="panel">
+            <label class="field" for="sound-excluded" data-i18n="sound.excluded"></label>
+            <textarea id="sound-excluded" class="lb-input" rows="3" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
+          </div>
+        </section>
+
+        <section class="view" id="view-remap" hidden>
+          <h1 data-i18n="remap.title"></h1>
+          <p class="hint" data-i18n="remap.hint"></p>
+
+          <div class="panel">
+            <label class="line">
+              <span data-i18n="remap.enabled"></span>
+              <input id="remap-enabled" type="checkbox" />
+            </label>
+            <p class="hint" data-i18n="remap.safety"></p>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="remap.rules"></h2>
+            <p id="remap-empty" class="hint" data-i18n="remap.empty"></p>
+            <ul id="remap-rules" class="languages rules"></ul>
+          </div>
+
+          <div class="panel">
+            <h2 data-i18n="remap.new"></h2>
+            <div class="line">
+              <span data-i18n="remap.from"></span>
+              <button type="button" id="remap-from" class="lb-btn"></button>
+            </div>
+            <div class="line">
+              <span data-i18n="remap.to"></span>
+              <button type="button" id="remap-to" class="lb-btn"></button>
+            </div>
+            <div class="line">
+              <label class="check"><input id="remap-disable" type="checkbox" /><span data-i18n="remap.disable"></span></label>
+              <select id="remap-pick" class="lb-input" data-i18n-label="remap.to"></select>
+            </div>
+            <button type="button" id="remap-add" class="lb-btn lb-btn-solid" data-i18n="remap.add"></button>
           </div>
         </section>
 

@@ -8,8 +8,10 @@ mod test {
     use std::thread::sleep;
     use std::time::Duration;
 
-    use lb_core::config::{AccentsConfig, Config, Theme};
-    use lb_win::{Engine, Options};
+    use std::sync::{Arc, Mutex};
+
+    use lb_core::config::{AccentsConfig, Config, RemapRule, Theme};
+    use lb_win::{Engine, KeyReport, Options};
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::System::ProcessStatus::{
@@ -287,6 +289,84 @@ mod test {
             }
         }
 
+        /// Remappage, test du clavier et sons.
+        fn run_keyboard(&mut self, engine: &Engine, config: &Config) {
+            // Scancodes de la disposition active : l'essai vaut aussi en AZERTY.
+            let scan =
+                |key: VIRTUAL_KEY| unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) };
+            let rule = |from, to: &[VIRTUAL_KEY]| RemapRule {
+                from: scan(from),
+                to: to.iter().map(|&key| scan(key)).collect(),
+            };
+            let mut changed = config.clone();
+            changed.remap.rules = vec![
+                rule(VK_A, &[VK_B]),
+                rule(VK_S, &[]),
+                rule(VK_D, &[VK_LSHIFT, VK_F]),
+                rule(VK_Q, &[VK_E]),
+            ];
+            // Volume nul : le chemin audio est parcouru sans bruit.
+            changed.sound.enabled = true;
+            changed.sound.volume = 0;
+            changed.sound.release = true;
+            engine.set_config(changed.clone());
+            pause(300);
+            for sound in lb_core::sounds::ids() {
+                engine.preview_sound(sound, 0);
+            }
+
+            self.clear();
+            self.tap(VK_A);
+            self.expect("touche remappée", "b");
+
+            self.clear();
+            self.tap(VK_S);
+            self.expect("touche désactivée", "");
+
+            self.clear();
+            self.tap(VK_D);
+            self.expect("raccourci à la place d'une touche", "F");
+            let stuck = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) } < 0;
+            self.check("Maj relâchée ensuite", !stuck, String::new());
+
+            self.clear();
+            self.down(VK_Q);
+            pause(700);
+            self.up(VK_Q);
+            self.tap(VK_2);
+            self.expect("accents sur une touche remappée", "é");
+
+            changed.remap.enabled = false;
+            engine.set_config(changed);
+            pause(300);
+            self.clear();
+            self.tap(VK_A);
+            self.expect("remappage désactivé", "a");
+
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let sink = seen.clone();
+            engine.set_capture(Some(Box::new(move |report: KeyReport| {
+                sink.lock().unwrap().push((report.key, report.pressed));
+            })));
+            pause(300);
+            self.clear();
+            self.tap(VK_A);
+            self.expect("la touche testée n'écrit rien", "");
+            let reports = seen.lock().unwrap().clone();
+            let expected = [(scan(VK_A), true), (scan(VK_A), false)];
+            self.check(
+                "le test voit l'appui et le relâchement",
+                reports == expected,
+                format!("({reports:?})"),
+            );
+            engine.set_capture(None);
+            pause(300);
+            self.clear();
+            self.tap(VK_A);
+            self.expect("après le test", "a");
+            engine.set_config(config.clone());
+        }
+
         fn run(&mut self) {
             self.clear();
             self.tap(VK_E);
@@ -421,7 +501,7 @@ mod test {
 
     /// Après une interruption, ne laisse aucune touche simulée enfoncée.
     fn release_stuck_keys() {
-        for key in [VK_E, VK_A, VK_SHIFT] {
+        for key in [VK_E, VK_A, VK_Q, VK_SHIFT] {
             if unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0 {
                 let release = INPUT {
                     r#type: INPUT_KEYBOARD,
@@ -554,6 +634,7 @@ mod test {
                 pause(500);
                 test.run();
                 test.run_context(&engine, &config);
+                test.run_keyboard(&engine, &config);
                 test.capture_themes(&engine, &config);
             }));
             release_stuck_keys();

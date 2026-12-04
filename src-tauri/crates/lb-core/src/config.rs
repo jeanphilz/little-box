@@ -9,6 +9,8 @@ pub const MAX_AUTO_HIDE_SECS: u32 = 30;
 pub const DEFAULT_AUTO_HIDE_SECS: u32 = 5;
 pub const MIN_POPUP_SCALE: u32 = 75;
 pub const MAX_POPUP_SCALE: u32 = 200;
+pub const DEFAULT_VOLUME: u32 = 50;
+pub const MAX_REMAP_KEYS: usize = 4;
 
 /// Réglages de toute l'application : une section par module.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -17,6 +19,58 @@ pub struct Config {
     pub version: u32,
     pub general: GeneralConfig,
     pub accents: AccentsConfig,
+    pub remap: RemapConfig,
+    pub sound: SoundConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemapRule {
+    /// Touche d'origine (voir `crate::keys`).
+    pub from: u32,
+    /// Touches envoyées à la place, modificateurs d'abord. Vide : désactivée.
+    #[serde(default)]
+    pub to: Vec<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RemapConfig {
+    pub enabled: bool,
+    pub rules: Vec<RemapRule>,
+}
+
+impl Default for RemapConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            rules: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SoundConfig {
+    pub enabled: bool,
+    /// Identifiant d'un son de `crate::sounds`.
+    pub sound: String,
+    /// De 0 à 100.
+    pub volume: u32,
+    /// Jouer aussi un son quand la touche remonte.
+    pub release: bool,
+    pub excluded_apps: Vec<String>,
+}
+
+impl Default for SoundConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            sound: crate::sounds::DEFAULT_SOUND.into(),
+            volume: DEFAULT_VOLUME,
+            release: false,
+            excluded_apps: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,16 +171,40 @@ impl Config {
         }
         accents.languages = languages;
 
-        let mut apps: Vec<String> = Vec::new();
-        for app in accents.excluded_apps.drain(..) {
-            let app = app.trim().to_lowercase();
-            if !app.is_empty() && !apps.contains(&app) {
-                apps.push(app);
+        accents.excluded_apps = clean_apps(&accents.excluded_apps);
+
+        let sound = &mut self.sound;
+        sound.volume = sound.volume.min(100);
+        if !crate::sounds::exists(&sound.sound) {
+            sound.sound = crate::sounds::DEFAULT_SOUND.into();
+        }
+        sound.excluded_apps = clean_apps(&sound.excluded_apps);
+
+        let mut rules: Vec<RemapRule> = Vec::new();
+        for rule in self.remap.rules.drain(..) {
+            let useless = rule.from == 0
+                || rule.to == [rule.from]
+                || rule.to.len() > MAX_REMAP_KEYS
+                || rule.to.contains(&0);
+            if !useless && rules.iter().all(|known| known.from != rule.from) {
+                rules.push(rule);
             }
         }
-        accents.excluded_apps = apps;
+        self.remap.rules = rules;
         self
     }
+}
+
+/// Noms d'exécutables en minuscules, sans vides ni doublons.
+fn clean_apps(list: &[String]) -> Vec<String> {
+    let mut apps: Vec<String> = Vec::new();
+    for app in list {
+        let app = app.trim().to_lowercase();
+        if !app.is_empty() && !apps.contains(&app) {
+            apps.push(app);
+        }
+    }
+    apps
 }
 
 #[cfg(test)]
@@ -152,6 +230,21 @@ mod tests {
         assert_eq!(config.accents.popup_scale, MAX_POPUP_SCALE);
         assert_eq!(config.accents.auto_hide_ms(), Some(1000));
         assert_eq!(Config::default().accents.auto_hide_ms(), None);
+    }
+
+    #[test]
+    fn keyboard_settings_are_cleaned() {
+        let json = r#"{"sound":{"sound":"nope","volume":300,"excludedApps":[" A.exe "]},
+            "remap":{"rules":[{"from":58,"to":[29]},{"from":58,"to":[]},
+            {"from":30,"to":[30]},{"from":0,"to":[1]},{"from":31}]}}"#;
+        let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        assert_eq!(config.sound.sound, crate::sounds::DEFAULT_SOUND);
+        assert_eq!(config.sound.volume, 100);
+        assert_eq!(config.sound.excluded_apps, ["a.exe"]);
+        assert!(!config.sound.enabled);
+        let from: Vec<u32> = config.remap.rules.iter().map(|rule| rule.from).collect();
+        assert_eq!(from, [58, 31]);
+        assert_eq!(config.remap.rules[0].to, [29]);
     }
 
     #[test]

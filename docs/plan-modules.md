@@ -1,8 +1,11 @@
 # little-box : plan des prochains modules
 
-Rédigé le 4 décembre 2026. Aucun code n'est modifié par ce plan. L'implémentation
-commence quand le travail en cours sur les accents et les réglages est terminé,
-puis enregistré dans un premier commit.
+Rédigé le 4 décembre 2026.
+
+**État :** les étapes 1 à 4 (clavier) sont implémentées sur la branche
+`feat/clavier`. Écarts avec le plan : les dix sons sont synthétisés par le code ; la
+suspension du remappage passe par le menu de l'icône, sans raccourci de secours.
+Les étapes 5 à 7 restent à faire.
 
 Les points marqués **[à vérifier]** n'ont pas été testés.
 

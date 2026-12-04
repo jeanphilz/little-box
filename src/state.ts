@@ -23,6 +23,17 @@ export interface Config {
     autoHideSecs: number;
     popupScale: number;
   };
+  remap: {
+    enabled: boolean;
+    rules: { from: number; to: number[] }[];
+  };
+  sound: {
+    enabled: boolean;
+    sound: string;
+    volume: number;
+    release: boolean;
+    excludedApps: string[];
+  };
 }
 
 export interface SettingsState {
@@ -30,6 +41,7 @@ export interface SettingsState {
   language: string;
   accentLanguages: string[];
   autostart: boolean;
+  sounds: string[];
   version: string;
   error: string | null;
 }

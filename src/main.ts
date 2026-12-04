@@ -7,6 +7,9 @@ import { listen } from "@tauri-apps/api/event";
 
 import { initAccents } from "./modules/accents";
 import { initGeneral } from "./modules/general";
+import { initKeytest } from "./modules/keytest";
+import { initRemap } from "./modules/remap";
+import { initSounds } from "./modules/sounds";
 import { element, load, showError } from "./state";
 
 const shell = element("shell");
@@ -29,7 +32,17 @@ function animateTiles(change: () => void) {
   });
 }
 
+/** Modules prévenus quand leur page s'ouvre et se ferme. */
+const pages: Record<string, { show(): void; hide(): void }> = {};
+let current = "";
+
 function open(module: string) {
+  if (module !== current) {
+    pages[current]?.hide();
+    current = module;
+    // Après l'affichage : le dessin du clavier a besoin de sa largeur.
+    queueMicrotask(() => pages[module]?.show());
+  }
   const change = () => {
     shell.classList.toggle("lb-rail-mode", module !== "");
     for (const view of document.querySelectorAll<HTMLElement>(".view")) {
@@ -54,5 +67,8 @@ for (const tile of tiles) {
 
 initAccents();
 initGeneral();
+initSounds();
+pages.keytest = initKeytest();
+pages.remap = initRemap();
 listen("config-changed", load);
 load().catch((error) => showError("error.engine", error));

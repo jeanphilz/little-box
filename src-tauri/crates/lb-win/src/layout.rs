@@ -100,3 +100,24 @@ fn translate(vk: u32, scan: u32, alt_gr: bool) -> Translation {
         _ => Translation::None,
     }
 }
+
+/// Caractère gravé sur chaque touche selon la disposition de la fenêtre active
+/// (« Q » ou « A », par exemple), pour dessiner le clavier. Les touches sans
+/// caractère sont omises.
+pub fn key_chars(ids: &[u32]) -> Vec<(u32, char)> {
+    let layout =
+        unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) };
+    ids.iter()
+        .filter(|&&id| id <= 0xFF)
+        .filter_map(|&id| {
+            let value = unsafe {
+                let vk = MapVirtualKeyExW(id, MAPVK_VSC_TO_VK_EX, Some(layout));
+                MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, Some(layout))
+            };
+            // Le bit de poids fort signale une touche morte.
+            char::from_u32(value & 0x7FFF_FFFF)
+                .filter(|ch| !ch.is_control() && !ch.is_whitespace())
+                .map(|ch| (id, ch))
+        })
+        .collect()
+}
