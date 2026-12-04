@@ -1,7 +1,7 @@
-//! Essai de bout en bout : `cargo run -p lb-win --example selftest [-- capture.bmp]`.
+//! End-to-end test: `cargo run -p lb-win --example selftest [-- capture.bmp]`.
 //!
-//! Ouvre une fenêtre avec un champ de texte, y simule des frappes et vérifie le
-//! résultat. Ne tape rien si cette fenêtre n'est pas au premier plan.
+//! Opens a window with a text field, simulates keystrokes in it and checks the
+//! result. Types nothing if that window is not in the foreground.
 
 #[cfg(windows)]
 mod test {
@@ -43,7 +43,7 @@ mod test {
             let foreground = unsafe { GetForegroundWindow() };
             assert!(
                 foreground == self.window,
-                "la fenêtre d'essai n'est plus au premier plan ({}) : essai interrompu",
+                "the test window is no longer in the foreground ({}): test aborted",
                 class_of(foreground)
             );
             let input = INPUT {
@@ -105,7 +105,7 @@ mod test {
         }
 
         fn check(&mut self, name: &str, ok: bool, detail: String) {
-            println!("{} {name} {detail}", if ok { "OK   " } else { "ÉCHEC" });
+            println!("{} {name} {detail}", if ok { "OK   " } else { "FAIL " });
             if !ok {
                 self.failures += 1;
             }
@@ -117,7 +117,7 @@ mod test {
             self.check(
                 name,
                 text == expected,
-                format!("(attendu {expected:?}, lu {text:?})"),
+                format!("(expected {expected:?}, got {text:?})"),
             );
         }
 
@@ -126,7 +126,7 @@ mod test {
             unsafe { IsWindowVisible(popup) }.as_bool()
         }
 
-        /// Clique sur une case de la fenêtre, puis remet le pointeur en place.
+        /// Clicks a cell of the popup, then puts the pointer back.
         fn click_cell(&self, index: i32) {
             let popup = unsafe { FindWindowW(w!("LittleBoxAccents"), None) }.unwrap_or_default();
             let mut area = RECT::default();
@@ -144,7 +144,7 @@ mod test {
                 let under = WindowFromPoint(target);
                 assert!(
                     under == popup,
-                    "la case est masquée par {}",
+                    "the cell is hidden behind {}",
                     class_of(under)
                 );
                 let button = |flags| INPUT {
@@ -171,12 +171,12 @@ mod test {
             pause(700);
             self.up(VK_E);
             self.click_cell(7);
-            self.expect("clic sur la 8e case", "ė");
+            self.expect("click on the 8th cell", "ė");
             let kept = unsafe { GetForegroundWindow() } == self.window;
-            self.check("le clic ne vole pas le focus", kept, String::new());
+            self.check("the click does not steal focus", kept, String::new());
 
-            // Touche morte « ^ » : n'existe que sur la disposition AZERTY (mot de
-            // poids fort), quelle que soit la langue de saisie.
+            // "^" dead key: only exists on the AZERTY layout (high word), whatever the
+            // input language.
             let layout = unsafe { GetKeyboardLayout(0) }.0 as usize >> 16 & 0xFFFF;
             if layout == 0x040C {
                 self.clear();
@@ -184,11 +184,11 @@ mod test {
                 self.down(VK_E);
                 pause(700);
                 let visible = self.popup_visible();
-                self.check("rien après une touche morte", !visible, String::new());
+                self.check("nothing after a dead key", !visible, String::new());
                 self.up(VK_E);
-                self.expect("la touche morte compose toujours", "ê");
+                self.expect("the dead key still composes", "ê");
             } else {
-                println!("IGNORÉ touche morte (disposition sans « ^ » : {layout:04x})");
+                println!("SKIPPED dead key (layout without '^': {layout:04x})");
             }
 
             let with = |change: fn(&mut AccentsConfig)| {
@@ -203,7 +203,7 @@ mod test {
             self.down(VK_E);
             pause(700);
             let visible = self.popup_visible();
-            self.check("rien dans une application exclue", !visible, String::new());
+            self.check("nothing in an excluded app", !visible, String::new());
             self.up(VK_E);
 
             engine.set_config(with(|a| a.hold_ms = 1000));
@@ -215,7 +215,7 @@ mod test {
             pause(800);
             let late = self.popup_visible();
             self.check(
-                "nouvelle durée appliquée à chaud",
+                "new duration applied on the fly",
                 !early && late,
                 String::new(),
             );
@@ -233,22 +233,22 @@ mod test {
             let shown = self.popup_visible();
             pause(1200);
             let gone = !self.popup_visible();
-            self.check("disparition automatique", shown && gone, String::new());
+            self.check("auto hide", shown && gone, String::new());
             self.up(VK_E);
-            self.expect("la lettre reste", "e");
+            self.expect("the letter stays", "e");
 
-            // Taille et thèmes.
+            // Size and themes.
             let normal = self.popup_width(engine, config);
             let large = self.popup_width(engine, &with(|a| a.popup_scale = 150));
             let ratio = large as f32 / normal.max(1) as f32;
             self.check(
-                "taille à 150 %",
+                "size at 150%",
                 (1.45..1.55).contains(&ratio),
-                format!("({normal} px puis {large} px)"),
+                format!("({normal} px then {large} px)"),
             );
         }
 
-        /// Ouvre puis referme la fenêtre, renvoie sa largeur et la capture.
+        /// Opens then closes the popup, and returns its width.
         fn popup_width(&mut self, engine: &Engine, config: &Config) -> i32 {
             engine.set_config(config.clone());
             pause(300);
@@ -265,12 +265,12 @@ mod test {
             area.right - area.left
         }
 
-        /// Une capture par thème, avec la deuxième case sélectionnée.
+        /// One capture per theme, with the second cell selected.
         fn capture_themes(&mut self, engine: &Engine, config: &Config) {
             let Some(path) = self.capture.clone() else {
                 return;
             };
-            for (name, theme) in [("clair", Theme::Light), ("sombre", Theme::Dark)] {
+            for (name, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
                 let mut themed = config.clone();
                 themed.general.theme = theme;
                 engine.set_config(themed);
@@ -289,9 +289,9 @@ mod test {
             }
         }
 
-        /// Remappage, test du clavier et sons.
+        /// Remapping, keyboard test and sounds.
         fn run_keyboard(&mut self, engine: &Engine, config: &Config) {
-            // Scancodes de la disposition active : l'essai vaut aussi en AZERTY.
+            // Scancodes of the active layout: the test also holds on AZERTY.
             let scan =
                 |key: VIRTUAL_KEY| unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) };
             let rule = |from, to: &[VIRTUAL_KEY]| RemapRule {
@@ -305,7 +305,7 @@ mod test {
                 rule(VK_D, &[VK_LSHIFT, VK_F]),
                 rule(VK_Q, &[VK_E]),
             ];
-            // Volume nul : le chemin audio est parcouru sans bruit.
+            // Zero volume: the audio path is exercised without any noise.
             changed.sound.enabled = true;
             changed.sound.volume = 0;
             changed.sound.release = true;
@@ -317,31 +317,31 @@ mod test {
 
             self.clear();
             self.tap(VK_A);
-            self.expect("touche remappée", "b");
+            self.expect("remapped key", "b");
 
             self.clear();
             self.tap(VK_S);
-            self.expect("touche désactivée", "");
+            self.expect("disabled key", "");
 
             self.clear();
             self.tap(VK_D);
-            self.expect("raccourci à la place d'une touche", "F");
+            self.expect("shortcut instead of a key", "F");
             let stuck = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) } < 0;
-            self.check("Maj relâchée ensuite", !stuck, String::new());
+            self.check("Shift released afterwards", !stuck, String::new());
 
             self.clear();
             self.down(VK_Q);
             pause(700);
             self.up(VK_Q);
             self.tap(VK_2);
-            self.expect("accents sur une touche remappée", "é");
+            self.expect("accents on a remapped key", "é");
 
             changed.remap.enabled = false;
             engine.set_config(changed);
             pause(300);
             self.clear();
             self.tap(VK_A);
-            self.expect("remappage désactivé", "a");
+            self.expect("remapping disabled", "a");
 
             let seen = Arc::new(Mutex::new(Vec::new()));
             let sink = seen.clone();
@@ -351,11 +351,11 @@ mod test {
             pause(300);
             self.clear();
             self.tap(VK_A);
-            self.expect("la touche testée n'écrit rien", "");
+            self.expect("the tested key types nothing", "");
             let reports = seen.lock().unwrap().clone();
             let expected = [(scan(VK_A), true), (scan(VK_A), false)];
             self.check(
-                "le test voit l'appui et le relâchement",
+                "the test sees the press and the release",
                 reports == expected,
                 format!("({reports:?})"),
             );
@@ -363,29 +363,29 @@ mod test {
             pause(300);
             self.clear();
             self.tap(VK_A);
-            self.expect("après le test", "a");
+            self.expect("after the test", "a");
             engine.set_config(config.clone());
         }
 
         fn run(&mut self) {
             self.clear();
             self.tap(VK_E);
-            self.expect("appui court", "e");
+            self.expect("short press", "e");
 
             self.clear();
             self.down(VK_E);
             pause(700);
             let popup = unsafe { FindWindowW(w!("LittleBoxAccents"), None) }.unwrap_or_default();
             let visible = unsafe { IsWindowVisible(popup) }.as_bool();
-            self.check("la fenêtre s'ouvre", visible, String::new());
+            self.check("the popup opens", visible, String::new());
             let kept = unsafe { GetForegroundWindow() } == self.window;
-            self.check("elle ne vole pas le focus", kept, String::new());
-            self.down(VK_E); // répétition automatique
+            self.check("it does not steal focus", kept, String::new());
+            self.down(VK_E); // auto-repeat
             self.up(VK_E);
             self.tap(VK_2);
-            self.expect("chiffre 2", "é");
+            self.expect("digit 2", "é");
             let hidden = !unsafe { IsWindowVisible(popup) }.as_bool();
-            self.check("la fenêtre se ferme", hidden, String::new());
+            self.check("the popup closes", hidden, String::new());
 
             self.clear();
             self.down(VK_SHIFT);
@@ -394,14 +394,14 @@ mod test {
             self.up(VK_E);
             self.up(VK_SHIFT);
             self.tap(VK_1);
-            self.expect("majuscule", "È");
+            self.expect("uppercase", "È");
 
             self.clear();
             self.down(VK_E);
             pause(700);
             self.up(VK_E);
             self.tap(VK_NUMPAD3);
-            self.expect("pavé numérique", "ê");
+            self.expect("numeric keypad", "ê");
 
             self.clear();
             self.down(VK_E);
@@ -410,14 +410,14 @@ mod test {
             self.tap(VK_RIGHT);
             self.tap(VK_RIGHT);
             self.tap(VK_RETURN);
-            self.expect("flèches et Entrée", "é");
+            self.expect("arrows and Enter", "é");
 
             self.clear();
             self.down(VK_E);
             pause(700);
             self.up(VK_E);
             self.tap(VK_ESCAPE);
-            self.expect("Échap", "e");
+            self.expect("Escape", "e");
 
             self.clear();
             self.down(VK_E);
@@ -426,11 +426,11 @@ mod test {
             self.up(VK_A);
             pause(700);
             self.up(VK_A);
-            self.expect("frappe rapide", "ea");
+            self.expect("fast typing", "ea");
         }
     }
 
-    /// Enregistre en BMP la zone d'écran occupée par la fenêtre des accents.
+    /// Saves as BMP the screen area covered by the accent popup.
     fn capture(popup: HWND, path: &str) {
         let mut area = RECT::default();
         unsafe {
@@ -499,7 +499,7 @@ mod test {
         }
     }
 
-    /// Après une interruption, ne laisse aucune touche simulée enfoncée.
+    /// After an interruption, leaves no simulated key held down.
     fn release_stuck_keys() {
         for key in [VK_E, VK_A, VK_Q, VK_SHIFT] {
             if unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0 {
@@ -538,8 +538,8 @@ mod test {
 
     fn bring_to_front(window: HWND) -> bool {
         unsafe {
-            // Un mouvement de souris nul : Windows n'autorise le passage au premier
-            // plan qu'au programme qui a produit la dernière entrée.
+            // A null mouse move: Windows only lets the program that produced the last
+            // input move to the foreground.
             let nudge = INPUT {
                 r#type: INPUT_MOUSE,
                 Anonymous: INPUT_0 {
@@ -561,7 +561,7 @@ mod test {
     }
 
     pub fn main() {
-        // Coordonnées en pixels réels, comme celles de la fenêtre des accents.
+        // Coordinates in physical pixels, like those of the accent popup.
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         }
@@ -570,7 +570,7 @@ mod test {
             let window = CreateWindowExW(
                 WS_EX_TOPMOST,
                 w!("STATIC"),
-                w!("Essai little-box"),
+                w!("little-box test"),
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                 200,
                 200,
@@ -581,7 +581,7 @@ mod test {
                 None,
                 None,
             )
-            .expect("fenêtre d'essai");
+            .expect("test window");
             let edit = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("EDIT"),
@@ -596,13 +596,13 @@ mod test {
                 None,
                 None,
             )
-            .expect("champ de texte");
+            .expect("text field");
             (window, edit)
         };
         if !bring_to_front(window) {
             let current = class_of(unsafe { GetForegroundWindow() });
             eprintln!(
-                "Impossible de passer au premier plan (actif : {current:?}) : essai non exécuté."
+                "Could not bring the test window to the foreground (active: {current:?}): not run."
             );
             std::process::exit(2);
         }
@@ -640,7 +640,7 @@ mod test {
             release_stuck_keys();
             let used = private_bytes().saturating_sub(before);
             println!(
-                "mémoire engagée par la fonction après affichage : {:.1} Mo",
+                "memory committed by the feature after display: {:.1} MB",
                 used as f64 / 1048576.0
             );
             unsafe {
@@ -660,7 +660,7 @@ mod test {
         unsafe {
             let _ = DestroyWindow(window);
         }
-        println!("{failures} échec(s)");
+        println!("{failures} failure(s)");
         std::process::exit(i32::from(failures > 0));
     }
 }

@@ -1,4 +1,4 @@
-//! Informations sur la fenêtre active : exécutable, élévation, plein écran.
+//! Information about the active window: executable, elevation, full screen.
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -59,7 +59,7 @@ fn exe_name(process: &Handle) -> Option<String> {
     path.rsplit('\\').next().map(str::to_lowercase)
 }
 
-/// `None` si le jeton est illisible, ce qui arrive face à un processus élevé.
+/// `None` if the token cannot be read, which happens with an elevated process.
 fn is_elevated(process: HANDLE) -> Option<bool> {
     let mut token = HANDLE::default();
     unsafe {
@@ -79,8 +79,8 @@ fn is_elevated(process: HANDLE) -> Option<bool> {
     }
 }
 
-/// Vrai si la fonction doit être suspendue pour la fenêtre active : application
-/// exclue, ou élevée alors que nous ne le sommes pas (Windows bloque l'injection).
+/// True if the feature must be suspended for the active window: excluded
+/// application, or elevated while we are not (Windows blocks injection).
 pub fn is_blocked(excluded: &[String]) -> bool {
     let window = unsafe { GetForegroundWindow() };
     if window.is_invalid() {
@@ -96,7 +96,7 @@ pub fn is_blocked(excluded: &[String]) -> bool {
     !ourselves && is_elevated(process.0).unwrap_or(true)
 }
 
-/// Vrai si la fenêtre active appartient à notre processus.
+/// True if the active window belongs to our process.
 pub fn is_ours() -> bool {
     let mut pid = 0;
     unsafe {
@@ -109,7 +109,7 @@ pub fn is_ours() -> bool {
     }
 }
 
-/// Jeu, vidéo ou présentation en plein écran.
+/// Full-screen game, video or presentation.
 pub fn is_fullscreen() -> bool {
     unsafe {
         if SHQueryUserNotificationState().is_ok_and(|state| {
@@ -118,8 +118,8 @@ pub fn is_fullscreen() -> bool {
             return true;
         }
 
-        // Jeux « sans bordure » : une fenêtre sans barre de titre qui couvre
-        // tout l'écran.
+        // "Borderless" games: a window without a title bar that covers the whole
+        // screen.
         let window = GetForegroundWindow();
         if window.is_invalid() {
             return false;
@@ -153,16 +153,16 @@ pub fn is_fullscreen() -> bool {
     }
 }
 
-/// Un programme qui a une fenêtre à l'écran ou dans la barre des tâches.
+/// A program that has a window on screen or in the taskbar.
 #[derive(Debug, Clone)]
 pub struct RunningApp {
-    /// Nom de l'exécutable, en minuscules.
+    /// Executable name, in lowercase.
     pub exe: String,
-    /// Titre d'une de ses fenêtres.
+    /// Title of one of its windows.
     pub title: String,
 }
 
-/// Vrai pour une fenêtre que l'utilisateur voit comme une application.
+/// True for a window that the user sees as an application.
 fn is_app_window(window: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(window).as_bool() {
@@ -173,8 +173,8 @@ fn is_app_window(window: HWND) -> bool {
         if style & WS_EX_TOOLWINDOW.0 != 0 || (owned && style & WS_EX_APPWINDOW.0 == 0) {
             return false;
         }
-        // Les fenêtres « masquées » des applications en veille restent visibles
-        // au sens ancien.
+        // "Cloaked" windows of suspended applications still count as visible in the
+        // old sense.
         let mut cloaked = 0u32;
         let _ = DwmGetWindowAttribute(
             window,
@@ -187,7 +187,7 @@ fn is_app_window(window: HWND) -> bool {
 }
 
 unsafe extern "system" fn collect_window(window: HWND, found: LPARAM) -> BOOL {
-    // `EnumWindows` est synchrone : la liste vit pendant tout l'appel.
+    // `EnumWindows` is synchronous: the list lives for the whole call.
     let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
     if is_app_window(window) {
         found.push(window);
@@ -195,7 +195,7 @@ unsafe extern "system" fn collect_window(window: HWND, found: LPARAM) -> BOOL {
     BOOL::from(true)
 }
 
-/// Fenêtres d'applications, de la plus haute à la plus basse.
+/// Application windows, from topmost to bottommost.
 pub(crate) fn app_windows() -> Vec<HWND> {
     let mut windows: Vec<HWND> = Vec::new();
     unsafe {
@@ -204,7 +204,7 @@ pub(crate) fn app_windows() -> Vec<HWND> {
     windows
 }
 
-/// Programmes ouverts, sans doublon, triés par nom. little-box est omis.
+/// Open programs, without duplicates, sorted by name. little-box is omitted.
 pub fn running_apps() -> Vec<RunningApp> {
     let windows = app_windows();
     let ourselves = unsafe { GetCurrentProcessId() };

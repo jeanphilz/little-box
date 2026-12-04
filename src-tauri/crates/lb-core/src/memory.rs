@@ -1,50 +1,50 @@
-//! Optimiseur de mémoire : regroupement des processus en applications, liste des
-//! intouchables, services proposés et journal de reprise.
+//! Memory optimizer: grouping of processes into applications, list of the
+//! untouchables, services offered and recovery journal.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-/// Processus de la session de l'utilisateur, tel que la plateforme le décrit.
+/// Process of the user's session, as the platform describes it.
 #[derive(Debug, Clone, Default)]
 pub struct Process {
     pub pid: u32,
     pub parent: u32,
-    /// Heure de démarrage : un numéro de processus est réutilisé, pas elle.
+    /// Start time: a process number gets reused, the start time does not.
     pub started: u64,
-    /// Chemin de l'exécutable ; vide s'il est illisible.
+    /// Path of the executable; empty if unreadable.
     pub path: String,
-    /// Mémoire propre au processus, en octets.
+    /// Memory private to the process, in bytes.
     pub memory: u64,
-    /// Il a une fenêtre à l'écran ou dans la barre des tâches.
+    /// It has a window on screen or in the taskbar.
     pub window: bool,
-    /// Nous avons le droit de le mettre en pause.
+    /// We are allowed to pause it.
     pub accessible: bool,
 }
 
-/// Désigne un processus sans risque de confusion.
+/// Designates a process with no risk of confusion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Mark {
     pub pid: u32,
     pub started: u64,
 }
 
-/// Une application : des processus que l'on traite ensemble.
+/// An application: processes handled together.
 #[derive(Debug, Clone)]
 pub struct App {
-    /// Nom de l'exécutable principal, en minuscules.
+    /// Name of the main executable, in lowercase.
     pub id: String,
     pub path: String,
     pub memory: u64,
     pub processes: Vec<Mark>,
     pub has_window: bool,
-    /// Faux si un de ses processus nous est interdit (lancé en administrateur).
+    /// False if one of its processes is off limits to us (run as administrator).
     pub accessible: bool,
 }
 
-/// Jamais mis en pause ni fermés : bureau, saisie, sécurité et son quand ils sont
-/// hors des dossiers du système.
+/// Never paused or closed: desktop, input, security and sound when they live
+/// outside the system folders.
 const PROTECTED: &[&str] = &[
     "audiodg.exe",
     "avastsvc.exe",
@@ -82,8 +82,7 @@ const PROTECTED: &[&str] = &[
     "tabtip.exe",
     "vsserv.exe",
 ];
-/// Outils du clavier, de la souris, des touches spéciales et du son, et
-/// nous-mêmes.
+/// Keyboard, mouse, special key and sound tools, and ourselves.
 const PROTECTED_PREFIXES: &[&str] = &[
     "autohotkey",
     "icue",
@@ -96,7 +95,7 @@ const PROTECTED_PREFIXES: &[&str] = &[
     "steelseries",
     "voicemeeter",
 ];
-/// Composants d'une autre application : jamais listés seuls.
+/// Components of another application: never listed on their own.
 const COMPONENTS: &[&str] = &[
     "crashpad_handler.exe",
     "msedgewebview2.exe",
@@ -110,7 +109,7 @@ pub fn file_name(path: &str) -> String {
         .to_lowercase()
 }
 
-/// `system` : dossiers du système, en minuscules, séparateur final compris.
+/// `system`: system folders, in lowercase, trailing separator included.
 fn is_protected(process: &Process, system: &[String]) -> bool {
     if process.path.is_empty() {
         return true;
@@ -122,11 +121,11 @@ fn is_protected(process: &Process, system: &[String]) -> bool {
         || PROTECTED_PREFIXES.iter().any(|p| name.starts_with(p))
 }
 
-/// Applications à proposer, de la plus gourmande à la moins gourmande. `own` est
-/// notre processus, écarté avec tous ses descendants.
+/// Applications to offer, from the hungriest to the least hungry. `own` is our
+/// process, left out along with all its descendants.
 pub fn apps(processes: &[Process], system: &[String], own: u32) -> Vec<App> {
     let by_pid: HashMap<u32, &Process> = processes.iter().map(|p| (p.pid, p)).collect();
-    // Le parent annoncé peut être mort et son numéro repris par un plus jeune.
+    // The reported parent may be dead and its number taken by a younger one.
     let parent = |child: &Process| {
         by_pid
             .get(&child.parent)
@@ -149,7 +148,7 @@ pub fn apps(processes: &[Process], system: &[String], own: u32) -> Vec<App> {
             let Some(above) = parent(root).filter(|p| !is_protected(p, system)) else {
                 break;
             };
-            // Une application ouverte depuis une autre reste à part.
+            // An application opened from another one stays separate.
             if root.window && file_name(&root.path) != file_name(&above.path) {
                 break;
             }
@@ -180,14 +179,14 @@ pub fn apps(processes: &[Process], system: &[String], own: u32) -> Vec<App> {
     apps
 }
 
-/// Services que le profil peut arrêter : un choix, un ou plusieurs services.
+/// Services the profile can stop: one choice, one or more services.
 pub struct ServiceGroup {
     pub id: &'static str,
     pub names: &'static [&'static str],
 }
 
-/// Liste fermée. Jamais l'antivirus, le pare-feu, le réseau, le son ni les mises
-/// à jour.
+/// Closed list. Never the antivirus, the firewall, the network, sound or
+/// updates.
 pub const WINDOWS_SERVICES: &[ServiceGroup] = &[
     ServiceGroup {
         id: "search",
@@ -220,9 +219,9 @@ pub const WINDOWS_SERVICES: &[ServiceGroup] = &[
     },
 ];
 
-/// Sous Linux, un nom « user: » désigne un service de la session de
-/// l'utilisateur, arrêté sans autorisation. Les choix portent les mêmes
-/// identifiants que sous Windows.
+/// On Linux, a "user:" name designates a service of the user's session,
+/// stopped without authorisation. The choices have the same identifiers as on
+/// Windows.
 pub const LINUX_SERVICES: &[ServiceGroup] = &[
     ServiceGroup {
         id: "search",
@@ -247,8 +246,8 @@ pub const LINUX_SERVICES: &[ServiceGroup] = &[
     },
 ];
 
-/// Jamais mis en pause sous Linux : bureau, son, saisie, accessibilité,
-/// sécurité et services de session. Noms d'exécutables ou d'applications.
+/// Never paused on Linux: desktop, sound, input, accessibility, security and
+/// session services. Executable or application names.
 const LINUX_PROTECTED: &[&str] = &[
     "autokey-gtk",
     "autokey-qt",
@@ -307,8 +306,8 @@ const LINUX_PROTECTED_PREFIXES: &[&str] = &[
 ];
 
 fn is_linux_protected(name: &str) -> bool {
-    // Un shell mis en pause bloquerait le terminal qui l'héberge, mais pas
-    // l'application lancée par lui.
+    // A paused shell would block the terminal hosting it, but not the
+    // application launched from it.
     name.is_empty()
         || LINUX_PROTECTED.contains(&name)
         || LINUX_PROTECTED_PREFIXES
@@ -316,7 +315,7 @@ fn is_linux_protected(name: &str) -> bool {
             .any(|prefix| name.starts_with(prefix))
 }
 
-/// `\x2d` redevient `-` : systemd protège ainsi les noms de ses unités.
+/// `\x2d` turns back into `-`: that is how systemd escapes its unit names.
 fn unit_unescape(text: &str) -> String {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();
@@ -340,11 +339,11 @@ fn unit_unescape(text: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// Application d'une unité systemd créée par un bureau (`app-…`, `snap.…`), en
-/// minuscules ; `None` pour le reste : services, terminaux, session.
+/// Application of a systemd unit created by a desktop (`app-…`, `snap.…`), in
+/// lowercase; `None` for the rest: services, terminals, session.
 pub fn unit_app(unit: &str) -> Option<String> {
     let id = if let Some(body) = unit.strip_prefix("snap.") {
-        // « snap.<paquet>.<programme>-<uuid>.scope », ou « .<uuid>.scope ».
+        // "snap.<package>.<program>-<uuid>.scope", or ".<uuid>.scope".
         let mut parts = body.strip_suffix(".scope")?.split('.');
         let (package, mut command) = (parts.next()?, parts.next()?);
         let length = command.len();
@@ -359,7 +358,7 @@ pub fn unit_app(unit: &str) -> Option<String> {
         format!("{package}_{command}")
     } else {
         let body = unit.strip_prefix("app-")?;
-        // La portée finit par un numéro au hasard, le service par « @… ».
+        // A scope ends with a random number, a service with "@…".
         let (body, random) = match body.strip_suffix(".scope") {
             Some(body) => (body, true),
             None => (body.strip_suffix(".service")?.split('@').next()?, false),
@@ -368,8 +367,8 @@ pub fn unit_app(unit: &str) -> Option<String> {
         if random && parts.len() > 1 {
             parts.pop();
         }
-        // Les tirets de l'identifiant sont protégés : le premier restant
-        // sépare le nom du lanceur.
+        // Hyphens within the identifier are escaped: the first remaining one
+        // separates the launcher from the name.
         if parts.len() > 1 {
             parts.remove(0);
         }
@@ -378,9 +377,9 @@ pub fn unit_app(unit: &str) -> Option<String> {
     Some(id.to_lowercase()).filter(|id| !id.is_empty())
 }
 
-/// Linux : applications du bureau, de la plus gourmande à la moins gourmande.
-/// `units` donne la dernière partie du groupe de contrôle de chaque processus.
-/// Sur un bureau qui ne crée pas ces unités, les programmes à fenêtre et leurs
+/// Linux: desktop applications, from the hungriest to the least hungry.
+/// `units` gives the last part of each process's control group. On a desktop
+/// that does not create these units, the programs with a window and their
 /// descendants.
 pub fn desktop_apps(processes: &[Process], units: &HashMap<u32, String>, own: u32) -> Vec<App> {
     let by_pid: HashMap<u32, &Process> = processes.iter().map(|p| (p.pid, p)).collect();
@@ -435,25 +434,25 @@ pub fn desktop_apps(processes: &[Process], units: &HashMap<u32, String>, own: u3
     apps
 }
 
-/// Processus passé en mode efficacité, avec sa priorité d'origine.
+/// Process switched to efficiency mode, with its original priority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lowered {
     pub process: Mark,
     pub priority: u32,
 }
 
-/// Ce que little-box a changé et doit pouvoir défaire, y compris après un arrêt
-/// brutal : il est écrit sur le disque avant d'agir.
+/// What little-box changed and must be able to undo, even after an abrupt
+/// stop: it is written to disk before acting.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Journal {
-    /// Application → processus mis en pause.
+    /// Application → paused processes.
     pub paused: BTreeMap<String, Vec<Mark>>,
-    /// Application → processus en mode efficacité.
+    /// Application → processes in efficiency mode.
     pub efficient: BTreeMap<String, Vec<Lowered>>,
-    /// Services arrêtés par little-box.
+    /// Services stopped by little-box.
     pub services: Vec<String>,
-    /// Applications mises en pause par le profil ; présent tant qu'il est actif.
+    /// Applications paused by the profile; present as long as it is active.
     pub profile: Option<Vec<String>>,
 }
 
@@ -462,7 +461,7 @@ impl Journal {
         *self == Self::default()
     }
 
-    /// Oublie les processus disparus.
+    /// Forgets processes that are gone.
     pub fn prune(&mut self, alive: &HashSet<Mark>) {
         for marks in self.paused.values_mut() {
             marks.retain(|mark| alive.contains(mark));
@@ -512,7 +511,7 @@ mod tests {
             process(22, 20, r"C:\Edge\msedgewebview2.exe", 40, false),
             process(23, 22, r"C:\Edge\msedgewebview2.exe", 5, false),
             process(24, 20, r"C:\Windows\System32\conhost.exe", 7, false),
-            // Ouverte depuis la première, mais c'est une autre application.
+            // Opened from the first one, but it is another application.
             process(30, 20, r"C:\Games\game.exe", 500, true),
         ];
         assert_eq!(
@@ -533,7 +532,7 @@ mod tests {
             process(900, 1, r"C:\Apps\little-box\little-box.exe", 50, true),
             process(901, 900, r"C:\Edge\msedgewebview2.exe", 50, false),
             process(902, 901, r"C:\Apps\helper.exe", 50, false),
-            // Composant d'une application du système : jamais seul.
+            // Component of a system application: never on its own.
             process(15, 10, r"C:\Edge\msedgewebview2.exe", 50, false),
         ];
         assert!(listing(&processes).is_empty(), "{:?}", listing(&processes));
@@ -634,9 +633,9 @@ mod tests {
                 false,
             ),
             process(21, 20, "/snap/firefox/1/usr/lib/firefox/firefox", 50, false),
-            // Dans l'unité d'une application, mais jamais mis en pause.
+            // In an application's unit, but never paused.
             process(22, 20, "/usr/bin/ssh-agent", 5, false),
-            // Sans unité : une fenêtre et son enfant, pas le voisin sans fenêtre.
+            // No unit: a window and its child, not the windowless neighbour.
             process(30, 10, "/usr/bin/xterm", 7, true),
             process(31, 30, "/usr/bin/make", 3, false),
             process(40, 1, "/usr/libexec/some-helper", 80, false),
@@ -705,7 +704,7 @@ mod tests {
         ] {
             assert!(!names.contains(&essential.to_string()), "{essential}");
         }
-        // Les noms passent par la ligne de commande de `sc.exe`.
+        // The names go through the `sc.exe` command line.
         assert!(
             names
                 .iter()

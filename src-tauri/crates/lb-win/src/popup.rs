@@ -1,5 +1,5 @@
-//! Fenêtre des variantes : dessinée avec Direct2D, transparente, et qui ne
-//! prend jamais le focus.
+//! Variants popup: drawn with Direct2D, transparent, and never takes the
+//! focus.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -47,27 +47,27 @@ use windows_numerics::Vector2;
 
 use crate::caret::CaretFinder;
 
-// Dimensions en pixels indépendants de la résolution (96 DPI).
+// Dimensions in device-independent pixels (96 DPI).
 const CELL_WIDTH: f32 = 40.0;
 const PADDING: f32 = 8.0;
 const HEIGHT: f32 = 64.0;
 const GAP: f32 = 8.0;
-// Trait, ombre franche, et marge pour que le trait ne soit pas rogné.
+// Stroke, hard shadow, and a margin so that the stroke is not clipped.
 const STROKE: f32 = 1.75;
 const SHADOW: f32 = 3.0;
 const MARGIN: f32 = 1.0;
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
 
-/// Apparence demandée par les réglages.
+/// Appearance requested by the settings.
 #[derive(Debug, Clone, Copy)]
 pub struct Style {
-    /// 1.0 : taille normale.
+    /// 1.0: normal size.
     pub zoom: f32,
     pub theme: Theme,
 }
 
-/// Action de la souris sur la fenêtre.
+/// Mouse action on the popup.
 pub enum PopupEvent {
     Click(usize),
     Hover,
@@ -82,14 +82,14 @@ enum Command {
 
 pub type OnEvent = Box<dyn Fn(PopupEvent) + Send>;
 
-/// Accès à la fenêtre depuis le thread du hook.
+/// Access to the popup from the hook thread.
 pub struct PopupHandle {
     sender: Sender<Command>,
     window: isize,
     thread: Option<JoinHandle<()>>,
 }
 
-/// Fenêtre actuellement visible, pour que le hook souris reconnaisse ses clics.
+/// Currently visible popup, so that the mouse hook recognizes clicks on it.
 static VISIBLE_WINDOW: AtomicIsize = AtomicIsize::new(0);
 
 pub fn visible_window() -> isize {
@@ -123,7 +123,7 @@ impl PopupHandle {
     }
 
     pub fn hide(&self) {
-        // Tout de suite, pour que le hook souris ne la voie plus.
+        // Right away, so that the mouse hook no longer sees it.
         VISIBLE_WINDOW.store(0, Ordering::Relaxed);
         self.send(Command::Hide);
     }
@@ -155,10 +155,10 @@ struct Popup {
     painter: Option<Painter>,
     variants: Vec<char>,
     selected: Option<usize>,
-    /// Coin supérieur gauche et taille à l'écran, en pixels.
+    /// Top-left corner and size on screen, in pixels.
     position: POINT,
     size: SIZE,
-    /// Pixels écran par unité de dessin : DPI et taille choisie.
+    /// Screen pixels per drawing unit: DPI and chosen size.
     scale: f32,
     dark: bool,
 }
@@ -217,7 +217,7 @@ unsafe fn create_window() -> Result<HWND> {
             hCursor: LoadCursorW(None, IDC_HAND)?,
             ..Default::default()
         };
-        // Échoue sans conséquence si la classe existe déjà.
+        // Fails harmlessly if the class already exists.
         RegisterClassW(&class);
         CreateWindowExW(
             WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
@@ -272,7 +272,7 @@ unsafe extern "system" fn window_proc(
     }
 }
 
-/// Ignore les messages reçus pendant qu'un autre est déjà en cours de traitement.
+/// Ignores messages received while another one is already being handled.
 fn with_popup(action: impl FnOnce(&mut Popup)) {
     POPUP.with(|cell| {
         if let Ok(mut popup) = cell.try_borrow_mut()
@@ -339,8 +339,8 @@ impl Popup {
         (index >= 0.0 && (index as usize) < self.variants.len()).then_some(index as usize)
     }
 
-    /// Calcule taille et position : au-dessus du curseur, sinon en dessous ;
-    /// à défaut de curseur, en bas de la fenêtre active.
+    /// Computes size and position: above the text cursor, otherwise below it;
+    /// failing a cursor, at the bottom of the active window.
     fn place(&mut self, zoom: f32) {
         let caret = self.caret.find();
         let anchor = caret.unwrap_or_else(foreground_bottom);
@@ -355,7 +355,7 @@ impl Popup {
             };
             let _ = GetMonitorInfoW(monitor, &mut info);
             let work = info.rcWork;
-            // Beaucoup de variantes en grand format : ne pas dépasser l'écran.
+            // Many variants at a large size: do not go beyond the screen.
             let outer_width = self.width() + MARGIN * 2.0 + SHADOW;
             self.scale = (dpi_scale * zoom).min((work.right - work.left) as f32 / outer_width);
             self.size = SIZE {
@@ -366,7 +366,7 @@ impl Popup {
 
             let (x, y) = match caret {
                 Some(caret) => {
-                    // La première case se centre sur la lettre qui précède le curseur.
+                    // The first cell is centered on the letter before the cursor.
                     let x =
                         caret.left - ((MARGIN + PADDING + CELL_WIDTH * 0.75) * self.scale) as i32;
                     let above = caret.top - gap - self.size.cy;
@@ -397,7 +397,7 @@ impl Popup {
             return;
         };
         if painter.present(self).is_err() {
-            // Les ressources seront recréées à la prochaine ouverture.
+            // The resources will be recreated the next time it opens.
             self.painter = None;
         }
     }
@@ -422,7 +422,7 @@ struct Painter {
     number: IDWriteTextFormat,
 }
 
-/// Couleurs « papier et encre » du design system.
+/// "Paper and ink" colors of the design system.
 struct Palette {
     surface: D2D1_COLOR_F,
     ink: D2D1_COLOR_F,
@@ -453,10 +453,10 @@ impl Palette {
     }
 }
 
-/// Coins asymétriques « faits main », comme en CSS : rayons horizontaux puis
-/// verticaux, dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche.
+/// Asymmetric "hand-made" corners, as in CSS: horizontal then vertical radii,
+/// in top-left, top-right, bottom-right, bottom-left order.
 type Corners = ([f32; 4], [f32; 4]);
-// Très arrondis : le conteneur a presque la forme d'une capsule.
+// Very rounded: the container is almost capsule-shaped.
 const PANEL_CORNERS: Corners = ([28.0, 30.0, 27.0, 29.0], [29.0, 27.0, 30.0, 28.0]);
 const CELL_CORNERS: Corners = ([18.0, 17.0, 18.0, 17.0], [18.0, 17.0, 18.0, 17.0]);
 
@@ -464,7 +464,7 @@ impl Painter {
     fn new() -> Result<Self> {
         unsafe {
             let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-            // Rendu logiciel : évite de charger le pilote graphique.
+            // Software rendering: avoids loading the graphics driver.
             let target = factory.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
                 r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
                 pixelFormat: D2D1_PIXEL_FORMAT {
@@ -483,7 +483,7 @@ impl Painter {
         }
     }
 
-    /// Dessine dans une image 32 bits puis la confie au compositeur.
+    /// Draws into a 32-bit image then hands it to the compositor.
     fn present(&self, popup: &Popup) -> Result<()> {
         unsafe {
             let dc = CreateCompatibleDC(None);
@@ -491,7 +491,7 @@ impl Painter {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: size_of::<BITMAPINFOHEADER>() as u32,
                     biWidth: popup.size.cx,
-                    // Hauteur négative : première ligne en haut.
+                    // Negative height: first row at the top.
                     biHeight: -popup.size.cy,
                     biPlanes: 1,
                     biBitCount: 32,
@@ -606,7 +606,7 @@ impl Painter {
                     D2D1_DRAW_TEXT_OPTIONS_NONE,
                     DWRITE_MEASURING_MODE_NATURAL,
                 );
-                // Les variantes au-delà de 9 se choisissent aux flèches ou à la souris.
+                // Variants beyond 9 are chosen with the arrow keys or the mouse.
                 if index < 9 {
                     let digit = [u16::from(b'1') + index as u16];
                     target.DrawText(
@@ -623,9 +623,9 @@ impl Painter {
         }
     }
 
-    /// Rectangle aux coins elliptiques inégaux.
+    /// Rectangle with unequal elliptical corners.
     fn sketch(&self, r: D2D_RECT_F, (h, v): Corners) -> Result<ID2D1PathGeometry> {
-        // Deux coins voisins ne doivent pas se chevaucher (fenêtre étroite).
+        // Two neighboring corners must not overlap (narrow window).
         let h = h.map(|radius| radius.min((r.right - r.left) / 2.0));
         let v = v.map(|radius| radius.min((r.bottom - r.top) / 2.0));
         let point = |x, y| Vector2 { X: x, Y: y };
@@ -695,7 +695,7 @@ fn rgb(value: u32) -> D2D1_COLOR_F {
     }
 }
 
-/// Thème des applications choisi dans Windows.
+/// App theme chosen in Windows.
 fn system_uses_dark_theme() -> bool {
     let mut light: u32 = 1;
     let mut size = size_of::<u32>() as u32;

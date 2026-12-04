@@ -1,9 +1,9 @@
-# Compile et teste little-box pour Linux. Ubuntu 22.04 : les paquets produits
-# restent installables sur les versions plus récentes.
+# Builds and tests little-box for Linux. Ubuntu 22.04: the packages produced
+# remain installable on newer versions.
 #
 #   docker build -t little-box-linux -f docker/linux.Dockerfile docker
 #
-# Puis voir `docker/linux.sh`.
+# Then see `docker/linux.sh`.
 FROM node:24-bookworm-slim AS node
 
 FROM ubuntu:22.04
@@ -12,10 +12,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     CARGO_HOME=/usr/local/cargo \
     CARGO_TARGET_DIR=/cache/target \
     PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-    # Pas de FUSE dans un conteneur : les outils AppImage se décompressent.
+    # No FUSE in a container: the AppImage tools unpack themselves.
     APPIMAGE_EXTRACT_AND_RUN=1
 
-# Dépendances de Tauri, puis de quoi essayer l'application sans écran.
+# Tauri dependencies, then what is needed to try the app without a screen.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl file patchelf pkg-config wget xdg-utils \
       libayatana-appindicator3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \

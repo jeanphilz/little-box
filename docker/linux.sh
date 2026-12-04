@@ -1,15 +1,15 @@
 #!/bin/sh
-# Dans le conteneur Linux : copie les sources (montées en lecture seule dans
-# /src), installe les dépendances de la page, puis lance la commande donnée.
+# Inside the Linux container: copies the sources (mounted read-only on /src),
+# installs the page's dependencies, then runs the given command.
 #
 #   docker run --rm -v "$PWD:/src:ro" \
 #     -v little-box-target:/cache/target \
 #     -v little-box-cargo:/usr/local/cargo/registry \
-#     little-box-linux sh /src/docker/linux.sh <commande>
+#     little-box-linux sh /src/docker/linux.sh <command>
 set -e
 mkdir -p /work
 cd /src
-tar --exclude=./node_modules --exclude=./dist --exclude=./livrables \
+tar --exclude=./node_modules --exclude=./dist --exclude=./releases \
     --exclude=./src-tauri/target --exclude=./.git -cf - . | tar -xf - -C /work
 cd /work
 pnpm install --frozen-lockfile --reporter=silent

@@ -1,12 +1,12 @@
-//! Lecture et écriture de `config.json`.
+//! Reading and writing `config.json`.
 
 use std::path::Path;
 use std::{fs, io};
 
 use lb_core::config::Config;
 
-/// Réglages enregistrés, ou ceux par défaut. Un fichier illisible est mis de
-/// côté plutôt qu'écrasé.
+/// Saved settings, or the default ones. An unreadable file is set aside rather
+/// than overwritten.
 pub fn load(path: &Path) -> Config {
     let Ok(text) = fs::read_to_string(path) else {
         return Config::default().sanitized();
@@ -14,14 +14,14 @@ pub fn load(path: &Path) -> Config {
     match serde_json::from_str::<Config>(text.trim_start_matches('\u{feff}')) {
         Ok(config) => config.sanitized(),
         Err(error) => {
-            eprintln!("config.json illisible : {error}");
+            eprintln!("unreadable config.json: {error}");
             let _ = fs::rename(path, path.with_extension("json.bak"));
             Config::default().sanitized()
         }
     }
 }
 
-/// Écriture atomique : fichier temporaire puis renommage.
+/// Atomic write: temporary file, then rename.
 pub fn save(path: &Path, config: &Config) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -31,7 +31,7 @@ pub fn save(path: &Path, config: &Config) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-/// Son importé : échantillons bruts à côté de `config.json`.
+/// Imported sound: raw samples next to `config.json`.
 pub fn load_sound(config: &Path) -> Option<Vec<i16>> {
     let bytes = fs::read(config.with_file_name("custom-sound.pcm")).ok()?;
     let samples: Vec<i16> = bytes

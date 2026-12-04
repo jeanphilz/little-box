@@ -1,19 +1,19 @@
-//! Historique du presse-papiers : le plus récent en tête, les épinglés protégés.
+//! Clipboard history: newest first, pinned items protected.
 
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-/// Place occupée au plus par les images de l'historique.
+/// Most space the images in the history may take.
 const MAX_IMAGES_BYTES: usize = 100 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub id: u64,
-    /// Texte copié ; vide pour des fichiers ou une image.
+    /// Copied text; empty for files or an image.
     pub text: String,
-    /// Chemins des fichiers copiés ; vide pour du texte.
+    /// Paths of the copied files; empty for text.
     pub files: Vec<String>,
     pub pinned: bool,
     #[serde(default)]
@@ -24,10 +24,10 @@ pub struct Item {
 pub struct Image {
     pub width: u32,
     pub height: u32,
-    /// Taille du PNG en octets.
+    /// Size of the PNG in bytes.
     pub size: usize,
-    /// Ni envoyé avec la liste ni écrit dans son fichier : l'application le
-    /// range à part.
+    /// Neither sent with the list nor written to its file: the application stores
+    /// it separately.
     #[serde(skip)]
     pub png: Arc<Vec<u8>>,
 }
@@ -39,7 +39,7 @@ pub struct History {
 }
 
 impl History {
-    /// Reprend des éléments enregistrés (les épinglés).
+    /// Restores saved items (the pinned ones).
     pub fn restore(items: Vec<Item>) -> Self {
         let next_id = items.iter().map(|item| item.id + 1).max().unwrap_or(0);
         Self { items, next_id }
@@ -53,7 +53,7 @@ impl History {
         self.items.iter().find(|item| item.id == id)
     }
 
-    /// Ajoute un contenu copié. Un contenu déjà présent remonte en tête.
+    /// Adds copied content. Content already present moves back to the top.
     pub fn push(&mut self, text: String, files: Vec<String>, max: usize) {
         if text.trim().is_empty() && files.is_empty() {
             return;
@@ -104,7 +104,7 @@ impl History {
         self.trim(max);
     }
 
-    /// Garde au plus `max` éléments non épinglés, et les images dans leur budget.
+    /// Keeps at most `max` unpinned items, and the images within their budget.
     pub fn trim(&mut self, max: usize) {
         let mut kept = 0;
         let mut bytes: usize = self
@@ -119,7 +119,7 @@ impl History {
                 return true;
             }
             let size = item.image.as_ref().map_or(0, |image| image.size);
-            // Le plus récent reste, même si les épinglés remplissent le budget.
+            // The newest stays, even if the pinned ones fill the budget.
             if kept >= max || (kept > 0 && size > 0 && bytes + size > MAX_IMAGES_BYTES) {
                 return false;
             }
@@ -139,7 +139,7 @@ impl History {
         self.items.retain(|item| item.id != id);
     }
 
-    /// « Effacer tout » : les épinglés restent.
+    /// "Clear all": pinned items stay.
     pub fn clear(&mut self) {
         self.items.retain(|item| item.pinned);
     }
@@ -170,17 +170,17 @@ mod tests {
     fn images_are_deduplicated_and_budgeted() {
         let mut history = History::default();
         history.push_image(vec![1; 4], 1, 1, 10);
-        history.push("texte".into(), vec![], 10);
+        history.push("text".into(), vec![], 10);
         history.push_image(vec![1; 4], 1, 1, 10);
         assert_eq!(history.items().len(), 2);
         assert!(history.items()[0].image.is_some());
 
-        // 11 images de 10 Mo : la plus ancienne dépasse le budget de 100 Mo.
+        // 11 images of 10 MB: the oldest exceeds the 100 MB budget.
         for index in 0..11 {
             history.push_image(vec![index; 10 * 1024 * 1024], 1, 1, 50);
         }
         let images = history.items().iter().filter(|i| i.image.is_some()).count();
-        assert_eq!(images, 10, "le budget est plein de dix grandes images");
+        assert_eq!(images, 10, "ten large images fill the budget");
     }
 
     #[test]

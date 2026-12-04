@@ -15,11 +15,11 @@ pub const ACCENT_COLORS: [&str; 6] = ["ink", "blue", "green", "red", "violet", "
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
-/// Caractères ajoutés au plus à une touche.
+/// Most characters that can be added to a key.
 pub const MAX_CUSTOM_CHARS: usize = 12;
 const MAX_CUSTOM_KEYS: usize = 200;
 
-/// Réglages de toute l'application : une section par module.
+/// Settings of the whole application: one section per module.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
@@ -33,22 +33,22 @@ pub struct Config {
     pub memory: MemoryConfig,
 }
 
-/// Profil « petit PC » : ce qu'un seul bouton met en pause ou arrête.
+/// "Low-end PC" profile: what a single button pauses or stops.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MemoryConfig {
-    /// Noms d'exécutables, en minuscules.
+    /// Executable names, in lowercase.
     pub apps: Vec<String>,
-    /// Identifiants de `memory::WINDOWS_SERVICES`.
+    /// Identifiers from `memory::WINDOWS_SERVICES`.
     pub services: Vec<String>,
 }
 
-/// Alt gauche + Maj gauche + V.
+/// Left Alt + Left Shift + V.
 const CLIPBOARD_HOTKEY: [u32; 3] = [0x38, 0x2A, 0x2F];
-/// Alt gauche + Espace.
+/// Left Alt + Space.
 #[cfg(not(target_os = "linux"))]
 const LAUNCHER_HOTKEY: &[u32] = &[0x38, 0x39];
-/// Ctrl + Alt + Espace : sous Linux, Alt + Espace ouvre le menu des fenêtres.
+/// Ctrl + Alt + Space: on Linux, Alt + Space opens the window menu.
 #[cfg(target_os = "linux")]
 const LAUNCHER_HOTKEY: &[u32] = &[0x1D, 0x38, 0x39];
 
@@ -57,9 +57,9 @@ const LAUNCHER_HOTKEY: &[u32] = &[0x1D, 0x38, 0x39];
 pub struct ClipboardConfig {
     pub enabled: bool,
     pub hotkey: Vec<u32>,
-    /// Nombre d'éléments non épinglés conservés.
+    /// Number of unpinned items kept.
     pub max_items: u32,
-    /// Conserver aussi les images copiées.
+    /// Also keep copied images.
     pub images: bool,
 }
 
@@ -79,10 +79,9 @@ impl Default for ClipboardConfig {
 pub struct LauncherConfig {
     pub enabled: bool,
     pub hotkey: Vec<u32>,
-    /// Dossiers parcourus ; vide : les dossiers personnels habituels.
+    /// Folders searched; empty: the usual personal folders.
     pub folders: Vec<String>,
-    /// Au démarrage, rester dans les icônes cachées ; sinon, afficher la barre
-    /// de recherche.
+    /// At startup, stay among the hidden icons; otherwise, show the search bar.
     pub minimized: bool,
 }
 
@@ -99,9 +98,9 @@ impl Default for LauncherConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemapRule {
-    /// Touche d'origine (voir `crate::keys`).
+    /// Source key (see `crate::keys`).
     pub from: u32,
-    /// Touches envoyées à la place, modificateurs d'abord. Vide : désactivée.
+    /// Keys sent instead, modifiers first. Empty: disabled.
     #[serde(default)]
     pub to: Vec<u32>,
 }
@@ -126,11 +125,11 @@ impl Default for RemapConfig {
 #[serde(default, rename_all = "camelCase")]
 pub struct SoundConfig {
     pub enabled: bool,
-    /// Identifiant d'un son de `crate::sounds`.
+    /// Identifier of a sound from `crate::sounds`.
     pub sound: String,
-    /// De 0 à 100.
+    /// From 0 to 100.
     pub volume: u32,
-    /// Jouer aussi un son quand la touche remonte.
+    /// Also play a sound when the key comes back up.
     pub release: bool,
     pub excluded_apps: Vec<String>,
 }
@@ -150,30 +149,30 @@ impl Default for SoundConfig {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
-    /// Suit le réglage clair ou sombre du système.
+    /// Follows the system's light or dark setting.
     #[default]
     Auto,
     Light,
     Dark,
 }
 
-/// Réglages communs à toute l'application.
+/// Settings shared by the whole application.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GeneralConfig {
-    /// `auto` (langue de l'appareil) ou un code de `locale::SUPPORTED`.
+    /// `auto` (device language) or a code from `locale::SUPPORTED`.
     pub language: String,
     pub theme: Theme,
-    /// `sketch` (trait à la main) ou `simple`.
+    /// `sketch` (hand-drawn lines) or `simple`.
     pub style: String,
-    /// Couleur d'accent : une valeur de `ACCENT_COLORS`.
+    /// Accent colour: a value of `ACCENT_COLORS`.
     pub accent: String,
-    /// Taille du contenu des réglages, en pourcentage.
+    /// Size of the settings content, as a percentage.
     pub ui_scale: u32,
-    /// Afficher la fenêtre au lancement ; sinon, seule l'icône apparaît.
+    /// Show the window at launch; otherwise, only the icon appears.
     pub open_window_on_start: bool,
-    /// Fermer la fenêtre des réglages quitte l'application ; sinon, elle reste
-    /// dans les icônes cachées.
+    /// Closing the settings window quits the application; otherwise, it stays
+    /// among the hidden icons.
     pub quit_on_close: bool,
 }
 
@@ -195,31 +194,31 @@ impl Default for GeneralConfig {
 #[serde(default, rename_all = "camelCase")]
 pub struct AccentsConfig {
     pub enabled: bool,
-    /// Durée de maintien avant l'ouverture de la fenêtre, en millisecondes.
+    /// How long to hold before the popup opens, in milliseconds.
     pub hold_ms: u32,
-    /// Identifiants de langues, de la plus prioritaire à la moins prioritaire.
+    /// Language identifiers, from highest to lowest priority.
     pub languages: Vec<String>,
-    /// Noms d'exécutables (en minuscules) dans lesquels la fonction est inactive.
+    /// Executable names (lowercase) in which the feature is inactive.
     pub excluded_apps: Vec<String>,
     pub disable_in_fullscreen: bool,
-    /// Fermer la fenêtre après `auto_hide_secs` sans action.
+    /// Close the popup after `auto_hide_secs` without action.
     pub auto_hide: bool,
     pub auto_hide_secs: u32,
-    /// Taille de la fenêtre, en pourcentage de la taille normale.
+    /// Popup size, as a percentage of the normal size.
     pub popup_scale: u32,
-    /// Caractères choisis par l'utilisateur pour certaines touches.
+    /// Characters chosen by the user for some keys.
     pub custom: Vec<CustomKey>,
 }
 
-/// Caractères proposés en maintenant une touche, en plus des accents.
+/// Characters offered when holding a key, in addition to the accents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 #[derive(Default)]
 pub struct CustomKey {
-    /// Touche physique (voir `crate::keys`).
+    /// Physical key (see `crate::keys`).
     pub key: u32,
     pub chars: String,
-    /// Disposition de clavier (« 0409040C ») ; vide : toutes.
+    /// Keyboard layout ("0409040C"); empty: all of them.
     pub layout: String,
 }
 
@@ -229,7 +228,7 @@ impl Default for AccentsConfig {
             enabled: true,
             hold_ms: DEFAULT_HOLD_MS,
             languages: vec!["fr".into(), "ext".into()],
-            // Ces fenêtres du système passent au-dessus de la nôtre.
+            // These system windows come on top of ours.
             excluded_apps: vec![
                 "searchhost.exe".into(),
                 "startmenuexperiencehost.exe".into(),
@@ -248,8 +247,8 @@ impl AccentsConfig {
         self.auto_hide.then(|| self.auto_hide_secs * 1000)
     }
 
-    /// Caractères ajoutés à une touche : ceux de la disposition active, sinon
-    /// ceux prévus pour tous les claviers.
+    /// Characters added to a key: those for the active layout, otherwise those
+    /// set for all keyboards.
     pub fn custom_chars(&self, key: u32, layout: &str) -> Vec<char> {
         let find = |wanted: &str| {
             self.custom
@@ -264,7 +263,7 @@ impl AccentsConfig {
 }
 
 impl Config {
-    /// Ramène les valeurs lues ou reçues dans leurs bornes.
+    /// Brings read or received values back within their bounds.
     pub fn sanitized(mut self) -> Self {
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
@@ -340,7 +339,7 @@ impl Config {
     }
 }
 
-/// Une entrée par touche et par disposition ; ni espaces ni doublons.
+/// One entry per key and per layout; no whitespace, no duplicates.
 fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
     let mut kept: Vec<CustomKey> = Vec::new();
     for entry in list {
@@ -357,7 +356,7 @@ fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
         } else {
             String::new()
         };
-        // Seules les touches de caractères, sans préfixe étendu.
+        // Only character keys, without the extended prefix.
         let usable = (1..=0xFF).contains(&entry.key) && !crate::keys::is_modifier(entry.key);
         let known = kept
             .iter()
@@ -373,7 +372,7 @@ fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
     kept
 }
 
-/// Noms d'exécutables en minuscules, sans vides ni doublons.
+/// Executable names in lowercase, without blanks or duplicates.
 fn clean_apps(list: &[String]) -> Vec<String> {
     let mut apps: Vec<String> = Vec::new();
     for app in list {

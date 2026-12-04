@@ -1,5 +1,5 @@
-// Fenêtres flottantes ouvertes par raccourci : presse-papiers et lanceur.
-// Elles se ferment dès qu'elles perdent le focus.
+// Floating windows opened by a shortcut: clipboard and launcher.
+// They close as soon as they lose focus.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -27,7 +27,7 @@ interface Results {
   indexing: boolean;
 }
 
-/** Liste navigable au clavier, avec une ligne choisie. */
+/** Keyboard-navigable list, with one selected row. */
 function chooser(list: HTMLElement) {
   let selected = 0;
   let actions: ((alternate: boolean) => void)[] = [];
@@ -89,7 +89,7 @@ function text(tag: "strong" | "small" | "span", content: string, className = "")
   const node = document.createElement(tag);
   node.textContent = content;
   node.className = className;
-  // Un contenu copié garde son propre sens d'écriture.
+  // Copied content keeps its own writing direction.
   node.dir = "auto";
   return node;
 }
@@ -98,7 +98,7 @@ async function clipboard() {
   const list = element("clips");
   const choose = chooser(list);
   let items: Item[] = [];
-  /** Vignettes déjà demandées : une image ne change jamais. */
+  /** Thumbnails already requested: an image never changes. */
   const thumbnails = new Map<number, Promise<string>>();
 
   function thumbnail(id: number) {
@@ -115,7 +115,7 @@ async function clipboard() {
   function picture(id: number, { width, height, size }: NonNullable<Item["image"]>) {
     const image = document.createElement("img");
     image.className = "clip-image";
-    const detail = `${width} × ${height} · ${Math.max(1, Math.round(size / 1024))} ko`;
+    const detail = `${width} × ${height} · ${Math.max(1, Math.round(size / 1024))} KB`;
     image.alt = t("clipboard.image", detail);
     thumbnail(id).then(
       (url) => (image.src = url),
@@ -190,10 +190,10 @@ async function clipboard() {
   show(await invoke<Item[]>("clip_list"));
 }
 
-/** La fenêtre du lanceur suit la hauteur de son contenu. */
+/** The launcher window follows the height of its content. */
 function followHeight(section: HTMLElement) {
   new ResizeObserver(() => {
-    // Les bordures de la fenêtre s'ajoutent à la hauteur de la section.
+    // The window borders add to the height of the section.
     const border = document.body.offsetHeight - document.body.clientHeight;
     invoke("launcher_resize", { height: section.offsetHeight + border });
   }).observe(section);
@@ -219,7 +219,7 @@ async function launcher() {
     const results = value
       ? await invoke<Results>("launcher_search", { query: value })
       : { calculation: null, entries: [], indexing: false };
-    // Une frappe plus récente a la priorité.
+    // A more recent keystroke takes priority.
     if (current !== sequence) return;
     element("indexing").hidden = !results.indexing;
     const rows = results.entries.map((entry) => ({
@@ -240,7 +240,7 @@ async function launcher() {
       });
     }
     choose.set(rows);
-    // Sans saisie, la fenêtre n'est qu'une barre.
+    // With no input, the window is just a bar.
     section.classList.toggle("is-compact", rows.length === 0);
   }
 
@@ -250,7 +250,7 @@ async function launcher() {
   });
   await listen("index-ready", search);
 
-  // La barre affichée au démarrage ne se ferme pas d'elle-même.
+  // The bar shown at startup does not close by itself.
   const close = element("close");
   close.hidden = !new URLSearchParams(location.search).has("bar");
   close.addEventListener("click", () => invoke("popup_close"));

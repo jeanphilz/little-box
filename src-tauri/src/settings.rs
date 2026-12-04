@@ -1,4 +1,4 @@
-//! État partagé, commandes et fenêtre des réglages.
+//! Shared state, commands and settings window.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -14,10 +14,10 @@ use crate::engine::{self, KeyReport, Keyboard, Listener};
 use crate::{config_store, i18n, tray};
 
 pub const WINDOW: &str = "settings";
-/// Version affichée : numéro sémantique suivi de la date (jjmmaa).
+/// Displayed version: semantic number followed by the date (ddmmyy).
 const VERSION_LABEL: &str = "0.1.0.031226";
 
-/// `None` : suivre le système.
+/// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
     match theme {
         Theme::Auto => None,
@@ -54,7 +54,7 @@ impl AppState {
         lock(&self.config).clone()
     }
 
-    /// Confie des raccourcis au hook clavier. Faux s'il n'a pas démarré.
+    /// Hands shortcuts over to the keyboard hook. False if it did not start.
     pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) -> bool {
         match &self.keyboard {
             Ok(keyboard) => {
@@ -66,7 +66,7 @@ impl AppState {
     }
 }
 
-/// Applique puis enregistre de nouveaux réglages.
+/// Applies then saves new settings.
 pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     let state = app.state::<AppState>();
     let config = config.sanitized();
@@ -91,7 +91,7 @@ pub fn persist(app: &AppHandle) {
     }
 }
 
-/// Modification venue du menu : prévient aussi la fenêtre si elle est ouverte.
+/// Change coming from the menu: also notifies the window if it is open.
 pub fn change(app: &AppHandle, change: impl FnOnce(&mut Config)) {
     let mut config = app.state::<AppState>().config();
     change(&mut config);
@@ -101,14 +101,14 @@ pub fn change(app: &AppHandle, change: impl FnOnce(&mut Config)) {
     let _ = app.emit("config-changed", ());
 }
 
-/// Ouvre la fenêtre, ou la ramène au premier plan.
+/// Opens the window, or brings it back to the front.
 pub fn open(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
         let _ = window.set_focus();
         return;
     }
-    // Créer la fenêtre depuis un gestionnaire d'événement peut bloquer Windows.
+    // Creating the window from an event handler can freeze Windows.
     let app = app.clone();
     std::thread::spawn(move || {
         let config = app.state::<AppState>().config();
@@ -120,17 +120,17 @@ pub fn open(app: &AppHandle) {
             .center()
             .build();
         if let Err(error) = built {
-            eprintln!("Fenêtre des réglages : {error}");
+            eprintln!("Settings window: {error}");
         }
     });
 }
 
-/// Ce qui change d'un système à l'autre, pour la page.
+/// What differs from one system to another, for the page.
 #[derive(Serialize)]
 pub struct Platform {
     os: &'static str,
     wayland: bool,
-    /// Commande à donner à un raccourci créé dans le système.
+    /// Command to give to a shortcut created in the system.
     command: String,
 }
 
@@ -164,7 +164,7 @@ fn platform() -> Platform {
 pub struct SettingsState {
     platform: Platform,
     config: Config,
-    /// Langue de l'interface, une fois « auto » résolu.
+    /// Interface language, once "auto" is resolved.
     language: &'static str,
     accent_languages: Vec<&'static str>,
     autostart: bool,
@@ -172,9 +172,9 @@ pub struct SettingsState {
     custom_sound: bool,
     version: &'static str,
     error: Option<String>,
-    /// Raccourcis impossibles à prendre.
+    /// Shortcuts that could not be taken.
     refused: Vec<&'static str>,
-    /// Raccourcis pris à Windows.
+    /// Shortcuts taken over from Windows.
     overridden: Vec<&'static str>,
     quick_accent: bool,
 }
@@ -199,7 +199,7 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
         sounds: lb_core::sounds::ids().collect(),
         custom_sound: config_store::load_sound(&state.path).is_some(),
         version: VERSION_LABEL,
-        // Sous Linux, l'absence du hook clavier n'est pas une panne.
+        // On Linux, the missing keyboard hook is not a failure.
         error: state
             .keyboard
             .as_ref()
@@ -223,7 +223,7 @@ pub fn save_config(app: AppHandle, config: Config) -> Result<Saved, String> {
     })
 }
 
-/// Variantes proposées pour une lettre, pour l'aperçu.
+/// Variants offered for a letter, for the preview.
 #[tauri::command]
 pub fn preview_variants(letter: char, languages: Vec<String>) -> Vec<char> {
     VariantTable::new(&languages)
@@ -239,7 +239,7 @@ struct Key {
     time: u32,
 }
 
-/// Active ou arrête le test du clavier : les touches sont envoyées à la page.
+/// Starts or stops the keyboard test: keys are sent to the page.
 pub fn capture_keys(app: &AppHandle, active: bool) {
     let Ok(keyboard) = &app.state::<AppState>().keyboard else {
         return;
@@ -263,7 +263,7 @@ pub fn set_key_capture(app: AppHandle, active: bool) {
     capture_keys(&app, active);
 }
 
-/// Caractères gravés sur les touches, selon la disposition active.
+/// Characters printed on the keys, according to the active layout.
 #[tauri::command]
 pub fn key_chars(ids: Vec<u32>) -> Vec<(u32, char)> {
     engine::key_chars(&ids)
@@ -276,7 +276,7 @@ pub struct Layout {
     sample: String,
 }
 
-/// Dispositions de clavier installées.
+/// Installed keyboard layouts.
 #[tauri::command]
 pub fn keyboard_layouts() -> Vec<Layout> {
     engine::layouts()
@@ -291,7 +291,7 @@ pub struct RunningApp {
     title: String,
 }
 
-/// Programmes ouverts, à proposer dans les listes d'exclusion.
+/// Open programs, to offer in the exclusion lists.
 #[tauri::command]
 pub async fn running_apps() -> Vec<RunningApp> {
     engine::running_apps()
@@ -307,7 +307,7 @@ pub struct WindowsSetting {
     held: bool,
 }
 
-/// Réglages de Windows que little-box sait couper.
+/// Windows settings that little-box knows how to turn off.
 #[tauri::command]
 pub fn windows_settings() -> Vec<WindowsSetting> {
     engine::windows_settings()
@@ -329,7 +329,7 @@ pub fn preview_sound(state: State<'_, AppState>, sound: String, volume: u32) {
     }
 }
 
-/// Enregistre le son importé, déjà découpé et converti par la page.
+/// Saves the imported sound, already trimmed and converted by the page.
 #[tauri::command]
 pub fn save_custom_sound(state: State<'_, AppState>, samples: Vec<i16>) -> Result<(), String> {
     if samples.is_empty() || samples.len() > lb_core::sounds::MAX_CUSTOM_SAMPLES {

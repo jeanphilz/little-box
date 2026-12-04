@@ -1,4 +1,4 @@
-//! Traduction d'une touche physique selon la disposition active.
+//! Translation of a physical key according to the active layout.
 
 use lb_core::accents::{KeyEvent, KeyKind};
 use lb_core::config::AccentsConfig;
@@ -21,8 +21,8 @@ pub fn key_event(vk: u32, scan: u32, pressed: bool) -> KeyEvent {
         VK_RIGHT => KeyKind::Right,
         VK_RETURN => KeyKind::Enter,
         VK_ESCAPE => KeyKind::Escape,
-        // Par touche virtuelle : sur AZERTY, la rangée du haut sans Maj produit
-        // « &é"' » mais reste VK_1…VK_9.
+        // By virtual key: on AZERTY, the unshifted top row produces `&é"'` but is
+        // still VK_1…VK_9.
         _ if (0x31..=0x39).contains(&vk) => KeyKind::Digit((vk - 0x30) as u8),
         _ if (u32::from(VK_NUMPAD1.0)..=u32::from(VK_NUMPAD9.0)).contains(&vk) => {
             KeyKind::Digit((vk - u32::from(VK_NUMPAD0.0)) as u8)
@@ -50,7 +50,7 @@ pub fn key_event(vk: u32, scan: u32, pressed: bool) -> KeyEvent {
     if kind != KeyKind::Other {
         return event;
     }
-    // Même avec AltGr, il faut repérer les touches mortes (« ~ » sur AZERTY).
+    // Even with AltGr, dead keys must be spotted ("~" on AZERTY).
     if (event.shortcut && !alt_gr) || win {
         return event;
     }
@@ -79,17 +79,16 @@ fn translate(vk: u32, scan: u32, alt_gr: bool) -> Translation {
     }
     let mut buffer = [0u16; 8];
     let written = unsafe {
-        // Synchronise l'état clavier de ce thread avant de lire Verr. Maj.
+        // Syncs this thread's keyboard state before reading Caps Lock.
         GetKeyState(0);
         state[usize::from(VK_CAPITAL.0)] = (GetKeyState(i32::from(VK_CAPITAL.0)) & 1) as u8;
 
         let layout = foreground_layout();
-        // Les méthodes de saisie chinoise, japonaise et coréenne composent
-        // elles-mêmes le texte.
+        // Chinese, Japanese and Korean input methods compose the text themselves.
         if matches!(layout.0 as usize & 0x3FF, 0x04 | 0x11 | 0x12) {
             return Translation::None;
         }
-        // Drapeau 4 : ne pas toucher à l'état des touches mortes.
+        // Flag 4: do not touch the dead key state.
         ToUnicodeEx(vk, scan, &state, &mut buffer, 4, Some(layout))
     };
     match written {
@@ -99,12 +98,12 @@ fn translate(vk: u32, scan: u32, alt_gr: bool) -> Translation {
     }
 }
 
-/// Disposition de la fenêtre active.
+/// Layout of the active window.
 fn foreground_layout() -> HKL {
     unsafe {
         let layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None));
         if layout.is_invalid() {
-            // Les consoles ne donnent pas leur disposition.
+            // Consoles do not report their layout.
             GetKeyboardLayout(0)
         } else {
             layout
@@ -112,14 +111,13 @@ fn foreground_layout() -> HKL {
     }
 }
 
-/// Identifiant d'une disposition, tel qu'enregistré dans les réglages.
+/// Identifier of a layout, as stored in the settings.
 fn layout_id(layout: HKL) -> String {
     format!("{:08X}", layout.0 as usize as u32)
 }
 
-/// Caractères ajoutés par l'utilisateur à la touche pressée. Vide si la touche
-/// n'écrit rien (touche morte, méthode de saisie) : il n'y aurait rien à
-/// remplacer.
+/// Characters added by the user to the pressed key. Empty if the key types
+/// nothing (dead key, input method): there would be nothing to replace.
 pub fn custom_chars(accents: &AccentsConfig, vk: u32, scan: u32, extended: bool) -> Vec<char> {
     if accents.custom.is_empty() {
         return Vec::new();
@@ -132,23 +130,23 @@ pub fn custom_chars(accents: &AccentsConfig, vk: u32, scan: u32, extended: bool)
     chars
 }
 
-/// Une disposition de clavier installée.
+/// An installed keyboard layout.
 #[derive(Debug, Clone)]
 pub struct Layout {
     pub id: String,
-    /// Langue de saisie (« fr-FR »).
+    /// Input language ("fr-FR").
     pub locale: String,
-    /// Les six premières lettres (« AZERTY », « QWERTY »).
+    /// The first six letters ("AZERTY", "QWERTY").
     pub sample: String,
 }
 
-/// Caractère d'une touche (scancode) pour une disposition.
+/// Character of a key (scancode) for a layout.
 fn engraved(scan: u32, layout: HKL) -> Option<char> {
     let value = unsafe {
         let vk = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK_EX, Some(layout));
         MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, Some(layout))
     };
-    // Le bit de poids fort signale une touche morte.
+    // The high bit signals a dead key.
     char::from_u32(value & 0x7FFF_FFFF).filter(|ch| !ch.is_control() && !ch.is_whitespace())
 }
 
@@ -164,7 +162,7 @@ pub fn layouts() -> Vec<Layout> {
             let len = unsafe { LCIDToLocaleName(language, Some(&mut name), 0) }.max(1) as usize;
             Layout {
                 id: layout_id(layout),
-                // La longueur compte le zéro final.
+                // The length counts the trailing zero.
                 locale: String::from_utf16_lossy(&name[..len - 1]),
                 sample: (0x10..=0x15)
                     .filter_map(|scan| engraved(scan, layout))
@@ -175,9 +173,9 @@ pub fn layouts() -> Vec<Layout> {
         .collect()
 }
 
-/// Caractère gravé sur chaque touche selon la disposition de la fenêtre active
-/// (« Q » ou « A », par exemple), pour dessiner le clavier. Les touches sans
-/// caractère sont omises.
+/// Character printed on each key according to the layout of the active window
+/// ("Q" or "A", for instance), to draw the keyboard. Keys without a character
+/// are omitted.
 pub fn key_chars(ids: &[u32]) -> Vec<(u32, char)> {
     let layout =
         unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) };

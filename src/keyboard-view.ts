@@ -1,10 +1,10 @@
-// Clavier dessiné et cliquable, avec le choix de sa forme. La forme est la même
-// que celle du test du clavier.
+// Drawn, clickable keyboard, with a choice of shape. The shape is shared with
+// the keyboard test.
 
 import { COMPACT_COLUMNS, NUMPAD_COLUMNS, ROWS, keyLabel, keyName, keyboard } from "./keyboard-layout";
 
 export interface Keyboard {
-  /** Redessine ; `decorate` complète chaque touche (état, texte, désactivation). */
+  /** Redraws; `decorate` completes each key (state, text, disabling). */
   draw(decorate: (cap: HTMLButtonElement, id: number) => void): void;
 }
 

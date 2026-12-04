@@ -1,4 +1,4 @@
-/* Mise en page et compléments au design system (design-system.css, inchangé). */
+/* Layout and additions to the design system (design-system.css, left as is). */
 
 :root {
   color-scheme: light;
@@ -54,7 +54,7 @@ h2 {
   display: none !important;
 }
 
-/* Commande à recopier dans les réglages du système. */
+/* Command to copy into the system settings. */
 code.command {
   display: block;
   padding: 6px 10px;
@@ -69,7 +69,7 @@ code.command {
   color: var(--lb-ink-secondary);
 }
 
-/* ---------- Menu à gauche, page à droite ---------- */
+/* ---------- Menu on the left, page on the right ---------- */
 
 .shell {
   display: flex;
@@ -125,7 +125,7 @@ code.command {
   text-transform: uppercase;
 }
 
-/* Les lettres arabes ne doivent pas être espacées. */
+/* Arabic letters must not be letter-spaced. */
 .nav-title:lang(ar) {
   letter-spacing: 0;
 }
@@ -200,7 +200,7 @@ code.command {
   max-width: 1700px;
 }
 
-/* ---------- En-tête d'une page ---------- */
+/* ---------- Page header ---------- */
 
 .view-header {
   margin-bottom: 18px;
@@ -236,7 +236,7 @@ code.command {
   border-radius: 999px;
 }
 
-/* ---------- Deux colonnes, une seule quand la place manque ---------- */
+/* ---------- Two columns, a single one when space is short ---------- */
 
 .columns {
   display: flex;
@@ -253,7 +253,7 @@ code.command {
   min-width: 0;
 }
 
-/* ---------- Panneaux : le trait du design system, sans effet au survol ---------- */
+/* ---------- Panels: the design system stroke, without hover effect ---------- */
 
 .panel {
   margin-top: 18px;
@@ -272,7 +272,7 @@ code.command {
   margin-top: 0;
 }
 
-/* Section repliable : son titre est toujours visible. */
+/* Collapsible section: its title is always visible. */
 details.panel {
   padding-block: 0;
 }
@@ -427,7 +427,7 @@ input[type="file"] {
   outline-offset: 3px;
 }
 
-/* ---------- Interrupteur ---------- */
+/* ---------- Switch ---------- */
 
 .switch {
   position: relative;
@@ -463,7 +463,7 @@ input[type="file"] {
   background: var(--lb-on-accent);
 }
 
-/* ---------- Accueil : une carte par module ---------- */
+/* ---------- Home: one card per module ---------- */
 
 .cards-title {
   margin: 20px 0 10px;
@@ -552,8 +552,8 @@ input[type="file"] {
   opacity: 0.55;
 }
 
-/* ---------- Aperçu de la fenêtre des accents ----------
-   Mêmes dimensions que le dessin natif (crates/lb-win/src/popup.rs). */
+/* ---------- Accent popup preview ----------
+   Same dimensions as the native drawing (crates/lb-win/src/popup.rs). */
 
 .preview {
   display: flex;
@@ -601,7 +601,7 @@ input[type="file"] {
   text-align: center;
 }
 
-/* ---------- Test du clavier ---------- */
+/* ---------- Keyboard test ---------- */
 
 .check {
   display: flex;
@@ -609,7 +609,7 @@ input[type="file"] {
   gap: 8px;
 }
 
-/* Une colonne vaut la largeur d'une touche ordinaire. */
+/* One column is the width of an ordinary key. */
 .keyboard-box {
   container-type: inline-size;
   margin: 12px 0;
@@ -630,7 +630,7 @@ input[type="file"] {
   font-size: calc(var(--u) * 0.3);
 }
 
-/* Les trois états : papier, encre pendant l'appui, grisé hachuré ensuite. */
+/* The three states: paper, ink while pressed, then hatched grey. */
 .keycap {
   display: inline-flex;
   align-items: center;
@@ -714,7 +714,7 @@ input[type="file"] {
   text-align: end;
 }
 
-/* ---------- Remappage et sons ---------- */
+/* ---------- Remapping and sounds ---------- */
 
 .rules li {
   justify-content: space-between;
@@ -732,7 +732,7 @@ input[type="file"] {
   margin-top: 18px;
 }
 
-/* ---------- Clavier cliquable : remappage et caractères au maintien ---------- */
+/* ---------- Clickable keyboard: remapping and hold characters ---------- */
 
 .keyboard button.keycap {
   flex-direction: column;
@@ -799,7 +799,7 @@ input[type="file"] {
   color: var(--lb-ink-secondary);
 }
 
-/* ---------- Liste de programmes ---------- */
+/* ---------- Program list ---------- */
 
 .chips {
   display: flex;
@@ -888,9 +888,9 @@ input[type="file"] {
   }
 }
 
-/* ---------- Espace disque ---------- */
+/* ---------- Disk space ---------- */
 
-/* Couleurs des familles, vérifiées pour le daltonisme dans les deux thèmes. */
+/* Family colors, checked for color blindness in both themes. */
 :root {
   --fam-media: #257de0;
   --fam-programs: #f47230;
@@ -957,7 +957,7 @@ i.family {
   text-overflow: ellipsis;
 }
 
-/* Barre de proportion : `--share` va de 0 à 1. */
+/* Proportion bar: `--share` goes from 0 to 1. */
 .share {
   display: block;
   height: 5px;
@@ -1039,7 +1039,7 @@ i.family {
   background: var(--lb-bg-hover);
 }
 
-/* Le survol d'un bloc intérieur n'entoure pas tout son dossier. */
+/* Hovering an inner block does not outline its whole folder. */
 .tile.is-group:has(.tile:hover) {
   outline: none;
 }
@@ -1070,7 +1070,7 @@ i.family {
   inset: 2px 4px auto;
 }
 
-/* Sur un mélange de couleurs, le nom a son propre fond. */
+/* On a mix of colors, the name has its own background. */
 .tile-chip {
   top: 2px;
   left: 2px;
@@ -1200,7 +1200,7 @@ i.family {
   margin-top: 16px;
 }
 
-/* ---------- Mémoire ---------- */
+/* ---------- Memory ---------- */
 
 .share.meter {
   height: 10px;
@@ -1256,7 +1256,7 @@ i.family {
   border-radius: 999px;
 }
 
-/* ---------- Personnalisation : couleur d'accent ---------- */
+/* ---------- Customization: accent color ---------- */
 
 :root,
 :root.dark {
@@ -1296,7 +1296,7 @@ input {
   outline-offset: 3px;
 }
 
-/* ---------- Personnalisation : style simple, sans effet croquis ---------- */
+/* ---------- Customization: simple style, without the sketch effect ---------- */
 
 :root[data-style="simple"] {
   --lb-stroke-width: 1.5px;
@@ -1349,9 +1349,9 @@ input {
   border-color: transparent;
 }
 
-/* ---------- Petites fenêtres ---------- */
+/* ---------- Small windows ---------- */
 
-/* Menu réduit à ses icônes. */
+/* Menu reduced to its icons. */
 @media (max-width: 720px) {
   .menu {
     width: 62px;
@@ -1381,7 +1381,7 @@ input {
     flex-basis: 100%;
   }
 
-  /* Le clavier garde des touches lisibles et défile. */
+  /* The keyboard keeps readable keys and scrolls. */
   .keyboard-box {
     overflow-x: auto;
     container-type: normal;
@@ -1431,7 +1431,7 @@ input {
   }
 }
 
-/* Très peu de hauteur : toutes les entrées restent visibles. */
+/* Very little height: all entries stay visible. */
 @media (max-height: 520px) {
   .menu {
     gap: 0;

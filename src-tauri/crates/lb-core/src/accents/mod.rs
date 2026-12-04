@@ -1,4 +1,4 @@
-//! Accents par maintien d'une touche.
+//! Accents by holding a key.
 
 pub mod machine;
 pub mod tables;

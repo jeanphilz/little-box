@@ -1,5 +1,5 @@
-//! Le peu de X11 dont little-box a besoin : fenêtres d'applications, demandes au
-//! gestionnaire de fenêtres et disposition du clavier.
+//! The little bit of X11 that little-box needs: application windows, requests to
+//! the window manager and keyboard layout.
 
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
@@ -13,7 +13,7 @@ pub(crate) struct Display {
 }
 
 impl Display {
-    /// `None` sans serveur X (ni XWayland).
+    /// `None` without an X server (or XWayland).
     pub fn open() -> Option<Self> {
         let (connection, screen) = x11rb::connect(None).ok()?;
         let root = connection.setup().roots.get(screen)?.root;
@@ -30,7 +30,7 @@ impl Display {
         Some(String::from_utf8_lossy(&reply.name).into_owned())
     }
 
-    /// Valeurs sur 32 bits d'une propriété de fenêtre.
+    /// 32-bit values of a window property.
     pub fn values(&self, window: Window, property: &str) -> Vec<u32> {
         let Some(property) = self.atom(property) else {
             return Vec::new();
@@ -50,8 +50,8 @@ impl Display {
             .unwrap_or(0)
     }
 
-    /// Fenêtres d'applications, de la plus basse à la plus haute, sans les
-    /// barres ni le fond du bureau.
+    /// Application windows, from bottom to top, without the panels or the
+    /// desktop background.
     pub fn windows(&self) -> Vec<Window> {
         let mut windows = self.values(self.root, "_NET_CLIENT_LIST_STACKING");
         if windows.is_empty() {
@@ -88,7 +88,7 @@ impl Display {
             .unwrap_or(0)
     }
 
-    /// Demande au gestionnaire de fenêtres d'agir (activer, fermer).
+    /// Asks the window manager to act (activate, close).
     pub fn ask(&self, window: Window, message: &str, data: [u32; 5]) -> bool {
         let Some(kind) = self.atom(message) else {
             return false;
@@ -101,7 +101,7 @@ impl Display {
             && self.connection.flush().is_ok()
     }
 
-    /// Symboles de chaque code de touche, selon la disposition active.
+    /// Symbols of each key code, according to the active layout.
     pub fn keys(&self) -> Vec<(u8, Vec<u32>)> {
         let setup = self.connection.setup();
         let (first, last) = (setup.min_keycode, setup.max_keycode);
@@ -122,7 +122,7 @@ impl Display {
             .collect()
     }
 
-    /// Première touche qui donne ce symbole.
+    /// First key that produces this symbol.
     pub fn keycode_of(&self, symbol: u32) -> Option<u8> {
         self.keys()
             .into_iter()

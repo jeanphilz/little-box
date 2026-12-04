@@ -3,7 +3,7 @@ name = "lb-win"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Intégration Windows de little-box"
+description = "Windows integration for little-box"
 
 [target.'cfg(windows)'.dependencies]
 lb-core = { path = "../lb-core" }

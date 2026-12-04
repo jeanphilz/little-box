@@ -1,5 +1,5 @@
-// Module « Test du clavier » : chaque touche a trois états (jamais pressée,
-// pressée, déjà testée) et un historique des frappes.
+// "Keyboard test" module: each key has three states (never pressed, pressed,
+// already tested), plus a keystroke history.
 
 import { startCapture, stopCapture, type KeyEvent } from "../capture";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../keyboard-layout";
 import { element, renderers, showError } from "../state";
 
-/** L'historique reste en mémoire : il peut contenir un mot de passe. */
+/** The history stays in memory: it may contain a password. */
 const HISTORY_LIMIT = 200;
 
 interface Stroke {
@@ -36,7 +36,7 @@ export function initKeytest() {
   const pressed = new Map<number, Stroke>();
   const tested = new Set<number>();
   let strokes: Stroke[] = [];
-  // Préférences d'affichage, propres à cette page.
+  // Display preferences, specific to this page.
   let iso = localStorage.getItem("keytest.iso") === "true";
   numpad.checked = localStorage.getItem("keytest.numpad") !== "false";
   let elements = new Map<number, HTMLElement>();
@@ -73,7 +73,7 @@ export function initKeytest() {
         return cap;
       }),
     );
-    // Touches pressées mais absentes du dessin.
+    // Keys pressed but missing from the drawing.
     const unknown = [...new Set([...tested, ...pressed.keys()])].filter((id) => !elements.has(id));
     othersBox.hidden = unknown.length === 0;
     others.replaceChildren(
@@ -117,7 +117,7 @@ export function initKeytest() {
 
   function onKey({ key, pressed: down, time }: KeyEvent) {
     if (down) {
-      // Répétition automatique : une seule ligne par appui.
+      // Auto-repeat: a single line per press.
       if (pressed.has(key)) return;
       const stroke: Stroke = { key, at: new Date(), start: time, duration: null };
       pressed.set(key, stroke);
@@ -158,13 +158,13 @@ export function initKeytest() {
     draw();
   });
 
-  // Fenêtre quittée : les relâchements ne nous parviendront plus forcément.
+  // Window left: key releases may no longer reach us.
   window.addEventListener("blur", () => {
     pressed.clear();
     for (const id of elements.keys()) mark(id);
   });
 
-  // La disposition a pu changer pendant que la fenêtre était en arrière-plan.
+  // The layout may have changed while the window was in the background.
   window.addEventListener("focus", () => {
     if (visible) loadChars().then(draw);
   });

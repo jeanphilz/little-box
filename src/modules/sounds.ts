@@ -1,4 +1,4 @@
-// Module « Sons » : un son mécanique parmi dix, joué à chaque frappe.
+// "Sounds" module: one of ten mechanical sounds, played on each keystroke.
 
 import { invoke } from "@tauri-apps/api/core";
 

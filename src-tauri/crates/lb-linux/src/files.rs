@@ -1,28 +1,28 @@
-//! Disques et Corbeille.
+//! Drives and Trash.
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::Command;
 
-/// Systèmes de fichiers qui portent des données de l'utilisateur.
+/// File systems that hold user data.
 const KINDS: &[&str] = &[
     "bcachefs", "btrfs", "exfat", "ext2", "ext3", "ext4", "f2fs", "fuseblk", "jfs", "ntfs",
     "ntfs3", "vfat", "xfs", "zfs",
 ];
-/// Montages du système : paquets, amorçage, conteneurs.
+/// System mounts: packages, boot, containers.
 const SKIPPED: &[&str] = &["/boot", "/snap", "/var/lib/docker", "/var/snap"];
 
 pub struct Drive {
-    /// Point de montage.
+    /// Mount point.
     pub path: String,
-    /// Nom du dossier de montage ; vide pour la racine.
+    /// Name of the mount folder; empty for the root.
     pub label: String,
     pub total: u64,
     pub free: u64,
 }
 
-/// `\040` redevient une espace, comme le noyau l'écrit.
+/// `\040` turns back into a space, as the kernel writes it.
 fn unescape(field: &str) -> String {
     let mut bytes = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();
@@ -46,8 +46,8 @@ fn unescape(field: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// Points de montage à proposer, la racine comprise quel que soit son type ; un
-/// même périphérique n'apparaît qu'une fois.
+/// Mount points to offer, the root included whatever its type; a given device
+/// only appears once.
 fn mount_points(table: &str) -> Vec<String> {
     let mut seen = Vec::new();
     let mut points = Vec::new();
@@ -70,15 +70,15 @@ fn mount_points(table: &str) -> Vec<String> {
     points
 }
 
-/// (taille, place libre pour l'utilisateur), en octets.
+/// (size, free space for the user), in bytes.
 fn space(path: &str) -> Option<(u64, u64)> {
     let path = CString::new(Path::new(path).as_os_str().as_bytes()).ok()?;
-    // SAFETY: `statvfs` ne fait qu'écrire dans la structure fournie.
+    // SAFETY: `statvfs` only writes into the structure provided.
     let mut info: libc::statvfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statvfs(path.as_ptr(), &mut info) } != 0 {
         return None;
     }
-    // Les types diffèrent selon l'architecture.
+    // Types differ between architectures.
     #[allow(clippy::unnecessary_cast)]
     let (blocks, free, size) = (
         info.f_blocks as u64,
@@ -92,7 +92,7 @@ pub fn drives() -> Vec<Drive> {
     let table = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
     mount_points(&table)
         .into_iter()
-        // Un fichier monté seul (conteneurs) n'est pas un disque.
+        // A file mounted on its own (containers) is not a drive.
         .filter(|path| Path::new(path).is_dir())
         .filter_map(|path| {
             let (total, free) = space(&path).filter(|&(total, _)| total > 0)?;
@@ -110,7 +110,7 @@ pub fn drives() -> Vec<Drive> {
         .collect()
 }
 
-/// Met à la Corbeille du bureau. `path` est absolu.
+/// Sends to the desktop Trash. `path` is absolute.
 pub fn recycle(path: &Path) -> Result<(), String> {
     let output = Command::new("gio")
         .arg("trash")
@@ -134,10 +134,10 @@ mod tests {
             proc /proc proc rw 0 0\n\
             /dev/loop0 /snap/core/1 squashfs ro 0 0\n\
             /dev/sda1 /boot/efi vfat rw 0 0\n\
-            /dev/sdb1 /media/a/Mes\\040photos exfat rw 0 0\n\
+            /dev/sdb1 /media/a/My\\040photos exfat rw 0 0\n\
             /dev/sda2 /home ext4 rw 0 0\n\
             tmpfs /run tmpfs rw 0 0\n";
-        assert_eq!(mount_points(table), ["/", "/media/a/Mes photos"]);
+        assert_eq!(mount_points(table), ["/", "/media/a/My photos"]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
-//! Réglages de Windows que little-box peut couper à la demande, dans la partie
-//! du registre de l'utilisateur seulement. L'ancienne valeur est notée avant
-//! d'écrire et n'est remise que si personne ne l'a changée depuis.
+//! Windows settings that little-box can turn off on request, in the user's part
+//! of the registry only. The old value is noted before writing and is only put
+//! back if nobody has changed it since.
 
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
@@ -9,25 +9,25 @@ use windows::Win32::System::Registry::{
 };
 use windows::core::{PCWSTR, Result, w};
 
-/// Où sont notées les anciennes valeurs.
+/// Where the old values are noted.
 const JOURNAL: PCWSTR = w!("Software\\little-box\\Windows");
-/// Dans le journal : la valeur n'existait pas.
+/// In the journal: the value did not exist.
 const ABSENT: u32 = u32::MAX;
 const OFF: u32 = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowsSetting {
-    /// Suggestions de texte pendant la frappe au clavier physique.
+    /// Text suggestions while typing on a physical keyboard.
     TextSuggestions,
-    /// Historique du presse-papiers (Win+V).
+    /// Clipboard history (Win+V).
     ClipboardHistory,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingState {
-    /// Coupé dans Windows.
+    /// Turned off in Windows.
     pub off: bool,
-    /// Coupé par little-box, qui saura remettre l'ancienne valeur.
+    /// Turned off by little-box, which will know how to put the old value back.
     pub held: bool,
 }
 
@@ -45,7 +45,7 @@ impl WindowsSetting {
         Self::ALL.into_iter().find(|setting| setting.id() == id)
     }
 
-    /// Clé et nom de la valeur que Windows lit.
+    /// Key and name of the value that Windows reads.
     fn location(self) -> (PCWSTR, PCWSTR) {
         match self {
             Self::TextSuggestions => (
@@ -59,7 +59,7 @@ impl WindowsSetting {
         }
     }
 
-    /// Nom de l'ancienne valeur dans le journal.
+    /// Name of the old value in the journal.
     fn journal_name(self) -> PCWSTR {
         match self {
             Self::TextSuggestions => w!("TextSuggestions"),
@@ -70,7 +70,7 @@ impl WindowsSetting {
     pub fn state(self) -> SettingState {
         let (key, name) = self.location();
         let current = read(key, name);
-        // Absente, la valeur vaut « coupé » pour ces deux réglages.
+        // When absent, the value means "off" for these two settings.
         let off = current.unwrap_or(OFF) == OFF;
         SettingState {
             off,
@@ -78,13 +78,13 @@ impl WindowsSetting {
         }
     }
 
-    /// Coupe le réglage. Sans effet s'il l'est déjà.
+    /// Turns the setting off. No effect if it already is.
     pub fn turn_off(self) -> Result<()> {
         if self.state().off {
             return Ok(());
         }
         let (key, name) = self.location();
-        // L'ancienne valeur d'abord : sans elle, on ne saurait pas revenir.
+        // The old value first: without it, there would be no way back.
         write(
             JOURNAL,
             self.journal_name(),
@@ -93,7 +93,7 @@ impl WindowsSetting {
         write(key, name, OFF)
     }
 
-    /// Remet l'ancienne valeur, sauf si le réglage a été changé entre-temps.
+    /// Puts the old value back, unless the setting was changed in the meantime.
     pub fn restore(self) -> Result<()> {
         let Some(previous) = read(JOURNAL, self.journal_name()) else {
             return Ok(());
@@ -109,14 +109,14 @@ impl WindowsSetting {
         delete(JOURNAL, self.journal_name())
     }
 
-    /// À la désinstallation : tout remettre et effacer le journal.
+    /// On uninstall: put everything back and erase the journal.
     pub fn restore_all() {
         for setting in Self::ALL {
             if let Err(error) = setting.restore() {
-                eprintln!("Réglage Windows {} : {error}", setting.id());
+                eprintln!("Windows setting {}: {error}", setting.id());
             }
         }
-        // Le journal seulement : l'installateur range aussi ses clés à côté.
+        // The journal only: the installer also stores its own keys next to it.
         unsafe {
             let _ = RegDeleteTreeW(HKEY_CURRENT_USER, JOURNAL);
         }

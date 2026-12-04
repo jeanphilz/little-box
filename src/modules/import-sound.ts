@@ -1,5 +1,5 @@
-// Import d'un son personnel : le navigateur décode le fichier, l'utilisateur
-// choisit le début et la fin, l'application reçoit les échantillons.
+// Import of a custom sound: the browser decodes the file, the user chooses the
+// start and the end, the application receives the samples.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -7,10 +7,10 @@ import { element, save, showError, state } from "../state";
 
 const RATE = 44100;
 const MAX_SECONDS = 2;
-/** Fondu final, pour éviter un claquement à la coupure. */
+/** Final fade-out, to avoid a click at the cut. */
 const FADE = RATE / 200;
 
-/** Fichier décodé en mono à la fréquence attendue. */
+/** File decoded to mono at the expected sample rate. */
 async function decode(file: File): Promise<Float32Array> {
   const context = new AudioContext();
   try {
@@ -83,7 +83,7 @@ export function initImportSound() {
     }
     showError();
     const duration = Math.round((audio.length / RATE) * 1000);
-    // Le début est placé au premier échantillon audible.
+    // The start is placed at the first audible sample.
     const first = Math.max(0, audio.findIndex((value) => Math.abs(value) > 0.02));
     const from = Math.max(0, Math.floor((first / RATE) * 1000) - 2);
     start.max = end.max = String(duration);
@@ -93,7 +93,7 @@ export function initImportSound() {
     draw();
   });
 
-  // Le début reste avant la fin.
+  // The start stays before the end.
   start.addEventListener("input", () => {
     if (Number(start.value) >= Number(end.value)) end.value = String(Number(start.value) + 10);
     draw();

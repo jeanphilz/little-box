@@ -1,5 +1,5 @@
-//! Analyse de l'espace disque : parcours parallèle, sans suivre les liens ni
-//! compter les fichiers qui ne sont que dans le nuage.
+//! Disk space analysis: parallel traversal, without following links or
+//! counting files that only exist in the cloud.
 
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
@@ -11,17 +11,17 @@ use std::{cmp::Reverse, io};
 
 use serde::Serialize;
 
-/// Fichiers détaillés par dossier ; les plus petits sont regroupés.
+/// Files detailed per folder; the smallest are grouped together.
 const FILES_PER_FOLDER: usize = 200;
 const LARGEST: usize = 100;
 const TYPES: usize = 20;
-/// Carte à deux niveaux : dossiers détaillés, puis éléments par dossier.
+/// Two-level map: detailed folders, then entries per folder.
 const NESTED_FOLDERS: usize = 40;
 const NESTED_ENTRIES: usize = 60;
 const MAX_ENTRIES: usize = 500;
 
-/// Familles de fichiers, qui donnent les couleurs de la carte : photos, vidéos
-/// et musique ; programmes ; documents et archives ; le reste.
+/// File families, which give the map its colours: photos, videos and music;
+/// programs; documents and archives; the rest.
 const FAMILIES: usize = 4;
 const OTHER: usize = FAMILIES - 1;
 const EXTENSIONS: [&[&str]; OTHER] = [
@@ -56,14 +56,14 @@ fn family(extension: &str) -> usize {
         .unwrap_or(OTHER)
 }
 
-/// Une taille rangée dans sa famille.
+/// A size filed under its family.
 fn only(family: usize, size: u64) -> [u64; FAMILIES] {
     let mut sizes = [0; FAMILIES];
     sizes[family] = size;
     sizes
 }
 
-/// Avancement, lu pendant l'analyse.
+/// Progress, read during the scan.
 #[derive(Default)]
 pub struct Progress {
     pub files: AtomicU64,
@@ -79,25 +79,25 @@ struct File {
 struct Folder {
     name: OsString,
     parent: Option<usize>,
-    /// Taille et nombre de fichiers, sous-dossiers compris.
+    /// Size and number of files, subfolders included.
     size: u64,
     count: u64,
     folders: Vec<usize>,
-    /// Les plus gros fichiers, du plus grand au plus petit.
+    /// The biggest files, from largest to smallest.
     files: Vec<File>,
-    /// Nombre et taille des fichiers non détaillés.
+    /// Number and size of the files not detailed.
     others: (u64, u64),
-    /// Taille par famille de fichiers, sous-dossiers compris.
+    /// Size per file family, subfolders included.
     families: [u64; FAMILIES],
 }
 
-/// Résultat d'une analyse. Le dossier 0 est la racine.
+/// Result of a scan. Folder 0 is the root.
 pub struct Tree {
     root: PathBuf,
     folders: Vec<Folder>,
-    /// Extension en minuscules : nombre de fichiers et taille.
+    /// Lowercase extension: number of files and size.
     types: HashMap<String, (u64, u64)>,
-    /// Dossiers illisibles (droits manquants).
+    /// Unreadable folders (missing permissions).
     errors: u64,
 }
 
@@ -106,22 +106,22 @@ pub struct Tree {
 pub enum Kind {
     Folder,
     File,
-    /// Petits fichiers regroupés.
+    /// Small files grouped together.
     Others,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Entry {
     pub kind: Kind,
-    /// Numéro du dossier, ou rang du fichier dans le dossier affiché.
+    /// Folder number, or rank of the file within the displayed folder.
     pub id: usize,
     pub name: String,
     pub size: u64,
-    /// Nombre de fichiers contenus.
+    /// Number of files contained.
     pub count: u64,
-    /// Ne peut pas être supprimé d'ici (rempli par l'application).
+    /// Cannot be deleted from here (filled in by the application).
     pub locked: bool,
-    /// Taille par famille de fichiers.
+    /// Size per file family.
     pub families: [u64; FAMILIES],
     pub children: Vec<Entry>,
 }
@@ -139,7 +139,7 @@ pub struct View {
     pub size: u64,
     pub count: u64,
     pub errors: u64,
-    /// De la racine au dossier affiché.
+    /// From the root to the displayed folder.
     pub crumbs: Vec<Crumb>,
     pub entries: Vec<Entry>,
 }
@@ -172,11 +172,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Place réellement occupée sur le disque.
+/// Space actually taken on disk.
 #[cfg(windows)]
 fn on_disk(metadata: &Metadata) -> u64 {
     use std::os::windows::fs::MetadataExt;
-    // Fichiers « uniquement en ligne » : rien sur le disque.
+    // "Online-only" files: nothing on disk.
     const OFFLINE: u32 = 0x1000;
     const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
     if metadata.file_attributes() & (OFFLINE | RECALL_ON_DATA_ACCESS) != 0 {
@@ -197,8 +197,7 @@ fn on_disk(metadata: &Metadata) -> u64 {
     metadata.len()
 }
 
-/// Sous Linux, ne pas sortir du système de fichiers analysé (`/proc`, disques
-/// montés).
+/// On Linux, do not leave the scanned file system (`/proc`, mounted disks).
 #[cfg(unix)]
 fn device(metadata: &Metadata) -> u64 {
     use std::os::unix::fs::MetadataExt;
@@ -210,10 +209,10 @@ fn device(_metadata: &Metadata) -> u64 {
     0
 }
 
-/// Chemin réel, sans le préfixe `\\?\` que Windows ajoute.
+/// Real path, without the `\\?\` prefix that Windows adds.
 pub fn resolve(path: &Path) -> io::Result<PathBuf> {
     let mut text = path.as_os_str().to_os_string();
-    // « C: » désigne le dossier courant du lecteur, pas sa racine.
+    // "C:" means the drive's current folder, not its root.
     if cfg!(windows) && text.to_string_lossy().ends_with(':') {
         text.push("\\");
     }
@@ -225,7 +224,7 @@ pub fn resolve(path: &Path) -> io::Result<PathBuf> {
     })
 }
 
-/// Parties d'un chemin, comparables entre elles.
+/// Parts of a path, comparable with each other.
 fn parts(path: &Path) -> Vec<String> {
     path.components()
         .filter(|part| !matches!(part, Component::CurDir))
@@ -240,8 +239,8 @@ fn parts(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Vrai si `path` ne doit pas être supprimé : une racine, un dossier de `sealed`
-/// ou son contenu, ou tout ce qui emporterait un dossier de `sealed` ou `kept`.
+/// True if `path` must not be deleted: a root, a folder of `sealed` or its
+/// contents, or anything that would take a folder of `sealed` or `kept` along.
 pub fn is_protected(path: &Path, sealed: &[PathBuf], kept: &[PathBuf]) -> bool {
     let target = parts(path);
     if path.parent().is_none() || target.is_empty() {
@@ -254,7 +253,7 @@ pub fn is_protected(path: &Path, sealed: &[PathBuf], kept: &[PathBuf]) -> bool {
 
 struct Queue {
     pending: VecDeque<(usize, PathBuf)>,
-    /// Dossiers en cours de lecture : ils peuvent en ajouter d'autres.
+    /// Folders being read: they may add more.
     active: usize,
 }
 
@@ -302,7 +301,7 @@ impl Shared<'_> {
                     let Ok(kind) = entry.file_type() else {
                         continue;
                     };
-                    // Liens et jonctions : leur cible est comptée ailleurs.
+                    // Links and junctions: their target is counted elsewhere.
                     if kind.is_symlink() {
                         continue;
                     }
@@ -383,7 +382,7 @@ impl Shared<'_> {
     }
 }
 
-/// Analyse `root`. `None` si l'analyse est annulée.
+/// Scans `root`. `None` if the scan is cancelled.
 pub fn scan(root: &Path, cancel: &AtomicBool, progress: &Progress) -> io::Result<Option<Tree>> {
     let root = resolve(root)?;
     let metadata = std::fs::metadata(&root)?;
@@ -417,7 +416,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool, progress: &Progress) -> io::Result
         .folders
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner);
-    // Un enfant vient toujours après son parent : le parcours inverse additionne.
+    // A child always comes after its parent: walking backwards adds them up.
     for index in (1..folders.len()).rev() {
         let (size, count) = (folders[index].size, folders[index].count);
         let families = folders[index].families;
@@ -445,7 +444,7 @@ impl Tree {
         &self.root
     }
 
-    /// Chemin d'un dossier, ou de son fichier de rang `file`.
+    /// Path of a folder, or of its file of rank `file`.
     pub fn path(&self, folder: usize, file: Option<usize>) -> Option<PathBuf> {
         let mut names = Vec::new();
         let mut current = folder;
@@ -470,7 +469,7 @@ impl Tree {
         }
     }
 
-    /// Contenu d'un dossier, du plus gros au plus petit.
+    /// Contents of a folder, from biggest to smallest.
     fn entries(&self, id: usize, limit: usize) -> Vec<Entry> {
         let folder = &self.folders[id];
         let folders = folder.folders.iter().map(|&child| Entry {
@@ -549,7 +548,7 @@ impl Tree {
         })
     }
 
-    /// Types de fichiers et plus gros fichiers de toute l'analyse.
+    /// File types and biggest files of the whole scan.
     pub fn summary(&self) -> Summary {
         let mut types: Vec<Type> = self
             .types
@@ -564,7 +563,7 @@ impl Tree {
         types.sort_by_key(|t| Reverse(t.size));
         types.truncate(TYPES);
 
-        // Les plus gros sont parmi les fichiers détaillés de chaque dossier.
+        // The biggest are among the detailed files of each folder.
         let mut heap: BinaryHeap<Reverse<(u64, usize, usize)>> = BinaryHeap::new();
         let mut pending = vec![0];
         while let Some(id) = pending.pop() {
@@ -596,7 +595,7 @@ impl Tree {
         Summary { types, largest }
     }
 
-    /// Retire de l'arbre un élément supprimé du disque.
+    /// Removes from the tree an item deleted from disk.
     pub fn remove(&mut self, folder: usize, file: Option<usize>) {
         let (mut current, size, count, families) = match file {
             Some(index) => {

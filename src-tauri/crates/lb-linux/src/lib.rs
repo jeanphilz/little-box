@@ -1,8 +1,8 @@
-//! Intégration Linux de little-box : presse-papiers, raccourcis, fichiers,
-//! applications, processus et services. Même interface que `lb-win`.
+//! Linux integration for little-box: clipboard, shortcuts, files, applications,
+//! processes and services. Same interface as `lb-win`.
 //!
-//! Tout ce qui touche aux fenêtres passe par X11, y compris sous Wayland, où
-//! XWayland en donne une partie. Les fonctions clavier ne sont pas portées.
+//! Everything that deals with windows goes through X11, including on Wayland,
+//! where XWayland provides part of it. Keyboard features are not ported.
 #![cfg(target_os = "linux")]
 
 mod apps;

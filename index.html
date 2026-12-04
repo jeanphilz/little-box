@@ -11,12 +11,12 @@
 
   <body class="lb-app">
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
-      <!-- Trait « crayon qui bave » utilisé par le design system. -->
+      <!-- "Bleeding pencil" stroke used by the design system. -->
       <filter id="lb-pencil-bleed" x="-8%" y="-8%" width="116%" height="116%">
         <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" result="noise" />
         <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
       </filter>
-      <!-- Icônes communes au menu et à l'accueil. -->
+      <!-- Icons shared by the menu and the home page. -->
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></symbol>
       <symbol id="i-keytest" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8" /></symbol>
       <symbol id="i-sounds" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></symbol>
@@ -90,7 +90,7 @@
           </button>
         </div>
 
-        <!-- Pas un module : les paramètres de l'application, en bas. -->
+        <!-- Not a module: the application settings, at the bottom. -->
         <button type="button" class="nav-item app-settings" data-module="general" data-i18n-label="general.title">
           <svg class="line-icon" aria-hidden="true"><use href="#i-general" /></svg>
           <span data-i18n="general.title"></span>

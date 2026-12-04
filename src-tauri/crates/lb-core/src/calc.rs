@@ -1,9 +1,9 @@
-//! Calculatrice du lanceur : `+ - * / ^`, parenthèses, pourcentages, quelques
-//! fonctions et constantes. La virgule vaut le point décimal.
+//! Launcher calculator: `+ - * / ^`, parentheses, percentages, a few functions
+//! and constants. A comma counts as the decimal point.
 
 use std::f64::consts::{E, PI};
 
-/// Résultat à afficher, ou `None` si la saisie n'est pas un calcul.
+/// Result to display, or `None` if the input is not a calculation.
 pub fn evaluate(input: &str) -> Option<String> {
     let chars: Vec<char> = input
         .chars()
@@ -23,7 +23,7 @@ pub fn evaluate(input: &str) -> Option<String> {
         calculated: false,
     };
     let value = parser.sum()?;
-    // Un nombre seul n'est pas un calcul.
+    // A number on its own is not a calculation.
     let complete = parser.position == parser.chars.len() && parser.calculated;
     (complete && value.is_finite()).then(|| format(value))
 }
@@ -60,7 +60,7 @@ impl Parser {
     }
 
     fn sum(&mut self) -> Option<f64> {
-        // Évite un débordement de pile sur « ((((((… ».
+        // Avoids a stack overflow on "((((((…".
         self.depth += 1;
         if self.depth > 64 {
             return None;
@@ -128,7 +128,7 @@ impl Parser {
     fn primary(&mut self) -> Option<f64> {
         if self.eat('(') {
             let value = self.sum()?;
-            // La parenthèse finale peut manquer pendant la saisie.
+            // The closing parenthesis may be missing while typing.
             if !self.eat(')') && self.position < self.chars.len() {
                 return None;
             }

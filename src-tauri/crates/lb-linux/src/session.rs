@@ -1,5 +1,5 @@
-//! Session de l'utilisateur : Wayland ou X11, et lancement de programmes
-//! détachés de little-box.
+//! User session: Wayland or X11, and launching programs detached from
+//! little-box.
 
 use std::env;
 use std::ffi::OsStr;
@@ -12,8 +12,8 @@ pub fn is_wayland() -> bool {
         || env::var("XDG_SESSION_TYPE").is_ok_and(|kind| kind == "wayland")
 }
 
-/// Ce qu'il faut lancer pour relancer little-box : l'AppImage elle-même (son
-/// contenu disparaît avec elle), sinon notre programme.
+/// What to run to start little-box again: the AppImage itself (its contents
+/// disappear with it), otherwise our program.
 pub fn own_program() -> io::Result<PathBuf> {
     match env::var_os("APPIMAGE") {
         Some(path) => Ok(path.into()),
@@ -21,8 +21,8 @@ pub fn own_program() -> io::Result<PathBuf> {
     }
 }
 
-/// Retire ce que l'AppImage a ajouté à l'environnement : les programmes lancés
-/// chercheraient sinon leurs bibliothèques chez nous.
+/// Removes what the AppImage added to the environment: launched programs would
+/// otherwise look for their libraries in our files.
 fn restore_environment(command: &mut Command) {
     let Ok(folder) = env::var("APPDIR") else {
         return;
@@ -44,7 +44,7 @@ fn restore_environment(command: &mut Command) {
             command.env(name, kept.join(":"));
         }
     }
-    // Forcé à `x11` par le lanceur de l'AppImage.
+    // Forced to `x11` by the AppImage launcher.
     command.env_remove("GDK_BACKEND");
 }
 
@@ -54,8 +54,8 @@ fn installed(program: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// `program` dans son propre groupe systemd : il survit à little-box, même
-/// quand celui-ci est un service de la session, qui emporte ses processus.
+/// `program` in its own systemd group: it outlives little-box, even when the
+/// latter is a session service, which takes its processes down with it.
 pub(crate) fn detached<S: AsRef<OsStr>>(
     program: impl AsRef<OsStr>,
     arguments: &[S],
@@ -86,12 +86,12 @@ pub(crate) fn detached<S: AsRef<OsStr>>(
     command
 }
 
-/// Commande qui lance un autre little-box, avec ces arguments.
+/// Command that starts another little-box, with these arguments.
 pub fn own_command<S: AsRef<OsStr>>(arguments: &[S]) -> io::Result<Command> {
     Ok(detached(own_program()?, arguments, None))
 }
 
-/// Lance et oublie ; un thread attend la fin pour ne pas laisser de zombie.
+/// Fire and forget; a thread waits for the end so that no zombie is left.
 pub(crate) fn launch(mut command: Command) -> bool {
     command
         .stdin(Stdio::null())

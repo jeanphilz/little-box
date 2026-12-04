@@ -1,5 +1,5 @@
-//! Position du curseur de texte, en pixels d'écran. Plusieurs méthodes, car
-//! chaque famille d'applications n'en prend en charge que certaines.
+//! Position of the text cursor (caret), in screen pixels. Several methods,
+//! because each family of applications only supports some of them.
 
 use std::ffi::c_void;
 
@@ -21,11 +21,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Interface};
 
-/// Délai maximal accordé à une application pour répondre.
+/// Maximum time given to an application to answer.
 const UIA_TIMEOUT_MS: u32 = 100;
 
-/// Retrouve le curseur de texte. Doit être appelé depuis un thread où COM est
-/// initialisé.
+/// Finds the text cursor. Must be called from a thread where COM is
+/// initialized.
 #[derive(Default)]
 pub struct CaretFinder {
     automation: Option<IUIAutomation2>,
@@ -58,7 +58,7 @@ impl CaretFinder {
         accessible_caret(focus).or_else(|| self.automation_caret())
     }
 
-    /// UI Automation : applications modernes.
+    /// UI Automation: modern applications.
     fn automation_caret(&mut self) -> Option<RECT> {
         if self.automation.is_none() {
             let automation: IUIAutomation2 =
@@ -91,7 +91,7 @@ impl CaretFinder {
     }
 }
 
-/// Curseur système : applications Win32 classiques.
+/// System caret: classic Win32 applications.
 fn system_caret(info: &GUITHREADINFO) -> Option<RECT> {
     let caret = info.rcCaret;
     if info.hwndCaret.is_invalid() || caret.bottom <= caret.top {
@@ -120,7 +120,7 @@ fn system_caret(info: &GUITHREADINFO) -> Option<RECT> {
     })
 }
 
-/// MSAA : de nombreuses applications Chromium et Electron.
+/// MSAA: many Chromium and Electron applications.
 fn accessible_caret(window: HWND) -> Option<RECT> {
     let mut object: *mut c_void = std::ptr::null_mut();
     unsafe {
@@ -150,7 +150,7 @@ fn range_rect(range: &IUIAutomationTextRange) -> Option<RECT> {
     if let Some(rect) = first_rect(range) {
         return Some(rect);
     }
-    // Une plage vide n'a parfois aucun rectangle : l'étendre à un caractère.
+    // An empty range sometimes has no rectangle: expand it to one character.
     unsafe {
         let wider = range.Clone().ok()?;
         wider.ExpandToEnclosingUnit(TextUnit_Character).ok()?;
@@ -170,7 +170,7 @@ fn first_rect(range: &IUIAutomationTextRange) -> Option<RECT> {
     }
 }
 
-/// Le tableau contient des groupes (gauche, haut, largeur, hauteur) en `f64`.
+/// The array holds groups of (left, top, width, height) as `f64`.
 unsafe fn read_first_rect(array: *mut SAFEARRAY) -> Option<RECT> {
     unsafe {
         let low = SafeArrayGetLBound(array, 1).ok()?;

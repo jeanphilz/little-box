@@ -1,8 +1,8 @@
-//! Processus, mémoire et services : lecture, pause, fermeture et arrêt des
-//! services. Les choix (quoi toucher) sont dans `lb_core::memory`.
+//! Processes, memory and services: reading, pausing, closing, and stopping
+//! services. The choices (what to touch) are in `lb_core::memory`.
 //!
-//! Pas de mode efficacité : sans droits, une priorité baissée ne peut plus être
-//! remontée.
+//! No efficiency mode: without privileges, a lowered priority can never be
+//! raised again.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -18,18 +18,18 @@ use crate::apps::{Application, applications};
 use crate::session::is_wayland;
 use crate::x11::Display;
 
-/// Préfixe des services de la session de l'utilisateur.
+/// Prefix of the user session's services.
 const USER: &str = "user:";
 
 struct Stat {
     state: char,
     parent: u32,
-    /// Heure de démarrage, en tops d'horloge depuis l'amorçage.
+    /// Start time, in clock ticks since boot.
     started: u64,
 }
 
 fn parse_stat(text: &str) -> Option<Stat> {
-    // Le nom, entre parenthèses, peut contenir des espaces et des parenthèses.
+    // The name, in parentheses, may contain spaces and parentheses.
     let fields: Vec<&str> = text
         .get(text.rfind(')')? + 1..)?
         .split_ascii_whitespace()
@@ -45,12 +45,12 @@ fn stat(pid: u32) -> Option<Stat> {
     parse_stat(&fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
 }
 
-/// Le numéro désigne-t-il toujours le même processus ?
+/// Does the number still refer to the same process?
 fn alive(mark: Mark) -> bool {
     stat(mark.pid).is_some_and(|stat| stat.started == mark.started)
 }
 
-/// Dernière partie du groupe de contrôle : l'unité systemd.
+/// Last part of the control group: the systemd unit.
 fn unit(pid: u32) -> Option<String> {
     let groups = fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
     let path = groups.lines().find_map(|line| line.strip_prefix("0::"))?;
@@ -60,7 +60,7 @@ fn unit(pid: u32) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Mémoire propre, la mémoire partagée comptée au prorata.
+/// Own memory, with shared memory counted pro rata.
 fn memory_of(pid: u32) -> u64 {
     let kilobytes = |file: &str, field: &str| -> Option<u64> {
         let text = fs::read_to_string(format!("/proc/{pid}/{file}")).ok()?;
@@ -85,9 +85,9 @@ fn window_pids() -> HashSet<u32> {
         .unwrap_or_default()
 }
 
-/// Processus de l'utilisateur, sans leur mémoire.
+/// The user's processes, without their memory.
 fn processes() -> Vec<Process> {
-    // SAFETY: sans argument ni échec possible.
+    // SAFETY: takes no argument and cannot fail.
     let user = unsafe { libc::getuid() };
     let windows = window_pids();
     let Ok(listing) = fs::read_dir("/proc") else {
@@ -101,7 +101,7 @@ fn processes() -> Vec<Process> {
                 return None;
             }
             let stat = stat(pid)?;
-            // Illisible : un processus que nous n'avons pas à toucher.
+            // Unreadable: a process we have no business touching.
             let path = fs::read_link(item.path().join("exe")).ok()?;
             let path = path.to_string_lossy();
             Some(Process {
@@ -117,8 +117,8 @@ fn processes() -> Vec<Process> {
         .collect()
 }
 
-/// Applications du bureau, avec celle des fichiers `.desktop` qui les nomme, et
-/// tous les processus vivants de l'utilisateur.
+/// Desktop applications, matched with the `.desktop` file that names them, and
+/// all of the user's live processes.
 pub fn listing() -> (Vec<App>, HashSet<Mark>) {
     let processes = processes();
     let units: HashMap<u32, String> = processes
@@ -150,7 +150,7 @@ pub fn listing() -> (Vec<App>, HashSet<Mark>) {
     (apps, alive)
 }
 
-/// (identifiant, nom) des applications ouvertes.
+/// (id, name) of the open applications.
 pub fn running_apps() -> Vec<(String, String)> {
     let mut apps: Vec<(String, String)> = listing()
         .0
@@ -164,7 +164,7 @@ pub fn running_apps() -> Vec<(String, String)> {
     apps
 }
 
-/// Nom lisible, pris dans le fichier `.desktop`.
+/// Readable name, taken from the `.desktop` file.
 pub fn file_description(path: &str) -> Option<String> {
     if Path::new(path).extension()? != "desktop" {
         return None;
@@ -175,7 +175,7 @@ pub fn file_description(path: &str) -> Option<String> {
         .map(|app| app.name)
 }
 
-/// (mémoire installée, mémoire disponible), en octets.
+/// (installed memory, available memory), in bytes.
 pub fn memory_status() -> (u64, u64) {
     let text = fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let read = |field: &str| {
@@ -191,8 +191,8 @@ fn signal(mark: Mark, signal: libc::c_int) -> bool {
     let Ok(pid) = libc::pid_t::try_from(mark.pid) else {
         return false;
     };
-    // Jamais 0 ni 1 : le signal viserait un groupe ou le système.
-    // SAFETY: `kill` n'accède à aucune mémoire.
+    // Never 0 or 1: the signal would target a group or the system.
+    // SAFETY: `kill` accesses no memory.
     pid > 1 && alive(mark) && unsafe { libc::kill(pid, signal) } == 0
 }
 
@@ -204,8 +204,8 @@ pub fn resume(mark: Mark) -> bool {
     signal(mark, libc::SIGCONT)
 }
 
-/// Demande à fermer, comme la croix de la fenêtre. Impossible sous Wayland.
-/// Renvoie le nombre de fenêtres prévenues.
+/// Asks to close, like the window's close button. Impossible on Wayland.
+/// Returns the number of windows notified.
 pub fn close_windows(marks: &[Mark]) -> usize {
     let Some(display) = Display::open().filter(|_| !is_wayland()) else {
         return 0;
@@ -223,8 +223,8 @@ pub fn close_windows(marks: &[Mark]) -> usize {
         .count()
 }
 
-/// Processus de la fenêtre active et de la première fenêtre sous la nôtre.
-/// Inconnus sous Wayland.
+/// Processes of the active window and of the first window below ours.
+/// Unknown on Wayland.
 pub fn busy_pids() -> Vec<u32> {
     let Some(display) = Display::open().filter(|_| !is_wayland()) else {
         return Vec::new();
@@ -252,9 +252,9 @@ pub fn own_mark() -> Mark {
     }
 }
 
-/// Attend la fin du processus désigné ; revient aussitôt s'il n'existe plus.
+/// Waits for the given process to end; returns at once if it no longer exists.
 pub fn wait_for_exit(mark: Mark) {
-    // Un processus terminé mais pas encore ramassé compte comme fini.
+    // A process that has ended but is not reaped yet counts as finished.
     while stat(mark.pid)
         .is_some_and(|stat| stat.started == mark.started && !matches!(stat.state, 'Z' | 'X'))
     {
@@ -262,7 +262,7 @@ pub fn wait_for_exit(mark: Mark) {
     }
 }
 
-/// Un nom d'unité qui ne peut pas passer pour une option de `systemctl`.
+/// A unit name that cannot pass for a `systemctl` option.
 fn valid(name: &str) -> bool {
     !name.starts_with('-')
         && name
@@ -273,7 +273,7 @@ fn valid(name: &str) -> bool {
             .any(|kind| name.ends_with(kind))
 }
 
-/// Noms des services du système, puis de la session.
+/// Names of the system services, then of the session ones.
 fn split<'a>(names: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
     let mut system = Vec::new();
     let mut user = Vec::new();
@@ -288,7 +288,7 @@ fn split<'a>(names: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
     (system, user)
 }
 
-/// Parmi ces unités, celles qui tournent.
+/// Among these units, the ones that are running.
 fn active<'a>(scope: &str, units: &[&'a str]) -> Vec<&'a str> {
     if units.is_empty() {
         return Vec::new();
@@ -309,7 +309,7 @@ fn active<'a>(scope: &str, units: &[&'a str]) -> Vec<&'a str> {
         .collect()
 }
 
-/// Parmi ces services, ceux qui tournent.
+/// Among these services, the ones that are running.
 pub fn running_services<'a>(names: &[&'a str]) -> Vec<&'a str> {
     let (system, user) = split(names);
     let (system, user) = (active("--system", &system), active("--user", &user));
@@ -323,9 +323,9 @@ pub fn running_services<'a>(names: &[&'a str]) -> Vec<&'a str> {
         .collect()
 }
 
-/// Arrête ou démarre des services : ceux de la session directement, ceux du
-/// système après l'autorisation demandée par le bureau. Leur démarrage
-/// automatique n'est jamais modifié.
+/// Stops or starts services: session ones directly, system ones after the
+/// authorization requested by the desktop. Their automatic startup is never
+/// changed.
 pub fn control_services(stop: bool, names: &[&str]) -> Result<(), String> {
     let (system, user) = split(names);
     if system.len() + user.len() != names.len() {
@@ -338,10 +338,10 @@ pub fn control_services(stop: bool, names: &[&str]) -> Result<(), String> {
             .arg(verb)
             .args(units)
             .output()
-            .map_err(|error| format!("{program} : {error}"))?;
+            .map_err(|error| format!("{program}: {error}"))?;
         match output.status.code() {
             Some(0) => Ok(()),
-            // Fenêtre d'autorisation fermée ou refusée.
+            // Authorization dialog closed or refused.
             Some(126 | 127) if program == "pkexec" => Err("cancelled".into()),
             _ => Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
         }
@@ -385,7 +385,7 @@ mod tests {
             control_services(true, &["x y.service"]),
             Err("invalid service name".into())
         );
-        // Toute la liste proposée est acceptée.
+        // The whole offered list is accepted.
         for group in memory::LINUX_SERVICES {
             let (system, user) = split(group.names);
             assert_eq!(system.len() + user.len(), group.names.len());
@@ -409,12 +409,12 @@ mod tests {
         };
         assert!(
             !suspend(other),
-            "un autre processus ne doit pas être touché"
+            "a different process with this pid must not be touched"
         );
         assert!(suspend(mark));
         std::thread::sleep(Duration::from_secs(3));
         assert_eq!(stat(mark.pid).unwrap().state, 'T');
-        assert!(child.try_wait().unwrap().is_none(), "toujours en pause");
+        assert!(child.try_wait().unwrap().is_none(), "still paused");
         assert!(resume(mark));
         let deadline = Instant::now() + Duration::from_secs(10);
         while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
@@ -422,7 +422,7 @@ mod tests {
         }
         assert!(
             child.try_wait().unwrap().is_some(),
-            "doit finir après la reprise"
+            "must finish after being resumed"
         );
         wait_for_exit(mark);
     }

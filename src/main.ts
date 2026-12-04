@@ -1,9 +1,7 @@
-// Coquille de la fenêtre : menu à gauche, page à droite. L'accueil est le
-// tableau de bord ; les paramètres de l'application (« general ») ne sont pas un
-// module.
-// Ajouter un module : une entrée dans le menu, une carte et une section dans
-// index.html, un fichier dans modules/, son appel ci-dessous et sa carte dans
-// dashboard.ts.
+// Window shell: menu on the left, page on the right. Home is the dashboard; the
+// application settings ("general") are not a module.
+// To add a module: an entry in the menu, a card and a section in index.html, a
+// file in modules/, its call below and its card in dashboard.ts.
 
 import { listen } from "@tauri-apps/api/event";
 
@@ -21,7 +19,7 @@ import { element, load, showError } from "./state";
 
 const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-module]"));
 
-/** Modules prévenus quand leur page s'ouvre et se ferme. La clé vide est l'accueil. */
+/** Modules notified when their page opens and closes. The empty key is Home. */
 const pages: Record<string, { show(): void; hide(): void }> = {};
 let current = "";
 
@@ -29,7 +27,7 @@ function open(module: string) {
   if (module !== current) {
     pages[current]?.hide();
     current = module;
-    // Après l'affichage : le dessin du clavier a besoin de sa largeur.
+    // After display: the keyboard drawing needs its width.
     queueMicrotask(() => pages[module]?.show());
   }
   const id = `view-${module || "home"}`;

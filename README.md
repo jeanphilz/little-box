@@ -1,185 +1,179 @@
 # little-box
 
-**Version 0.1.0.031226** · Licence [MIT](LICENSE) · Windows 11 · Linux (première version, à tester)
+**Version 0.1.0.031226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
 
-Une boîte à outils légère et open source, pour remplacer les parties utiles
-de PowerToys sans leur consommation.
+A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
+without their resource use.
 
-> *A lightweight, open-source toolbox: press-and-hold accents, key tester, key sounds,
-> remapping, clipboard history, launcher, disk space and memory. UI in English, French,
-> Spanish, Portuguese and Arabic.*
+## Why
 
-## Pourquoi
+At rest, little-box fits in **less than 10 MB of private memory**, with no noticeable
+processor activity: no window or WebView is loaded until you open one. The first
+time the launcher opens, it builds an index that stays in memory (about 30 MB
+in total on the test machine).
 
-Au repos, little-box tient dans **moins de 10 Mo de mémoire privée**, sans activité
-processeur notable : aucune fenêtre ni WebView n'est chargée tant que vous n'ouvrez
-pas les réglages. La première ouverture du lanceur construit un index qui reste en
-mémoire (environ 30 Mo au total sur la machine d'essai).
+## The window
 
-## La fenêtre
+A menu on the left sorts the modules into three families: "Keyboard", "Tools" and
+"System". The home page shows each one's purpose and main setting, with a switch for
+those that can be turned off; the version is displayed at the top of the menu. On each page, options are folded under precise
+headings.
 
-Un menu à gauche range les modules en trois familles : « Clavier », « Outils » et
-« Système ». L'accueil montre pour chacun son rôle, son interrupteur et son réglage
-principal ; la version est affichée en tête du menu. Dans chaque page, les options
-sont repliées sous des titres précis.
+## "Accents" module
 
-## Module « Accents »
+Hold a letter: a popup offers its variants near the cursor.
 
-Maintenez une lettre : une fenêtre propose ses variantes près du curseur.
-
-| Action | Effet |
+| Action | Effect |
 |---|---|
-| `1` à `9` (rangée du haut ou pavé numérique) | Remplace la lettre |
-| `←` `→` puis `Entrée`, ou un clic | Remplace la lettre |
-| `Échap` | Ferme la fenêtre |
-| `Maj` ou `Verr. Maj` | Propose les majuscules |
+| `1` to `9` (top row or numeric keypad) | Replaces the letter |
+| `←` `→` then `Enter`, or a click | Replaces the letter |
+| `Esc` | Closes the popup |
+| `Shift` or `Caps Lock` | Offers capitals |
 
-Réglages :
+Settings:
 
-- durée de maintien avant l'ouverture (200 à 1000 ms) ;
-- fermeture automatique après 1 à 30 secondes (désactivée par défaut) ;
-- taille de la fenêtre (75 à 200 %), avec aperçu en direct ;
-- langues et leur ordre de priorité : français, latin étendu (comme macOS),
-  espagnol, allemand, portugais, italien, polonais, tchèque, roumain, turc,
-  langues nordiques ;
-- **caractères ajoutés au maintien** (par exemple `@ # < >`) sur la touche de votre
-  choix, pour une disposition de clavier Windows ou pour toutes ;
-- programmes où les accents sont désactivés (choisis parmi les programmes ouverts ou
-  avec « Parcourir »), désactivation en plein écran.
+- hold time before opening (200 to 1000 ms);
+- automatic closing after 1 to 30 seconds (off by default);
+- popup size (75 to 200%), with live preview;
+- languages and their order of priority: French, extended Latin (like macOS),
+  Spanish, German, Portuguese, Italian, Polish, Czech, Romanian, Turkish,
+  Nordic languages;
+- **extra characters on hold** (for example `@ # < >`) on the key of your choice, for
+  one Windows keyboard layout or for all of them;
+- programs where accents are off (picked from the open programs or with "Browse…"),
+  turned off in full screen.
 
-## Module « Test clavier »
+## "Keyboard test" module
 
-Le clavier est dessiné à l'écran (ANSI ou ISO, avec ou sans pavé numérique) et chaque
-touche a trois états : jamais pressée, pressée, déjà testée. Un historique garde les
-200 dernières frappes avec leur durée, en mémoire seulement.
+The keyboard is drawn on screen (ANSI or ISO, with or without a numeric keypad) and
+each key has three states: never pressed, pressed, already tested. A history keeps the
+last 200 strokes with their duration, in memory only.
 
-Pendant le test, les touches sont interceptées : `Win`, `Tab` ou `Impr. écran`
-n'agissent pas tant que la fenêtre est au premier plan. La souris permet de quitter
-la page. `Fn` et `Ctrl+Alt+Suppr` ne peuvent pas être détectées.
+During the test, keys are intercepted: `Win`, `Tab` or `Print Screen` do nothing while
+the window is in the foreground. Use the mouse to leave the page. `Fn` and
+`Ctrl+Alt+Del` cannot be detected.
 
-## Module « Sons »
+## "Sounds" module
 
-Dix sons de clavier mécanique joués à chaque frappe, avec volume, son au
-relâchement et programmes silencieux. Les sons sont calculés par le code : aucun
-fichier audio n'est distribué. Désactivé par défaut.
+Ten mechanical keyboard sounds played on every keystroke, with volume, sound on key
+release and silent programs. The sounds are computed by the code: no audio file is
+distributed. Off by default.
 
-Vous pouvez aussi importer votre propre fichier audio : choisissez le début et la fin
-sur la forme d'onde (deux secondes au plus), écoutez, puis appliquez.
+You can also import your own audio file: pick the start and end on the waveform (two
+seconds at most), listen, then apply.
 
-## Module « Remappage »
+## "Remapping" module
 
-Une touche peut en envoyer une autre, un raccourci (quatre touches au plus), ou rien.
-Un clavier dessiné montre les touches remappées et leur destination ; un clic choisit
-la touche. Le menu de l'icône permet de suspendre toutes les règles. Sans effet dans
-les fenêtres lancées en administrateur.
+A key can send another key, a shortcut (four keys at most), or nothing. A drawn
+keyboard shows the remapped keys and their destination; a click picks the key. The
+icon menu can suspend all rules. No effect in windows running as administrator.
 
-## Module « Presse-papiers »
+## "Clipboard" module
 
-`Alt+Maj+V` ouvre l'historique près du pointeur (raccourci modifiable).
+`Alt+Shift+V` opens the history near the pointer (the shortcut can be changed).
 
-| Action | Effet |
+| Action | Effect |
 |---|---|
-| `↑` `↓` puis `Entrée`, ou un clic | Colle l'élément dans la fenêtre précédente |
-| `Ctrl+P` ou 📌 | Épingle ou désépingle |
-| `Suppr` ou ✕ | Supprime |
-| « Effacer tout » | Vide l'historique, sauf les éléments épinglés |
-| `Échap` | Ferme |
+| `↑` `↓` then `Enter`, or a click | Pastes the item into the previous window |
+| `Ctrl+P` or 📌 | Pins or unpins |
+| `Del` or ✕ | Removes |
+| "Clear all" | Empties the history, except pinned items |
+| `Esc` | Closes |
 
-Textes, images et fichiers sont gardés (images : 10 Mo au plus chacune, 100 Mo au
-total, désactivables). L'historique reste en mémoire ; seuls les éléments épinglés sont
-écrits sur le disque. Les contenus que les gestionnaires de mots de passe marquent
-comme exclus sont ignorés.
+Text, images and files are kept (images: 10 MB each at most, 100 MB in total, can be
+turned off). History stays in memory; only pinned items are written to disk. Content
+that password managers mark as excluded is ignored.
 
-## Module « Lanceur »
+## "Launcher" module
 
-`Alt+Espace` (`Ctrl+Alt+Espace` sous Linux) ouvre une barre compacte, raccourci
-modifiable, qui se déplie avec les résultats : applications, fichiers et dossiers,
-calculatrice, recherche Google.
+`Alt+Space` (`Ctrl+Alt+Space` on Linux) opens a compact bar, with a shortcut you can
+change, which unfolds with the results: applications, files and folders, calculator,
+Google search.
 
-| Action | Effet |
+| Action | Effect |
 |---|---|
-| `Entrée` | Ouvre, ou copie le résultat d'un calcul |
-| `Maj+Entrée` | Montre le fichier dans son dossier |
-| `Échap` | Ferme |
+| `Enter` | Opens, or copies the result of a calculation |
+| `Shift+Enter` | Shows the file in its folder |
+| `Esc` | Closes |
 
-Au démarrage, il reste réduit dans les icônes cachées ; décochez l'option pour qu'une
-barre compacte s'affiche. La recherche porte sur les noms, dans Bureau, Documents,
-Téléchargements, Images, Musique et Vidéos, ou dans les dossiers que vous indiquez.
-Ce n'est pas tout le disque comme Everything.
+At startup, it stays minimized in the hidden icons; uncheck the option to have a
+compact bar show up. The search covers names, in Desktop, Documents, Downloads,
+Pictures, Music and Videos, or in the folders you specify. It does not cover the whole
+disk the way Everything does.
 
-## Module « Espace disque »
+## "Disk space" module
 
-Dans l'esprit de WinDirStat : analyse d'un disque, de votre dossier personnel ou d'un
-dossier choisi, avec progression et annulation. Contenu trié par taille, carte
-proportionnelle, types de fichiers et plus gros fichiers. Vous pouvez montrer un
-élément dans l'Explorateur ou l'**envoyer à la Corbeille** après confirmation ; les
-racines et les dossiers système sont refusés.
+In the spirit of WinDirStat: scan of a drive, your home folder or a chosen folder,
+with progress and cancellation. Contents sorted by size, proportional map, file types
+and largest files. You can show an item in File Explorer or **move it to the Recycle
+Bin** after confirmation; drive roots and system folders are refused.
 
-Les liens ne sont pas suivis et les fichiers cloud non téléchargés ne sont pas comptés.
-Sans droits administrateur, les dossiers protégés manquent et un grand disque prend
-quelques minutes.
+Links are not followed and cloud files that have not been downloaded are not counted.
+Without administrator rights, protected folders are missing and a large drive takes a
+few minutes.
 
-## Module « Mémoire »
+## "Memory" module
 
-Les applications triées par mémoire consommée, avec leurs processus : **Pause**,
-**Reprendre**, **Efficacité** (priorité réduite, sous Windows) et **Fermer**
-(proprement, jamais de force). Un **profil petit PC** met en pause les applications choisies et arrête les
-services choisis, d'un bouton ou depuis le menu de l'icône.
+Applications sorted by memory used, with their processes: **Pause**, **Resume**,
+**Efficiency** (lowered priority, on Windows) and **Close** (cleanly, never by force).
+A **low-end PC profile** pauses the chosen applications and stops the chosen services,
+with one button or from the icon menu.
 
-La pause libère le processeur et laisse Windows récupérer une partie de la mémoire ;
-seule la fermeture la libère entièrement.
+Pausing frees the processor and lets Windows take back part of the memory; only
+closing frees all of it.
 
-- Jamais touchés : système, Explorateur, son, antivirus, application au premier plan,
-  little-box et outils clavier (PowerToys, AutoHotkey).
-- Les applications en pause reprennent quand little-box se ferme, même s'il plante.
-- Services proposés, et aucun autre : indexation de la recherche, SysMain,
-  diagnostics, impression, Xbox, cartes hors connexion. Ils sont arrêtés sans changer
-  leur démarrage, avec autorisation administrateur ; un redémarrage remet tout en état.
+- Never touched: system, File Explorer, audio, antivirus, foreground application,
+  little-box and keyboard tools (PowerToys, AutoHotkey).
+- Paused applications resume when little-box closes, even if it crashes.
+- Offered services on Windows, and no others: search indexing, SysMain, diagnostics,
+  printing, Xbox, offline maps. They are stopped without changing their startup setting,
+  with administrator approval; a reboot restores everything. Linux offers search
+  indexing, error reports and printing only.
 
-## Raccourcis
+## Shortcuts
 
-little-box passe avant Windows : `Win+V`, `Win+S`… peuvent lui être attribués.
-`Win+L` et `Ctrl+Alt+Suppr` restent à Windows.
+little-box takes precedence over Windows: `Win+V`, `Win+S`… can be assigned to it.
+`Win+L` and `Ctrl+Alt+Del` remain with Windows.
 
-## Paramètres de l'application
+## Application settings
 
-Bouton en bas du menu.
+Button at the bottom of the menu.
 
-- Langue de l'interface : celle de l'appareil, ou français, anglais, espagnol,
-  portugais, arabe (de droite à gauche).
-- Thème : automatique, clair ou sombre.
-- Apparence : style « croquis » ou « simple », couleur d'accent, taille de l'interface
-  (80 à 140 %).
-- Au lancement : afficher la fenêtre, ou rester dans les icônes cachées (par défaut ;
-  le premier lancement affiche toujours la fenêtre).
-- En fermant la fenêtre : rester dans les icônes cachées (par défaut) ou quitter.
-- Démarrage avec l'ordinateur.
-- Réglages de Windows : couper les suggestions de texte au clavier et l'historique
-  `Win+V`. L'ancienne valeur est notée et remise si vous décochez ou désinstallez.
+- Interface language: the device's, or French, English, Spanish, Portuguese, Arabic
+  (right to left).
+- Theme: automatic, light or dark.
+- Appearance: "Sketch" or "Simple" style, accent color, interface size (80 to 140%).
+- On launch: show the window, or stay in the hidden icons (default; the first launch
+  always shows the window).
+- When closing the window: stay in the hidden icons (default) or quit.
+- Start with the computer.
+- Windows settings: turn off text suggestions while typing and the `Win+V` history.
+  The previous value is noted and put back if you uncheck or uninstall.
 
-Les réglages s'ouvrent depuis l'icône de la zone de notification et sont enregistrés
-dans `%APPDATA%\com.little-box.app\config.json`.
+Settings open from the notification area icon and are saved in
+`%APPDATA%\com.little-box.app\config.json`.
 
 ## Linux
 
-Première version, pour des testeurs : Ubuntu 22.04 et plus récent (et proches), en
-paquet `.deb` ou AppImage. Presse-papiers, lanceur, espace disque et mémoire ; **pas
-encore les modules clavier**. Sous Wayland, plusieurs fonctions sont réduites et la
-fenêtre le signale. Voir le [guide des testeurs](docs/linux-testeurs.md).
+First version, for testers: Ubuntu 22.04 and later (and close relatives), as a `.deb`
+package or an AppImage. Clipboard, launcher, disk space and memory; **no keyboard
+modules yet**. Under Wayland, several features are reduced and the window says so. See
+the [testers' guide](docs/linux-testing.md).
 
-## Limites connues
+## Known limitations
 
-- Les lettres qui ont des variantes ne se répètent plus quand on les maintient.
-- Aucun effet dans les fenêtres lancées en administrateur (restriction de Windows).
-- Désactivez « Quick Accent » de PowerToys pour éviter les doublons.
-- Les applications du Microsoft Store sans raccourci dans le menu Démarrer
-  n'apparaissent pas dans le lanceur.
-- L'installateur n'est pas encore signé : Windows peut avertir au lancement.
+- Letters that have variants no longer repeat when held down.
+- No effect in windows running as administrator (a Windows restriction).
+- Turn off PowerToys "Quick Accent" to avoid duplicates.
+- Microsoft Store applications without a Start menu shortcut do not appear in the
+  launcher.
+- The installer is not signed yet: Windows may warn at launch.
 
-## Installation depuis les sources
+## Installing from source
 
-Prérequis : [Rust](https://rustup.rs), [Node.js](https://nodejs.org), [pnpm](https://pnpm.io)
-et les [outils de compilation C++ de Microsoft](https://tauri.app/start/prerequisites/).
+Prerequisites: [Rust](https://rustup.rs), [Node.js](https://nodejs.org),
+[pnpm](https://pnpm.io) and the
+[Microsoft C++ build tools](https://tauri.app/start/prerequisites/).
 
 ```powershell
 pnpm install
@@ -189,20 +183,19 @@ pnpm install
 pnpm tauri dev
 ```
 
-Les versions de développement ont leurs propres réglages
-(`com.little-box.app.dev`).
+Development builds have their own settings (`com.little-box.app.dev`).
 
-Installeur Windows (par utilisateur, sans droits administrateur), produit dans
-`src-tauri/target/release/bundle/nsis` :
+Windows installer (per user, no administrator rights), produced in
+`src-tauri/target/release/bundle/nsis`:
 
 ```powershell
 pnpm tauri build
 ```
 
-Le démarrage automatique enregistre le chemin de l'exécutable en cours : activez-le
-depuis la version installée, pas depuis `pnpm tauri dev`.
+Automatic startup records the path of the running executable: turn it on from the
+installed version, not from `pnpm tauri dev`.
 
-Linux se construit avec Docker, à partir de `docker/linux.Dockerfile` (Ubuntu 22.04) :
+Linux is built with Docker, from `docker/linux.Dockerfile` (Ubuntu 22.04):
 
 ```powershell
 docker build -f docker/linux.Dockerfile -t little-box-linux docker
@@ -212,50 +205,49 @@ docker build -f docker/linux.Dockerfile -t little-box-linux docker
 docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh -c "pnpm build && cd src-tauri && cargo test --workspace"
 ```
 
-## Contribuer
+## Contributing
 
-| Dossier | Contenu |
+| Folder | Contents |
 |---|---|
-| `src-tauri/crates/lb-core` | Accents, remappage, sons, historique, calcul, recherche, disque, mémoire et configuration (sans dépendance au système) |
-| `src-tauri/crates/lb-win` | Windows : hook clavier, injection, audio XAudio2, presse-papiers, raccourcis, fenêtre Direct2D, Corbeille, processus, services |
-| `src-tauri/crates/lb-linux` | Linux : presse-papiers, raccourcis X11, applications, Corbeille, processus, services |
-| `src-tauri/src` | Application Tauri : icône, réglages, fenêtres flottantes, index des fichiers, menu traduit |
-| `src`, `index.html`, `popup.html` | Réglages et fenêtres flottantes (TypeScript sans framework) |
-| `src/design-system.css` | Design system : monochrome « papier et encre » |
+| `src-tauri/crates/lb-core` | Accents, remapping, sounds, history, calculation, search, disk, memory and configuration (no system dependency) |
+| `src-tauri/crates/lb-win` | Windows: keyboard hook, injection, XAudio2 audio, clipboard, shortcuts, Direct2D window, Recycle Bin, processes, services |
+| `src-tauri/crates/lb-linux` | Linux: clipboard, X11 shortcuts, applications, trash, processes, services |
+| `src-tauri/src` | Tauri application: icon, settings, floating windows, file index, translated menu |
+| `src`, `index.html`, `popup.html` | Settings and floating windows (TypeScript without a framework) |
+| `src/design-system.css` | Design system: monochrome "paper and ink" |
 
-Tests, depuis `src-tauri` :
+Tests, from `src-tauri`:
 
 ```powershell
 cargo test --workspace
 ```
 
-Essai de bout en bout sous Windows : il prend le premier plan une trentaine de
-secondes, ne touchez alors ni au clavier ni à la souris.
+End-to-end test on Windows: it takes the foreground for about thirty seconds, so do not
+touch the keyboard or mouse during that time.
 
 ```powershell
 cargo run -p lb-win --example selftest
 ```
 
-Essai de bout en bout sous Linux, sur un serveur X virtuel :
+End-to-end test on Linux, on a virtual X server:
 
 ```powershell
-docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh docker/essais-x11.sh
+docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh docker/x11-tests.sh
 ```
 
-**Ajouter une langue d'interface** : un dictionnaire dans `src/i18n.ts`, les textes
-du menu dans `src-tauri/src/i18n.rs`, le code dans `SUPPORTED`
-(`crates/lb-core/src/locale.rs`) et une option dans `index.html`. Les traductions
-espagnole, portugaise et arabe gagneraient à être relues par des locuteurs natifs.
+**Adding an interface language**: a dictionary in `src/i18n.ts`, the menu texts in
+`src-tauri/src/i18n.rs`, the code in `SUPPORTED`
+(`crates/lb-core/src/locale.rs`) and an option in `index.html`. The Spanish,
+Portuguese and Arabic translations would benefit from a review by native speakers.
 
-**Ajouter une langue d'accents** : une entrée dans
+**Adding an accent language**: an entry in
 `crates/lb-core/src/accents/tables.rs`.
 
-**Ajouter un module** : une entrée du menu et une section dans `index.html`, un fichier
-dans `src/modules`, sa carte dans `src/modules/dashboard.ts`, une section dans la
+**Adding a module**: a menu entry and a section in `index.html`, a file in
+`src/modules`, its card in `src/modules/dashboard.ts`, a section in the
 configuration.
 
-## Feuille de route
+## Roadmap
 
-Installateur Windows aux couleurs de l'application et version signée, modules clavier
-sous Linux, optimisation de la barre des tâches. Voir aussi
-[docs/plan-modules.md](docs/plan-modules.md).
+Windows installer in the application's style and a signed release, keyboard modules on
+Linux, taskbar improvements. See also [docs/module-plan.md](docs/module-plan.md).

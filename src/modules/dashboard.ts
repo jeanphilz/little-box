@@ -1,5 +1,5 @@
-// Accueil : sous chaque tuile, l'interrupteur du module et ce qu'il faut savoir
-// de lui (raccourci, durée, son choisi…).
+// Home: under each tile, the module's switch and what there is to know about it
+// (shortcut, duration, chosen sound…).
 
 import { soundName, t, type Key } from "../i18n";
 import { keyLabel, loadChars } from "../keyboard-layout";
@@ -7,21 +7,21 @@ import { renderers, save, showError, state } from "../state";
 
 interface Card {
   title: Key;
-  /** Réglage activable ; absent pour un module sans interrupteur. */
+  /** Setting that can be switched on; absent for a module without a switch. */
   toggle?: () => { enabled: boolean };
   detail: () => string;
 }
 
 const SPACE = 0x39;
 
-/** Forme courte, sans préciser le côté : « Alt + ⇧ + V ». */
+/** Short form, without the side: "Alt + ⇧ + V". */
 function shortcut(keys: number[]) {
-  // Sous Wayland, le raccourci est celui créé dans le système.
+  // On Wayland, the shortcut is the one created in the system settings.
   if (state.platform.wayland) return t("dashboard.wayland");
   return keys.map((id) => (id === SPACE ? t("keys.space") : keyLabel(id))).join(" + ");
 }
 
-/** Une entrée par tuile `data-for` de la page. */
+/** One entry per `data-for` tile of the page. */
 const cards: Record<string, Card> = {
   accents: {
     title: "accents.title",
@@ -79,7 +79,7 @@ export function initDashboard() {
         save();
       });
     }
-    // Sans interrupteur, un vide garde les textes alignés.
+    // Without a switch, a gap keeps the texts aligned.
     const gap = document.createElement("span");
     gap.className = "switch-gap";
 
@@ -106,7 +106,7 @@ export function initDashboard() {
     }
   }
 
-  // Les lettres des raccourcis dépendent de la disposition du clavier.
+  // The shortcut letters depend on the keyboard layout.
   const show = () => {
     loadChars().then(
       () => state.config && draw(),

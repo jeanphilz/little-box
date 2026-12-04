@@ -1,5 +1,5 @@
-// Caractères ajoutés au maintien d'une touche : on clique la touche sur le
-// dessin, on écrit les caractères, on choisit le clavier concerné.
+// Characters added when holding a key: click the key on the drawing, type the
+// characters, choose the keyboard they apply to.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -44,7 +44,7 @@ export function initCustomKeys(): { show(): void; hide(): void } {
     input.focus();
   });
 
-  /** Reprend dans le champ ce qui existe pour la touche et le clavier choisis. */
+  /** Fills the field with what already exists for the chosen key and keyboard. */
   function fill() {
     input.value = selected === null ? "" : (find(selected, choice.value)?.chars ?? "");
   }
@@ -108,7 +108,7 @@ export function initCustomKeys(): { show(): void; hide(): void } {
   function drawChoice() {
     const value = choice.value;
     const ids = ["", ...layouts.map((layout) => layout.id)];
-    // Une disposition désinstallée reste choisissable pour la supprimer.
+    // An uninstalled layout can still be chosen, so that it can be removed.
     for (const entry of entries()) {
       if (!ids.includes(entry.layout)) ids.push(entry.layout);
     }

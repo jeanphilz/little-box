@@ -1,8 +1,8 @@
-//! Fonctions clavier sous Windows : accents, remappage, sons et test.
+//! Keyboard features on Windows: accents, remapping, sounds and keyboard test.
 //!
-//! Trois threads : celui du hook (clavier, souris, minuteur, injection), dont le
-//! rappel doit rester minimal, celui de la fenêtre des accents (position et
-//! dessin) et celui du son.
+//! Three threads: the hook thread (keyboard, mouse, timer, injection), whose
+//! callback must stay minimal, the accent popup thread (position and drawing)
+//! and the sound thread.
 #![cfg(windows)]
 
 mod audio;

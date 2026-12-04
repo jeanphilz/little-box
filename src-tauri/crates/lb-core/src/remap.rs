@@ -1,12 +1,12 @@
-//! Remappage des touches. La plateforme lui transmet les touches physiques et
-//! envoie les frappes renvoyées à la place.
+//! Key remapping. The platform feeds it the physical keys and sends the
+//! returned strokes instead.
 
 use std::collections::HashMap;
 
 use crate::config::RemapRule;
 use crate::keys;
 
-/// Frappe à envoyer à la place de la touche d'origine.
+/// Stroke to send in place of the source key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stroke {
     pub key: u32,
@@ -16,8 +16,8 @@ pub struct Stroke {
 #[derive(Debug, Default)]
 pub struct Remapper {
     rules: HashMap<u32, Vec<u32>>,
-    /// Touches d'origine enfoncées, avec ce qui a été envoyé à leur place. Le
-    /// relâchement suit ainsi l'appui, même si les règles ont changé entre-temps.
+    /// Source keys that are down, with what was sent in their place. The release
+    /// thus follows the press, even if the rules changed in the meantime.
     held: HashMap<u32, Vec<u32>>,
 }
 
@@ -39,10 +39,10 @@ impl Remapper {
         self.rules.is_empty() && self.held.is_empty()
     }
 
-    /// `None` : laisser passer la touche. `Some` : l'avaler et envoyer ces
-    /// frappes (aucune pour une touche désactivée).
+    /// `None`: let the key through. `Some`: swallow it and send these strokes
+    /// (none for a disabled key).
     pub fn key(&mut self, key: u32, pressed: bool) -> Option<Vec<Stroke>> {
-        // AltGr arrive précédé d'un faux Ctrl : il disparaît avec la règle.
+        // AltGr arrives preceded by a fake Ctrl: it disappears along with the rule.
         if keys::is_altgr_control(key) {
             return self
                 .rules
@@ -56,7 +56,7 @@ impl Remapper {
                 Some(target) => target.clone(),
                 None => self.rules.get(&key)?.clone(),
             };
-            // En répétition, seule la dernière touche de la combinaison revient.
+            // On repeat, only the last key of the combination comes again.
             let skip = if repeat {
                 target.len().saturating_sub(1)
             } else {
@@ -73,7 +73,7 @@ impl Remapper {
         }
     }
 
-    /// Relâche tout ce qui est encore enfoncé (changement de réglages, arrêt).
+    /// Releases everything still down (settings change, shutdown).
     pub fn release_all(&mut self) -> Vec<Stroke> {
         self.held
             .drain()

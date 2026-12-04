@@ -1,16 +1,15 @@
-//! Identifiant d'une touche physique, commun au remappage, au test du clavier et
-//! à la page des réglages (src/keyboard-layout.ts).
+//! Identifier of a physical key, shared by remapping, the keyboard test and
+//! the settings page (src/keyboard-layout.ts).
 //!
-//! Scancode de la touche, plus `EXTENDED` pour les touches « étendues » ; les
-//! touches sans scancode (certaines touches multimédia) utilisent leur touche
-//! virtuelle plus `VIRTUAL`.
+//! Scancode of the key, plus `EXTENDED` for "extended" keys; keys without a
+//! scancode (some media keys) use their virtual key plus `VIRTUAL`.
 
 pub const EXTENDED: u32 = 0x100;
 pub const VIRTUAL: u32 = 0x200;
 
-/// Maj droite : Windows la signale parfois comme étendue.
+/// Right Shift: Windows sometimes reports it as extended.
 const RIGHT_SHIFT: u32 = 0x36;
-/// Faux Ctrl gauche que Windows ajoute devant AltGr.
+/// Fake left Ctrl that Windows adds in front of AltGr.
 const ALTGR_CONTROL: u32 = 0x21D;
 const RIGHT_ALT: u32 = 0x38 | EXTENDED;
 
@@ -23,7 +22,7 @@ pub fn id(vk: u32, scan: u32, extended: bool) -> u32 {
     }
 }
 
-/// Ctrl, Maj, Alt ou Win, d'un côté ou de l'autre.
+/// Ctrl, Shift, Alt or Win, on either side.
 pub fn is_modifier(id: u32) -> bool {
     matches!(
         id,
@@ -31,8 +30,8 @@ pub fn is_modifier(id: u32) -> bool {
     )
 }
 
-/// Raccourci global : des modificateurs et une seule autre touche. Maj ne suffit
-/// pas : le raccourci prendrait la place d'une majuscule.
+/// Global shortcut: modifiers and exactly one other key. Shift is not enough:
+/// the shortcut would take the place of a capital letter.
 pub fn is_hotkey(keys: &[u32]) -> bool {
     let others = keys.iter().filter(|&&key| !is_modifier(key)).count();
     let more_than_shift = keys
@@ -41,7 +40,7 @@ pub fn is_hotkey(keys: &[u32]) -> bool {
     (2..=4).contains(&keys.len()) && others == 1 && more_than_shift && !keys.contains(&0)
 }
 
-/// Vrai pour l'événement ajouté par Windows, sans touche physique.
+/// True for the event added by Windows, with no physical key.
 pub fn is_altgr_control(id: u32) -> bool {
     id == ALTGR_CONTROL
 }

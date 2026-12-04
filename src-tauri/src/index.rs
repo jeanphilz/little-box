@@ -1,6 +1,6 @@
-//! Index du lanceur : applications installées et fichiers des dossiers
-//! choisis. Il est construit à la première ouverture du lanceur, en arrière-plan,
-//! puis rafraîchi quand il vieillit.
+//! Launcher index: installed applications and files from the chosen folders. It
+//! is built in the background when the launcher first opens, then refreshed when
+//! it gets old.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,7 +22,7 @@ const SKIPPED: [&str; 5] = [
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Entry {
-    /// `app`, `folder` ou `file`.
+    /// `app`, `folder` or `file`.
     pub kind: &'static str,
     pub name: String,
     pub path: String,
@@ -46,8 +46,8 @@ impl Index {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Reconstruit en arrière-plan si l'index manque, a vieilli ou si les
-    /// dossiers ont changé. L'ancien reste utilisable pendant ce temps.
+    /// Rebuilds in the background if the index is missing, has aged or if the
+    /// folders have changed. The old one stays usable meanwhile.
     pub fn refresh(&self, folders: &[String], on_ready: impl FnOnce() + Send + 'static) {
         {
             let mut state = self.lock();
@@ -116,7 +116,7 @@ fn env_path(variable: &str, rest: &str) -> Option<PathBuf> {
     std::env::var_os(variable).map(|base| PathBuf::from(base).join(rest))
 }
 
-/// Raccourcis du menu Démarrer.
+/// Start menu shortcuts.
 #[cfg(windows)]
 fn applications(entries: &mut Vec<Entry>) {
     for menu in [
@@ -130,7 +130,7 @@ fn applications(entries: &mut Vec<Entry>) {
     }
 }
 
-/// Dossiers personnels parcourus quand aucun n'est choisi.
+/// User folders browsed when none is chosen.
 #[cfg(windows)]
 fn default_folders() -> Vec<PathBuf> {
     [
@@ -146,7 +146,7 @@ fn default_folders() -> Vec<PathBuf> {
     .collect()
 }
 
-/// Applications que le menu du bureau propose.
+/// Applications offered by the desktop menu.
 #[cfg(target_os = "linux")]
 fn applications(entries: &mut Vec<Entry>) {
     entries.extend(
@@ -192,7 +192,7 @@ fn walk(folder: &Path, depth: usize, apps: bool, entries: &mut Vec<Entry>) {
         }
         let Ok(kind) = item.file_type() else { continue };
         let name = item.file_name().to_string_lossy().into_owned();
-        // Les liens symboliques pourraient boucler.
+        // Symbolic links could loop.
         if kind.is_symlink() || name.starts_with('.') || name == "desktop.ini" {
             continue;
         }
@@ -210,7 +210,7 @@ fn walk(folder: &Path, depth: usize, apps: bool, entries: &mut Vec<Entry>) {
         } else if !apps {
             entries.push(entry("file", &name, &path));
         } else if let Some(title) = name
-            // Menu Démarrer de Windows.
+            // Windows Start menu.
             .strip_suffix(".lnk")
             .or_else(|| name.strip_suffix(".url"))
             && !title.to_lowercase().contains("uninstall")
@@ -228,8 +228,8 @@ mod tests {
     fn finds_files_in_the_chosen_folders() {
         let root = std::env::temp_dir().join(format!("lb-index-{}", std::process::id()));
         std::fs::create_dir_all(root.join("sub/node_modules")).unwrap();
-        std::fs::write(root.join("sub/zz-rapport-lb.txt"), "x").unwrap();
-        std::fs::write(root.join("sub/node_modules/zz-rapport-lb.js"), "x").unwrap();
+        std::fs::write(root.join("sub/zz-report-lb.txt"), "x").unwrap();
+        std::fs::write(root.join("sub/node_modules/zz-report-lb.js"), "x").unwrap();
 
         let index = Index::default();
         let (done, ready) = std::sync::mpsc::channel();
@@ -237,7 +237,7 @@ mod tests {
             done.send(()).unwrap();
         });
         ready.recv().unwrap();
-        let found = index.search("ZZ-rapport-lb", 10);
+        let found = index.search("ZZ-report-lb", 10);
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].kind, "file");

@@ -1,37 +1,37 @@
-//! Machine à états du maintien de touche. Aucune dépendance au système : la
-//! plateforme lui transmet des événements et applique les effets renvoyés.
+//! Key-hold state machine. No system dependency: the platform feeds it events
+//! and applies the effects it returns.
 
 use std::collections::HashSet;
 
 use super::tables::VariantTable;
 
-/// Nature d'une touche, décidée par la plateforme.
+/// Kind of a key, decided by the platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyKind {
-    /// Chiffre de 1 à 9, quelle que soit la disposition (rangée du haut ou pavé).
+    /// Digit from 1 to 9, whatever the layout (top row or numeric keypad).
     Digit(u8),
     Left,
     Right,
     Enter,
     Escape,
-    /// Maj ou Verr. Maj : n'interrompt rien.
+    /// Shift or Caps Lock: interrupts nothing.
     Shift,
-    /// Ctrl, Alt, Win ou AltGr.
+    /// Ctrl, Alt, Win or AltGr.
     Modifier,
-    /// Touche morte (accent en attente de sa lettre).
+    /// Dead key (accent waiting for its letter).
     Dead,
     Other,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct KeyEvent {
-    /// Identifiant physique de la touche, propre à la plateforme.
+    /// Physical identifier of the key, platform-specific.
     pub code: u32,
     pub pressed: bool,
     pub kind: KeyKind,
-    /// Caractère que produirait la touche, s'il est connu.
+    /// Character the key would produce, if known.
     pub ch: Option<char>,
-    /// Vrai si Ctrl, Alt, Win ou AltGr est enfoncé.
+    /// True if Ctrl, Alt, Win or AltGr is down.
     pub shortcut: bool,
 }
 
@@ -49,7 +49,7 @@ pub enum Effect {
         index: usize,
     },
     Hide,
-    /// Effacer la lettre déjà tapée et écrire ce caractère.
+    /// Erase the letter already typed and write this character.
     Replace {
         ch: char,
     },
@@ -57,25 +57,25 @@ pub enum Effect {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Output {
-    /// La touche ne doit pas atteindre l'application.
+    /// The key must not reach the application.
     pub swallow: bool,
     pub effects: Vec<Effect>,
 }
 
 enum State {
     Idle,
-    /// Lettre enfoncée, délai en cours.
+    /// Letter down, delay running.
     Pending {
         code: u32,
         variants: Vec<char>,
         generation: u64,
     },
-    /// Fenêtre affichée.
+    /// Popup shown.
     Picking {
         code: u32,
         variants: Vec<char>,
         selected: Option<usize>,
-        /// Minuteur de disparition automatique, s'il est armé.
+        /// Auto-hide timer, if armed.
         hide_timer: Option<u64>,
     },
 }
@@ -83,17 +83,17 @@ enum State {
 pub struct AccentMachine {
     table: VariantTable,
     hold_ms: u32,
-    /// Durée avant la fermeture automatique de la fenêtre.
+    /// Time before the popup closes by itself.
     auto_hide_ms: Option<u32>,
     state: State,
     generation: u64,
-    /// Touches physiquement enfoncées, pour reconnaître les répétitions.
+    /// Keys physically down, to recognise repeats.
     held: HashSet<u32>,
-    /// Appuis avalés : leur relâchement doit l'être aussi.
+    /// Swallowed presses: their release must be swallowed too.
     swallowed: HashSet<u32>,
-    /// Lettre dont les répétitions restent avalées jusqu'à son relâchement.
+    /// Letter whose repeats stay swallowed until it is released.
     muted: Option<u32>,
-    /// Une touche morte attend sa lettre.
+    /// A dead key is waiting for its letter.
     dead_pending: bool,
 }
 
@@ -112,25 +112,25 @@ impl AccentMachine {
         }
     }
 
-    /// Ferme la fenêtre après ce délai sans action. `None` : elle reste ouverte.
+    /// Closes the popup after this long without action. `None`: it stays open.
     pub fn with_auto_hide(mut self, ms: Option<u32>) -> Self {
         self.auto_hide_ms = ms;
         self
     }
 
-    /// Vrai tant qu'un délai court ou que la fenêtre est affichée.
+    /// True while a delay is running or the popup is shown.
     pub fn is_active(&self) -> bool {
         !matches!(self.state, State::Idle)
     }
 
-    /// `eligible` : faux si la fonction est inactive dans le contexte courant
-    /// (plein écran, etc.). N'est lu qu'au premier appui d'une lettre.
+    /// `eligible`: false if the feature is inactive in the current context (full
+    /// screen, etc.). Only read on the first press of a letter.
     pub fn key(&mut self, event: KeyEvent, eligible: impl FnOnce() -> bool) -> Output {
         self.key_with(event, eligible, Vec::new)
     }
 
-    /// Comme [`Self::key`], avec les caractères que l'utilisateur a ajoutés à la
-    /// touche. `custom` n'est lu qu'à un premier appui sans raccourci.
+    /// Like [`Self::key`], with the characters the user added to the key. `custom`
+    /// is only read on a first press that is not part of a shortcut.
     pub fn key_with(
         &mut self,
         event: KeyEvent,
@@ -182,7 +182,7 @@ impl AccentMachine {
         out: &mut Output,
     ) {
         match event.kind {
-            // Maj ne change rien, ni à l'attente ni à la fenêtre ouverte.
+            // Shift changes nothing, neither to the pending delay nor to the open popup.
             KeyKind::Shift => return,
             KeyKind::Modifier => {
                 self.close(out);
@@ -197,7 +197,7 @@ impl AccentMachine {
             return;
         }
 
-        // Toute autre touche abandonne ce qui était en cours.
+        // Any other key abandons what was in progress.
         self.close(out);
 
         let after_dead_key = std::mem::replace(&mut self.dead_pending, false);
@@ -205,7 +205,7 @@ impl AccentMachine {
             self.dead_pending = !after_dead_key;
             return;
         }
-        // Les chiffres n'ont pas d'accents, mais peuvent avoir des caractères ajoutés.
+        // Digits have no accents, but can have added characters.
         if !matches!(event.kind, KeyKind::Other | KeyKind::Digit(_))
             || event.shortcut
             || after_dead_key
@@ -237,7 +237,7 @@ impl AccentMachine {
         });
     }
 
-    /// Traite une touche quand la fenêtre est ouverte. Faux : elle ne la concerne pas.
+    /// Handles a key while the popup is open. False: the key does not concern it.
     fn pick(&mut self, event: KeyEvent, out: &mut Output) -> bool {
         let State::Picking {
             variants, selected, ..
@@ -302,7 +302,7 @@ impl AccentMachine {
         self.generation
     }
 
-    /// Relance le compte à rebours de la fenêtre ouverte.
+    /// Restarts the countdown of the open popup.
     fn restart_hide_timer(&mut self, out: &mut Output) {
         let Some(ms) = self.auto_hide_ms else {
             return;
@@ -315,7 +315,7 @@ impl AccentMachine {
         }
     }
 
-    /// Ferme la fenêtre : arrête son minuteur et la masque.
+    /// Closes the popup: stops its timer and hides it.
     fn hide(&mut self, out: &mut Output) {
         if let State::Picking {
             hide_timer: Some(_),
@@ -350,7 +350,7 @@ impl AccentMachine {
         }
     }
 
-    /// Un délai est écoulé : maintien de la lettre, ou disparition de la fenêtre.
+    /// A delay has elapsed: the letter was held, or the popup is to disappear.
     pub fn timeout(&mut self, generation: u64) -> Output {
         let mut out = Output::default();
         match std::mem::replace(&mut self.state, State::Idle) {
@@ -384,21 +384,21 @@ impl AccentMachine {
         out
     }
 
-    /// La souris survole la fenêtre : elle ne doit pas disparaître.
+    /// The mouse hovers over the popup: it must not disappear.
     pub fn touch(&mut self) -> Output {
         let mut out = Output::default();
         self.restart_hide_timer(&mut out);
         out
     }
 
-    /// Variante choisie à la souris.
+    /// Variant chosen with the mouse.
     pub fn click(&mut self, index: usize) -> Output {
         let mut out = Output::default();
         self.choose(index, &mut out);
         out
     }
 
-    /// Abandon : changement de fenêtre, clic ailleurs, etc.
+    /// Abort: window switch, click elsewhere, etc.
     pub fn cancel(&mut self) -> Output {
         let mut out = Output::default();
         self.close(&mut out);
@@ -406,8 +406,8 @@ impl AccentMachine {
         out
     }
 
-    /// Oublie les touches relâchées sans qu'on l'ait vu (fenêtre élevée,
-    /// verrouillage de session).
+    /// Forgets keys released without us seeing it (elevated window, session
+    /// lock).
     pub fn retain_held(&mut self, still_down: impl Fn(u32) -> bool) {
         let keep = match &self.state {
             State::Pending { code, .. } | State::Picking { code, .. } => Some(*code),
@@ -462,10 +462,10 @@ mod tests {
                 Effect::StartTimer { generation, .. } => Some(*generation),
                 _ => None,
             })
-            .expect("un minuteur devait démarrer")
+            .expect("a timer should have started")
     }
 
-    /// Maintient « e » jusqu'à l'ouverture de la fenêtre.
+    /// Holds "e" until the popup opens.
     fn open(m: &mut AccentMachine) {
         let g = generation_of(&letter(m, E, 'e'));
         let out = m.timeout(g);
@@ -493,7 +493,7 @@ mod tests {
                 Effect::Show { variants } => Some(variants),
                 _ => None,
             })
-            .expect("la fenêtre devait s'ouvrir")
+            .expect("the popup should have opened")
     }
 
     #[test]
@@ -502,7 +502,7 @@ mod tests {
         let out = held(&mut m, ONE, KeyKind::Digit(1), None, &['@', '#']);
         assert!(!out.swallow);
         assert_eq!(shown(&mut m, &out), ['@', '#']);
-        // La fenêtre ouverte, une autre touche chiffre choisit.
+        // With the popup open, another digit key picks.
         up(&mut m, ONE);
         let out = down(&mut m, 50, KeyKind::Digit(2), None);
         assert!(out.swallow);
@@ -740,7 +740,7 @@ mod tests {
         let g = open_auto(&mut m);
         assert_eq!(m.timeout(g).effects, [Effect::StopTimer, Effect::Hide]);
         assert!(!m.is_active());
-        // La lettre toujours enfoncée ne se met pas à se répéter.
+        // The letter, still down, does not start repeating.
         assert!(letter(&mut m, E, 'e').swallow);
     }
 

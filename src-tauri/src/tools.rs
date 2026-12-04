@@ -1,4 +1,4 @@
-//! Presse-papiers et lanceur : historique, raccourcis, fenêtres et commandes.
+//! Clipboard and launcher: history, shortcuts, windows and commands.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -22,22 +22,22 @@ pub const CLIPBOARD: &str = "clipboard";
 pub const LAUNCHER: &str = "launcher";
 
 const LAUNCHER_WIDTH: f64 = 640.0;
-/// Barre de recherche seule, puis avec ses résultats.
+/// Search bar alone, then with its results.
 const LAUNCHER_COMPACT: f64 = 64.0;
 const LAUNCHER_HEIGHT: f64 = 440.0;
 
 #[derive(Default)]
 pub struct Tools {
-    /// Dossier de la configuration, pour les éléments épinglés.
+    /// Configuration folder, for the pinned items.
     folder: PathBuf,
     desktop: Option<Desktop>,
     history: Mutex<History>,
-    /// Fenêtre active au moment du raccourci, pour y coller.
+    /// Window active when the shortcut was pressed, to paste into it.
     target: Mutex<isize>,
     index: Index,
-    /// Raccourcis impossibles à prendre.
+    /// Shortcuts that could not be taken.
     refused: Mutex<Vec<&'static str>>,
-    /// Raccourcis que Windows garde pour lui et que le hook lui prend.
+    /// Shortcuts that Windows keeps for itself and that the hook takes from it.
     overridden: Mutex<Vec<&'static str>>,
 }
 
@@ -45,11 +45,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Seuls les éléments épinglés survivent à un redémarrage.
+/// Only pinned items survive a restart.
 fn save_pins(tools: &Tools) {
     let pinned = lock(&tools.history).pinned();
     if let Err(error) = pins::save(&tools.folder, &pinned) {
-        eprintln!("Éléments épinglés : {error}");
+        eprintln!("Pinned items: {error}");
     }
 }
 
@@ -58,7 +58,7 @@ pub fn start(app: &AppHandle) {
     let restored = pins::load(&folder);
     let handle = app.clone();
     let desktop = Desktop::start(Box::new(move |event| on_event(&handle, event)))
-        .inspect_err(|error| eprintln!("Raccourcis : {error}"))
+        .inspect_err(|error| eprintln!("Shortcuts: {error}"))
         .ok();
     app.manage(Tools {
         folder,
@@ -73,8 +73,8 @@ pub fn start(app: &AppHandle) {
     }
 }
 
-/// Barre de recherche affichée au démarrage : elle reste jusqu'à Échap ou une
-/// recherche ouverte.
+/// Search bar shown at startup: it stays until Escape or until a search result
+/// is opened.
 fn show_bar(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -82,12 +82,12 @@ fn show_bar(app: &AppHandle) {
             refresh_index(&app, &tools);
         }
         if let Err(error) = open(&app, LAUNCHER, true) {
-            eprintln!("Barre du lanceur : {error}");
+            eprintln!("Launcher bar: {error}");
         }
     });
 }
 
-/// Applique les réglages. Aucun verrou n'est tenu pendant l'appel au bureau.
+/// Applies the settings. No lock is held during the call to the desktop.
 pub fn configure(app: &AppHandle, config: &Config) {
     let Some(tools) = app.try_state::<Tools>() else {
         return;
@@ -109,8 +109,8 @@ pub fn configure(app: &AppHandle, config: &Config) {
     };
     let refused_by_windows = desktop.configure(&settings);
 
-    // Le hook clavier voit les raccourcis avant Windows : il les prend tous,
-    // sauf ceux que Windows garde quoi qu'il arrive.
+    // The keyboard hook sees shortcuts before Windows does: it takes them all,
+    // except those that Windows keeps no matter what.
     let combos: Vec<(usize, Combo)> = [
         (Shortcut::Clipboard, &settings.clipboard),
         (Shortcut::Launcher, &settings.launcher),
@@ -158,7 +158,7 @@ pub fn overridden(app: &AppHandle) -> Vec<&'static str> {
         .unwrap_or_default()
 }
 
-/// Image copiée, en PNG et de taille raisonnable.
+/// Copied image, as PNG and of reasonable size.
 fn to_png(copied: Picture) -> Option<picture::Png> {
     let png = match copied {
         Picture::Png(data) => {
@@ -198,7 +198,7 @@ fn on_event(app: &AppHandle, event: DesktopEvent) {
     }
 }
 
-/// Demande venue de la ligne de commande : ignorée si la fonction est coupée.
+/// Request from the command line: ignored if the feature is turned off.
 pub fn request(app: &AppHandle, label: &'static str) {
     let config = app.state::<AppState>().config();
     let enabled = if label == CLIPBOARD {
@@ -211,11 +211,11 @@ pub fn request(app: &AppHandle, label: &'static str) {
     }
 }
 
-/// Ouvre la fenêtre demandée ; déjà là, elle se ferme, ou reprend le focus si
-/// elle l'avait perdu.
+/// Opens the requested window; if already there, it closes, or takes the focus
+/// back if it had lost it.
 pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
     let app = app.clone();
-    // Créer une fenêtre depuis un gestionnaire d'événement peut bloquer Windows.
+    // Creating a window from an event handler can freeze Windows.
     std::thread::spawn(move || {
         if let Some(window) = app.get_webview_window(label) {
             if window.is_focused().unwrap_or(true) {
@@ -232,7 +232,7 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
             }
         }
         if let Err(error) = open(&app, label, false) {
-            eprintln!("Fenêtre {label} : {error}");
+            eprintln!("Window {label}: {error}");
         }
     });
 }
@@ -245,20 +245,20 @@ fn refresh_index(app: &AppHandle, tools: &Tools) {
     });
 }
 
-/// Titre jamais affiché : sous X11, il sert à retrouver la fenêtre.
+/// Title never displayed: on X11, it is used to find the window again.
 fn title(label: &str) -> String {
     format!("little-box {label}")
 }
 
 fn focus(window: &WebviewWindow) {
     let _ = window.set_focus();
-    // Le gestionnaire de fenêtres refuse souvent le clavier à une fenêtre
-    // ouverte par un raccourci : on le lui demande.
+    // The window manager often denies the keyboard to a window opened by a
+    // shortcut: so we ask for it.
     #[cfg(target_os = "linux")]
     desktop::activate_window(&title(window.label()));
 }
 
-/// `bar` : barre du démarrage, qui reste ouverte quand elle perd le focus.
+/// `bar`: startup bar, which stays open when it loses focus.
 fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
     let mode = if bar { "&bar=1" } else { "" };
     let url = WebviewUrl::App(format!("popup.html?view={label}{mode}").into());
@@ -267,11 +267,11 @@ fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        // Sous Linux, une fenêtre non redimensionnable ignore aussi les tailles
-        // demandées par le programme.
+        // On Linux, a non-resizable window also ignores the sizes requested by
+        // the program.
         .resizable(cfg!(target_os = "linux"))
         .shadow(true)
-        // Affichée par la page une fois prête : pas d'éclair blanc.
+        // Shown by the page once ready: no white flash.
         .visible(false)
         .build()?;
     place(&window, label)?;
@@ -287,10 +287,10 @@ fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Presse-papiers près du pointeur ; lanceur au tiers supérieur de l'écran.
+/// Clipboard near the pointer; launcher in the upper third of the screen.
 fn place(window: &WebviewWindow, label: &str) -> tauri::Result<()> {
     let (x, y, left, top, right, bottom) = desktop::cursor_area();
-    // Déplacer d'abord sur le bon écran pour connaître son échelle.
+    // Move to the right screen first, to know its scale.
     window.set_position(PhysicalPosition::new(left, top))?;
     let scale = window.scale_factor()?;
     let (width, height) = if label == CLIPBOARD {
@@ -311,7 +311,7 @@ fn place(window: &WebviewWindow, label: &str) -> tauri::Result<()> {
             top + (bottom - top - height) / 3,
         )
     };
-    // Le lanceur est placé pour sa taille dépliée, mais s'ouvre en barre.
+    // The launcher is placed for its expanded size, but opens as a bar.
     let height = if label == LAUNCHER {
         (LAUNCHER_COMPACT * scale) as i32
     } else {
@@ -343,7 +343,7 @@ pub fn popup_state(state: State<'_, AppState>) -> PopupState {
     }
 }
 
-/// La barre du lanceur suit la hauteur de ses résultats.
+/// The launcher bar follows the height of its results.
 #[tauri::command]
 pub fn launcher_resize(window: WebviewWindow, height: f64) {
     if window.label() == LAUNCHER && height.is_finite() {
@@ -368,7 +368,7 @@ pub fn clip_list(tools: State<'_, Tools>) -> Vec<Item> {
     lock(&tools.history).items().to_vec()
 }
 
-/// Place l'élément dans le presse-papiers puis le colle dans la fenêtre d'avant.
+/// Puts the item on the clipboard, then pastes it into the previous window.
 #[tauri::command]
 pub async fn clip_paste(app: AppHandle, id: u64) -> Result<(), String> {
     let tools = app.state::<Tools>();
@@ -389,13 +389,13 @@ pub async fn clip_paste(app: AppHandle, id: u64) -> Result<(), String> {
     if !copied {
         return Err("clipboard busy".into());
     }
-    // La fenêtre doit encore avoir le focus pour le rendre à la précédente.
+    // The window must still have focus to give it back to the previous one.
     desktop::paste_into(target);
     close(&app, CLIPBOARD);
     Ok(())
 }
 
-/// PNG d'une image de l'historique, pour sa vignette.
+/// PNG of a history image, for its thumbnail.
 #[tauri::command]
 pub fn clip_image(tools: State<'_, Tools>, id: u64) -> Result<ipc::Response, String> {
     let history = lock(&tools.history);
@@ -456,7 +456,7 @@ pub fn launcher_open(app: AppHandle, path: String, reveal: bool) -> bool {
 
 #[tauri::command]
 pub fn launcher_web(app: AppHandle, query: String) -> bool {
-    // Encodage strict : la saisie ne peut pas changer l'adresse.
+    // Strict encoding: the input cannot change the address.
     let encoded: String = query
         .bytes()
         .map(|byte| match byte {
@@ -471,7 +471,7 @@ pub fn launcher_web(app: AppHandle, query: String) -> bool {
     done
 }
 
-/// Copie un résultat de calcul.
+/// Copies a calculation result.
 #[tauri::command]
 pub fn launcher_copy(app: AppHandle, text: String) {
     if let Some(desktop) = &app.state::<Tools>().desktop {

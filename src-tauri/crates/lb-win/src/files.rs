@@ -1,4 +1,4 @@
-//! Lecteurs, choix d'un dossier et envoi à la Corbeille.
+//! Drives, folder picking and sending to the Recycle Bin.
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -18,22 +18,22 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::PCWSTR;
 
-// Valeurs de GetDriveTypeW.
+// GetDriveTypeW values.
 const REMOVABLE: u32 = 2;
 const FIXED: u32 = 3;
 const RAM_DISK: u32 = 6;
-/// Longueur au-delà de laquelle l'interpréteur de Windows échoue.
+/// Length beyond which the Windows shell fails.
 const MAX_SHELL_PATH: usize = 260;
 
 pub struct Drive {
-    /// « C:\ ».
+    /// "C:\".
     pub path: String,
     pub label: String,
     pub total: u64,
     pub free: u64,
 }
 
-/// Disques fixes et amovibles lisibles.
+/// Readable fixed and removable drives.
 pub fn drives() -> Vec<Drive> {
     let mask = unsafe { GetLogicalDrives() };
     (0..26)
@@ -65,8 +65,8 @@ pub fn drives() -> Vec<Drive> {
         .collect()
 }
 
-/// Les fenêtres et opérations de l'Explorateur veulent leur propre appartement
-/// COM : un thread à part le leur donne.
+/// Explorer windows and operations want their own COM apartment: a separate
+/// thread gives them one.
 pub(crate) fn on_shell_thread<T: Send>(action: impl FnOnce() -> T + Send) -> Option<T> {
     std::thread::scope(|scope| {
         scope
@@ -83,7 +83,7 @@ pub(crate) fn on_shell_thread<T: Send>(action: impl FnOnce() -> T + Send) -> Opt
     })
 }
 
-/// Fenêtre de Windows pour choisir un dossier. `None` si elle est fermée.
+/// Windows dialog to choose a folder. `None` if it is closed.
 pub fn pick_folder(owner: isize) -> Option<PathBuf> {
     on_shell_thread(move || unsafe {
         let dialog: IFileOpenDialog =
@@ -104,14 +104,14 @@ pub fn pick_folder(owner: isize) -> Option<PathBuf> {
     })?
 }
 
-/// Envoie à la Corbeille. Si Windows devait supprimer définitivement (élément
-/// trop grand, disque sans Corbeille), il prévient lui-même.
+/// Sends to the Recycle Bin. If Windows had to delete permanently (item too
+/// large, drive without a Recycle Bin), it gives the warning itself.
 pub fn recycle(path: &Path, owner: isize) -> Result<(), String> {
     let mut list: Vec<u16> = path.as_os_str().encode_wide().collect();
     if list.len() >= MAX_SHELL_PATH {
         return Err("path too long".into());
     }
-    // Liste de chemins : terminée par deux zéros.
+    // List of paths: terminated by two zeros.
     list.extend([0, 0]);
     on_shell_thread(move || {
         let mut operation = SHFILEOPSTRUCTW {

@@ -5,7 +5,7 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  // Deux pages : les réglages et les fenêtres flottantes.
+  // Two pages: the settings and the floating windows.
   build: {
     rollupOptions: {
       input: { main: "index.html", popup: "popup.html" },

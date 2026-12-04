@@ -1,5 +1,5 @@
-//! Processus, mémoire et services : lecture, pause, mode efficacité, fermeture
-//! et arrêt des services. Les choix (quoi toucher) sont dans `lb_core::memory`.
+//! Processes, memory and services: reading, suspending, efficiency mode, closing
+//! and stopping services. The choices (what to touch) are in `lb_core::memory`.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -45,14 +45,14 @@ use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 use crate::files::on_shell_thread;
 use crate::foreground::app_windows;
 
-// Présentes dans ntdll depuis toujours, absentes des en-têtes publics.
+// Always been in ntdll, absent from the public headers.
 #[link(name = "ntdll")]
 unsafe extern "system" {
     fn NtSuspendProcess(process: *mut c_void) -> i32;
     fn NtResumeProcess(process: *mut c_void) -> i32;
 }
 
-/// Attente maximale de l'arrêt ou du démarrage des services, après l'accord.
+/// Maximum wait for services to stop or start, once consent is given.
 const SERVICES_TIMEOUT_MS: u32 = 60_000;
 
 struct Handle(HANDLE);
@@ -76,7 +76,7 @@ fn started(process: HANDLE) -> Option<u64> {
     Some(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
 }
 
-/// Ouvre le processus désigné, et lui seul : son numéro a pu être repris.
+/// Opens the designated process, and only it: its ID may have been reused.
 fn open_mark(mark: Mark, access: PROCESS_ACCESS_RIGHTS) -> Option<Handle> {
     let process = open(mark.pid, access | PROCESS_QUERY_LIMITED_INFORMATION)?;
     (started(process.0) == Some(mark.started)).then_some(process)
@@ -99,7 +99,7 @@ fn path_of(process: HANDLE) -> String {
     }
 }
 
-/// Mémoire propre au processus, comme le Gestionnaire des tâches.
+/// Memory private to the process, as in Task Manager.
 fn memory_of(process: HANDLE) -> u64 {
     let mut counters = PROCESS_MEMORY_COUNTERS_EX2::default();
     let size = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
@@ -107,7 +107,7 @@ fn memory_of(process: HANDLE) -> u64 {
     if unsafe { K32GetProcessMemoryInfo(process, pointer, size) }.as_bool() {
         return counters.PrivateWorkingSetSize as u64;
     }
-    // Windows plus ancien : la mémoire réservée, faute de mieux.
+    // Older Windows: committed memory, for lack of anything better.
     let size = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
     if unsafe { K32GetProcessMemoryInfo(process, pointer, size) }.as_bool() {
         counters.PrivateUsage as u64
@@ -122,7 +122,7 @@ fn window_pid(window: HWND) -> u32 {
     pid
 }
 
-/// Processus de la session de l'utilisateur, dont le chemin est lisible.
+/// Processes of the user's session whose path can be read.
 pub fn processes() -> Vec<Process> {
     let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
         return Vec::new();
@@ -145,7 +145,7 @@ pub fn processes() -> Vec<Process> {
     let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) }.is_ok();
     while more {
         let pid = entry.th32ProcessID;
-        // Les services vivent dans une autre session : jamais proposés.
+        // Services live in another session: never offered.
         if pid != 0
             && session(pid) == ours
             && let Some(process) = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)
@@ -166,7 +166,7 @@ pub fn processes() -> Vec<Process> {
     found
 }
 
-/// (mémoire installée, mémoire disponible), en octets.
+/// (installed memory, available memory), in bytes.
 pub fn memory_status() -> (u64, u64) {
     let mut status = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
@@ -178,7 +178,7 @@ pub fn memory_status() -> (u64, u64) {
     }
 }
 
-/// Met en pause, puis laisse Windows reprendre la mémoire peu utilisée.
+/// Suspends, then lets Windows take back the little-used memory.
 pub fn suspend(mark: Mark) -> bool {
     let Some(process) = open_mark(mark, PROCESS_SUSPEND_RESUME) else {
         return false;
@@ -199,12 +199,12 @@ pub fn resume(mark: Mark) -> bool {
         .is_some_and(|process| unsafe { NtResumeProcess(process.0.0) } >= 0)
 }
 
-/// Mode efficacité : processeur économe et priorité la plus basse.
+/// Efficiency mode: power-saving CPU and lowest priority.
 fn throttle(process: HANDLE, on: bool) {
     let speed = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
     let state = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        // Zéro partout : Windows décide à nouveau seul.
+        // All zeros: Windows decides on its own again.
         ControlMask: if on { speed } else { 0 },
         StateMask: if on { speed } else { 0 },
     };
@@ -218,7 +218,7 @@ fn throttle(process: HANDLE, on: bool) {
     }
 }
 
-/// Priorité actuelle, à noter avant `lower`.
+/// Current priority, to note down before `lower`.
 pub fn priority(mark: Mark) -> Option<u32> {
     let process = open_mark(mark, PROCESS_QUERY_LIMITED_INFORMATION)?;
     Some(unsafe { GetPriorityClass(process.0) }).filter(|&priority| priority != 0)
@@ -240,8 +240,8 @@ pub fn restore_priority(mark: Mark, priority: u32) -> bool {
     unsafe { SetPriorityClass(process.0, PROCESS_CREATION_FLAGS(priority)) }.is_ok()
 }
 
-/// Demande à fermer, comme la croix de la fenêtre : l'application peut proposer
-/// d'enregistrer. Renvoie le nombre de fenêtres prévenues.
+/// Asks to close, like the window's close button: the application may offer to
+/// save. Returns the number of windows notified.
 pub fn close_windows(marks: &[Mark]) -> usize {
     let pids: HashSet<u32> = marks
         .iter()
@@ -257,12 +257,12 @@ pub fn close_windows(marks: &[Mark]) -> usize {
         .count()
 }
 
-/// Processus de la fenêtre active et de la première fenêtre d'application sous
-/// la nôtre : ce que l'utilisateur est en train de faire.
+/// Processes of the active window and of the first application window below
+/// ours: what the user is currently doing.
 pub fn busy_pids() -> Vec<u32> {
     let ours = unsafe { GetCurrentProcessId() };
     let foreground = window_pid(unsafe { GetForegroundWindow() });
-    // `EnumWindows` va de la fenêtre la plus haute à la plus basse.
+    // `EnumWindows` goes from the topmost window to the bottommost.
     let beneath = app_windows()
         .into_iter()
         .map(window_pid)
@@ -274,7 +274,7 @@ pub fn busy_pids() -> Vec<u32> {
         .collect()
 }
 
-/// Dossiers du système, en minuscules : leurs programmes sont intouchables.
+/// System folders, in lowercase: their programs are off limits.
 pub fn system_folders() -> Vec<String> {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     vec![format!("{}\\", root.trim_end_matches('\\').to_lowercase())]
@@ -287,14 +287,14 @@ pub fn own_mark() -> Mark {
     }
 }
 
-/// Attend la fin du processus désigné ; revient aussitôt s'il n'existe plus.
+/// Waits for the designated process to end; returns at once if it is gone.
 pub fn wait_for_exit(mark: Mark) {
     if let Some(process) = open_mark(mark, PROCESS_SYNCHRONIZE) {
         unsafe { WaitForSingleObject(process.0, INFINITE) };
     }
 }
 
-/// Parmi ces services, ceux qui tournent.
+/// Among these services, those that are running.
 pub fn running_services<'a>(names: &[&'a str]) -> Vec<&'a str> {
     let Ok(manager) =
         (unsafe { OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT) })
@@ -324,8 +324,8 @@ pub fn running_services<'a>(names: &[&'a str]) -> Vec<&'a str> {
     running
 }
 
-/// Arrête ou démarre des services avec `sc.exe`, après l'accord administrateur
-/// demandé par Windows. Le type de démarrage n'est jamais modifié.
+/// Stops or starts services with `sc.exe`, after the administrator consent
+/// requested by Windows. The startup type is never changed.
 pub fn control_services(stop: bool, names: &[&str]) -> Result<(), String> {
     let valid = |name: &&str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric());
     if names.is_empty() {
@@ -334,7 +334,7 @@ pub fn control_services(stop: bool, names: &[&str]) -> Result<(), String> {
     if !names.iter().all(valid) {
         return Err("invalid service name".into());
     }
-    // Chemins complets : rien n'est cherché dans les dossiers courants.
+    // Full paths: nothing is resolved through the current or search folders.
     let mut buffer = [0u16; 260];
     let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
     if length == 0 || length >= buffer.len() {
@@ -346,7 +346,7 @@ pub fn control_services(stop: bool, names: &[&str]) -> Result<(), String> {
         .iter()
         .map(|name| format!("\"{system}\\sc.exe\" {verb} {name}"))
         .collect();
-    // `/s` : seuls les guillemets extérieurs sont retirés par l'interpréteur.
+    // `/s`: the interpreter only removes the outer quotes.
     let parameters = HSTRING::from(format!("/d /s /c \"{}\"", commands.join(" & ")));
     let program = HSTRING::from(format!("{system}\\cmd.exe"));
 
@@ -376,7 +376,7 @@ pub fn control_services(stop: bool, names: &[&str]) -> Result<(), String> {
     .unwrap_or_else(|| Err("unavailable".into()))
 }
 
-/// Nom lisible d'un programme (« Google Chrome »), tel qu'il le déclare.
+/// Readable name of a program ("Google Chrome"), as it declares it.
 pub fn file_description(path: &str) -> Option<String> {
     let file: Vec<u16> = Path::new(path)
         .as_os_str()
@@ -398,7 +398,7 @@ pub fn file_description(path: &str) -> Option<String> {
         let found = unsafe { VerQueryValueW(data.as_ptr().cast(), &key, &mut value, &mut length) };
         (found.as_bool() && length > 0).then_some((value.cast_const().cast(), length as usize))
     };
-    // Langue déclarée par le fichier, sinon les plus courantes.
+    // Language declared by the file, otherwise the most common ones.
     let declared = query(r"\VarFileInfo\Translation").map(|(value, _)| {
         let pair = unsafe { [value.read_unaligned(), value.add(1).read_unaligned()] };
         format!("{:04x}{:04x}", pair[0], pair[1])
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn a_suspended_process_waits_to_be_resumed() {
-        // Deux secondes d'attente, dans un processus que le test lance lui-même.
+        // A two-second wait, in a process that the test launches itself.
         let mut child = Command::new("ping")
             .args(["-n", "3", "127.0.0.1"])
             .stdout(Stdio::null())
@@ -441,7 +441,7 @@ mod tests {
         };
         assert!(
             !suspend(other),
-            "un autre processus ne doit pas être touché"
+            "a process other than the marked one must not be touched"
         );
 
         let before = priority(mark).unwrap();
@@ -452,7 +452,7 @@ mod tests {
 
         assert!(suspend(mark));
         std::thread::sleep(Duration::from_secs(4));
-        assert!(child.try_wait().unwrap().is_none(), "toujours en pause");
+        assert!(child.try_wait().unwrap().is_none(), "still suspended");
         assert!(resume(mark));
         let deadline = Instant::now() + Duration::from_secs(10);
         while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
@@ -460,7 +460,7 @@ mod tests {
         }
         let finished = child.try_wait().unwrap().is_some();
         let _ = child.kill();
-        assert!(finished, "doit finir après la reprise");
+        assert!(finished, "must finish once resumed");
     }
 
     #[test]
@@ -471,7 +471,7 @@ mod tests {
         let listed = processes();
         let me = listed.iter().find(|p| p.pid == ours.pid).unwrap();
         assert!(me.memory > 0 && me.accessible && me.started == ours.started);
-        // Toujours présent, et lisible sans droits particuliers.
+        // Always present, and readable without special rights.
         assert_eq!(running_services(&["RpcSs", "absent"]), ["RpcSs"]);
         let shell = format!(r"{}system32\cmd.exe", system_folders()[0]);
         assert!(file_description(&shell).is_some(), "{shell}");

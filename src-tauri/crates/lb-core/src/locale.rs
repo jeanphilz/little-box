@@ -1,12 +1,12 @@
-//! Choix de la langue de l'interface.
+//! Choice of the interface language.
 
 pub const AUTO: &str = "auto";
 pub const FALLBACK: &str = "en";
-/// Langues dans lesquelles l'interface est traduite.
+/// Languages the interface is translated into.
 pub const SUPPORTED: [&str; 5] = ["fr", "en", "es", "ar", "pt"];
 
-/// `setting` : le réglage de l'utilisateur ; `system` : la langue de l'appareil,
-/// par exemple `fr-FR` ou `pt_BR.UTF-8`.
+/// `setting`: the user's setting; `system`: the device language, for example
+/// `fr-FR` or `pt_BR.UTF-8`.
 pub fn resolve(setting: &str, system: Option<&str>) -> &'static str {
     let supported = |code: &str| SUPPORTED.into_iter().find(|s| s.eq_ignore_ascii_case(code));
     supported(setting)

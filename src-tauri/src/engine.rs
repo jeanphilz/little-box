@@ -1,4 +1,4 @@
-//! Fonctions propres à la plateforme.
+//! Platform-specific functions.
 
 use lb_core::config::Config;
 use lb_core::shortcut::Combo;
@@ -8,12 +8,12 @@ mod platform {
     use super::{Combo, Config};
     pub use lb_win::{KeyReport, Listener, key_chars};
 
-    /// PowerToys Quick Accent réagit au même maintien que nos accents.
+    /// PowerToys Quick Accent reacts to the same long press as our accents.
     pub fn quick_accent_running() -> bool {
         lb_win::is_running("PowerToys.PowerAccent.exe")
     }
 
-    /// (identifiant, coupé dans Windows, coupé par nous).
+    /// (id, turned off in Windows, turned off by us).
     pub fn windows_settings() -> Vec<(&'static str, bool, bool)> {
         lb_win::WindowsSetting::ALL
             .into_iter()
@@ -38,7 +38,7 @@ mod platform {
         lb_win::WindowsSetting::restore_all();
     }
 
-    /// (identifiant, langue, premières lettres) des dispositions installées.
+    /// (id, language, first letters) of the installed layouts.
     pub fn layouts() -> Vec<(String, String, String)> {
         lb_win::layouts()
             .into_iter()
@@ -46,7 +46,7 @@ mod platform {
             .collect()
     }
 
-    /// (exécutable, titre) des programmes ouverts.
+    /// (executable, title) of the open programs.
     pub fn running_apps() -> Vec<(String, String)> {
         lb_win::running_apps()
             .into_iter()
@@ -85,7 +85,7 @@ mod platform {
     }
 }
 
-/// Linux : les modules clavier n'existent pas encore.
+/// Linux: the keyboard modules do not exist yet.
 #[cfg(target_os = "linux")]
 mod platform {
     use super::{Combo, Config};
@@ -118,7 +118,7 @@ mod platform {
         Vec::new()
     }
 
-    /// (identifiant, nom) des applications ouvertes.
+    /// (id, name) of the open applications.
     pub fn running_apps() -> Vec<(String, String)> {
         lb_linux::running_apps()
     }

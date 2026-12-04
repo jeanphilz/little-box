@@ -1,5 +1,5 @@
-//! Presse-papiers, raccourcis, fichiers, processus et services, propres à la
-//! plateforme.
+//! Clipboard, shortcuts, files, processes and services, specific to the
+//! platform.
 
 #[cfg(windows)]
 mod platform {
@@ -17,10 +17,10 @@ mod platform {
         restore_priority, resume, reveal, running_services, suspend, wait_for_exit,
     };
 
-    /// Services que le profil mémoire peut arrêter.
+    /// Services that the memory profile can stop.
     pub const SERVICES: &[ServiceGroup] = memory::WINDOWS_SERVICES;
 
-    /// Applications à proposer, et tous les processus vivants.
+    /// Applications to offer, and all live processes.
     pub fn listing() -> (Vec<App>, HashSet<Mark>) {
         let processes = lb_win::processes();
         let apps = memory::apps(&processes, &lb_win::system_folders(), std::process::id());
@@ -34,7 +34,7 @@ mod platform {
         (apps, alive)
     }
 
-    /// Commande qui lance un autre little-box, avec ces arguments.
+    /// Command that starts another little-box, with these arguments.
     pub fn own_command<S: AsRef<OsStr>>(arguments: &[S]) -> io::Result<Command> {
         let mut command = Command::new(std::env::current_exe()?);
         command.args(arguments);
@@ -60,8 +60,8 @@ mod platform {
         lb_linux::recycle(path)
     }
 
-    // Pas de mode efficacité : une priorité baissée ne se remonte pas sans
-    // droits particuliers.
+    // No efficiency mode: a lowered priority cannot be raised again without
+    // special privileges.
     pub fn priority(_mark: memory::Mark) -> Option<u32> {
         None
     }

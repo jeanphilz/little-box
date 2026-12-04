@@ -1,9 +1,9 @@
-//! Presse-papiers, raccourcis globaux et actions sur le bureau.
+//! Clipboard, global shortcuts and desktop actions.
 //!
-//! Un thread reçoit les événements X11 (raccourcis, changement de
-//! presse-papiers) ; un autre est le seul à lire et écrire le presse-papiers.
-//! Sous Wayland, les raccourcis sont ceux du système : il lance
-//! `little-box --clipboard` ou `--launcher`.
+//! One thread receives the X11 events (shortcuts, clipboard changes); another
+//! one is the only one to read and write the clipboard.
+//! On Wayland, the shortcuts are the system's: it runs
+//! `little-box --clipboard` or `--launcher`.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -28,10 +28,10 @@ use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 use crate::session::{detached, is_wayland, launch};
 use crate::x11::Display;
 
-/// Au-delà, un texte n'est pas conservé.
+/// Beyond this, a text is not kept.
 const MAX_TEXT: usize = 200_000;
 const MAX_FILES: usize = 500;
-/// Marque posée par les gestionnaires de mots de passe.
+/// Marker set by password managers.
 const SECRET: &str = "x-kde-passwordManagerHint";
 const ANSWER_WAIT: Duration = Duration::from_millis(500);
 
@@ -43,31 +43,31 @@ pub enum Shortcut {
 
 #[derive(Debug)]
 pub enum DesktopEvent {
-    /// Nouveau contenu dans le presse-papiers : texte, fichiers ou image.
+    /// New clipboard content: text, files or image.
     Copied {
         text: String,
         files: Vec<String>,
         picture: Option<Picture>,
     },
-    /// Raccourci pressé, avec la fenêtre qui était active.
+    /// Shortcut pressed, with the window that was active.
     Shortcut { shortcut: Shortcut, window: isize },
 }
 
 pub type DesktopListener = Box<dyn Fn(DesktopEvent) + Send>;
 
-/// Image copiée. Seul le PNG existe sous Linux ; `Dib` est celui de Windows.
+/// Copied image. Only PNG exists on Linux; `Dib` is the Windows one.
 #[derive(Debug)]
 pub enum Picture {
     Png(Vec<u8>),
     Dib(Vec<u8>),
 }
 
-/// Ce qu'on place dans le presse-papiers.
+/// What gets put on the clipboard.
 #[derive(Debug, Clone, Copy)]
 pub enum Content<'a> {
     Text(&'a str),
     Files(&'a [String]),
-    /// `dib` ne sert que sous Windows.
+    /// `dib` is only used on Windows.
     Image {
         png: &'a [u8],
         dib: &'a [u8],
@@ -80,12 +80,12 @@ enum Owned {
     Image(Vec<u8>),
 }
 
-/// `None` : fonction désactivée.
+/// `None`: feature turned off.
 #[derive(Debug, Clone, Default)]
 pub struct DesktopSettings {
     pub clipboard: Option<Vec<u32>>,
     pub launcher: Option<Vec<u32>>,
-    /// Conserver aussi les images copiées.
+    /// Also keep copied images.
     pub images: bool,
 }
 
@@ -93,7 +93,7 @@ pub struct DesktopSettings {
 struct Wanted {
     watch: bool,
     images: bool,
-    /// Raccourci, code de touche et modificateurs.
+    /// Shortcut, key code and modifiers.
     combos: Vec<(Shortcut, u8, u16)>,
 }
 
@@ -140,13 +140,13 @@ impl Desktop {
         })
     }
 
-    /// Applique les réglages et renvoie les raccourcis déjà pris ailleurs.
+    /// Applies the settings and returns the shortcuts already taken elsewhere.
     pub fn configure(&self, settings: &DesktopSettings) -> Vec<Shortcut> {
         let mut wanted = lock(&self.wanted);
         wanted.watch = settings.clipboard.is_some();
         wanted.images = settings.images;
         wanted.combos.clear();
-        // Sous Wayland, une réservation X11 ne verrait presque rien.
+        // On Wayland, an X11 grab would see almost nothing.
         if is_wayland() {
             return Vec::new();
         }
@@ -173,7 +173,7 @@ impl Desktop {
         refused
     }
 
-    /// Réserve la touche, avec ou sans les verrouillages (majuscules, chiffres).
+    /// Grabs the key, with or without the locks (Caps Lock, Num Lock).
     fn grab(&self, code: u8, mask: u16) -> bool {
         let connection = &self.display.connection;
         let root = self.display.root;
@@ -202,7 +202,7 @@ impl Desktop {
         done
     }
 
-    /// Place un élément de l'historique dans le presse-papiers.
+    /// Puts a history item on the clipboard.
     pub fn copy(&self, content: Content<'_>) -> bool {
         let owned = match content {
             Content::Text(text) => Owned::Text(text.to_string()),
@@ -214,7 +214,7 @@ impl Desktop {
             && answer.recv_timeout(Duration::from_secs(3)).unwrap_or(false)
     }
 
-    /// Sans objet sous Linux : les raccourcis ne passent pas par une fenêtre.
+    /// Irrelevant on Linux: shortcuts do not go through a window.
     pub fn window(&self) -> isize {
         0
     }
@@ -254,8 +254,8 @@ fn event_thread(
     jobs: &Sender<Job>,
     listener: &Mutex<DesktopListener>,
 ) {
-    // Heure du dernier relâchement : une répétition automatique envoie un
-    // relâchement et un appui à la même milliseconde.
+    // Time of the last release: auto-repeat sends a release and a press within
+    // the same millisecond.
     let mut released = (0u8, 0u32);
     while let Ok(event) = display.connection.wait_for_event() {
         match event {
@@ -286,7 +286,7 @@ fn event_thread(
     }
 }
 
-/// Formats proposés par le propriétaire du presse-papiers.
+/// Formats offered by the clipboard owner.
 fn targets(display: &Display) -> Option<Vec<String>> {
     let connection = &display.connection;
     let window = connection.generate_id().ok()?;
@@ -339,13 +339,13 @@ fn targets(display: &Display) -> Option<Vec<String>> {
     formats
 }
 
-/// Des fichiers d'abord, sinon du texte, sinon une image.
+/// Files first, otherwise text, otherwise an image.
 fn read(
     clipboard: &mut arboard::Clipboard,
     display: &Display,
     images: bool,
 ) -> Option<DesktopEvent> {
-    // Sans la liste des formats, on ne peut pas reconnaître un mot de passe.
+    // Without the list of formats, a password cannot be recognized.
     let formats = targets(display)?;
     if formats.iter().any(|format| format == SECRET) {
         return None;
@@ -404,8 +404,8 @@ fn write(clipboard: &mut arboard::Clipboard, content: Owned) -> bool {
     }
 }
 
-/// Garde le même objet tout du long : sous X11, le contenu copié n'existe que
-/// tant que son propriétaire est là pour le donner.
+/// Keeps the same object all along: on X11, copied content only exists as long
+/// as its owner is there to hand it over.
 fn clipboard_thread(
     jobs: &Receiver<Job>,
     wanted: &Mutex<Wanted>,
@@ -424,8 +424,8 @@ fn clipboard_thread(
                 let _ = done.send(write(&mut clipboard, content));
             }
             Job::Changed => {
-                // Certains programmes changent de propriétaire plusieurs fois
-                // de suite : on attend que cela se calme.
+                // Some programs change owner several times in a row: wait for
+                // things to settle.
                 loop {
                     match jobs.recv_timeout(Duration::from_millis(80)) {
                         Ok(Job::Changed) => {}
@@ -436,7 +436,7 @@ fn clipboard_thread(
                         Err(_) => break,
                     }
                 }
-                // La surveillance a pu être coupée pendant l'attente.
+                // Watching may have been turned off while waiting.
                 let (watch, images) = {
                     let wanted = lock(wanted);
                     (wanted.watch, wanted.images)
@@ -449,8 +449,8 @@ fn clipboard_thread(
     }
 }
 
-/// Demande le clavier pour notre fenêtre portant ce titre, une fois affichée.
-/// Sans effet sur une fenêtre Wayland, invisible d'ici.
+/// Asks for the keyboard for our window with this title, once it is shown.
+/// No effect on a Wayland window, invisible from here.
 pub fn activate_window(title: &str) {
     let title = title.to_string();
     std::thread::spawn(move || {
@@ -458,7 +458,7 @@ pub fn activate_window(title: &str) {
             return;
         };
         let ours = std::process::id();
-        // Le temps que le gestionnaire de fenêtres la connaisse.
+        // Time for the window manager to know about it.
         for _ in 0..20 {
             std::thread::sleep(Duration::from_millis(30));
             let found = display.windows().into_iter().find(|&window| {
@@ -468,15 +468,15 @@ pub fn activate_window(title: &str) {
                 if display.active_window() == window {
                     return;
                 }
-                // « 2 » : demande venue d'un outil, que le gestionnaire accorde.
+                // "2": request from a tool, which the window manager grants.
                 display.ask(window, "_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0]);
             }
         }
     });
 }
 
-/// Revient à `window` et y envoie Ctrl+V. Sous Wayland, seule la copie est
-/// possible : le collage reste à faire par l'utilisateur.
+/// Goes back to `window` and sends Ctrl+V to it. On Wayland, only copying is
+/// possible: pasting is left to the user.
 pub fn paste_into(window: isize) {
     let Ok(window) = u32::try_from(window) else {
         return;
@@ -485,14 +485,14 @@ pub fn paste_into(window: isize) {
         return;
     }
     std::thread::spawn(move || {
-        // Le temps que notre fenêtre disparaisse.
+        // Time for our window to disappear.
         std::thread::sleep(Duration::from_millis(150));
         let Some(display) = Display::open() else {
             return;
         };
         display.ask(window, "_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0]);
         std::thread::sleep(Duration::from_millis(80));
-        // Ne rien envoyer si le retour a échoué : le texte irait ailleurs.
+        // Send nothing if going back failed: the text would land elsewhere.
         if display.active_window() != window {
             return;
         }
@@ -513,8 +513,8 @@ pub fn paste_into(window: isize) {
     });
 }
 
-/// Position du pointeur et zone de travail de son écran : (x, y, gauche, haut,
-/// droite, bas), en pixels réels.
+/// Pointer position and work area of its screen: (x, y, left, top, right,
+/// bottom), in physical pixels.
 pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     let fallback = (0, 0, 0, 0, 1920, 1080);
     let Some(display) = Display::open() else {
@@ -552,7 +552,7 @@ pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     else {
         return fallback;
     };
-    // Sans les barres du bureau (commune à tous les écrans).
+    // Without the desktop panels (common to all screens).
     if let [wx, wy, width, height, ..] = display.values(display.root, "_NET_WORKAREA")[..] {
         let (wx, wy) = (wx as i32, wy as i32);
         let (l, t) = (left.max(wx), top.max(wy));
@@ -564,7 +564,7 @@ pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     (x, y, left, top, right, bottom)
 }
 
-/// Nom d'unité systemd accepté pour une application.
+/// Systemd unit name accepted for an application.
 fn unit_name(id: &str) -> String {
     let escaped: String = id
         .bytes()
@@ -580,7 +580,7 @@ fn unit_name(id: &str) -> String {
     format!("app-littlebox-{escaped}-{now}")
 }
 
-/// Ouvre une application, un fichier, un dossier ou une adresse web.
+/// Opens an application, a file, a folder or a web address.
 pub fn open_target(target: &str) -> bool {
     let path = Path::new(target);
     match path
@@ -595,7 +595,7 @@ pub fn open_target(target: &str) -> bool {
     }
 }
 
-/// Adresse `file://` d'un chemin, tout caractère délicat encodé.
+/// `file://` URI of a path, every tricky character encoded.
 fn file_uri(path: &str) -> String {
     let encoded: String = path
         .bytes()
@@ -609,7 +609,7 @@ fn file_uri(path: &str) -> String {
     format!("file://{encoded}")
 }
 
-/// Montre un fichier dans le gestionnaire de fichiers.
+/// Shows a file in the file manager.
 pub fn reveal(path: &str) -> bool {
     let shown = Command::new("gdbus")
         .args([
@@ -626,19 +626,19 @@ pub fn reveal(path: &str) -> bool {
         .arg("''")
         .output()
         .is_ok_and(|output| output.status.success());
-    // Sinon, au moins son dossier.
+    // Otherwise, at least its folder.
     shown
         || Path::new(path)
             .parent()
             .is_some_and(|folder| launch(detached("xdg-open", &[folder], None)))
 }
 
-/// Caractère d'un symbole de touche X11.
+/// Character of an X11 key symbol.
 fn symbol_char(symbol: u32) -> Option<char> {
     match symbol {
         0x20..=0x7E | 0xA0..=0xFF => char::from_u32(symbol),
         0x0100_0000..=0x0110_FFFF => char::from_u32(symbol - 0x0100_0000),
-        // Touches mortes.
+        // Dead keys.
         0xFE50 => Some('`'),
         0xFE51 => Some('´'),
         0xFE52 => Some('^'),
@@ -648,7 +648,7 @@ fn symbol_char(symbol: u32) -> Option<char> {
     }
 }
 
-/// Caractères gravés sur les touches, selon la disposition active.
+/// Characters printed on the keys, according to the active layout.
 pub fn key_chars(ids: &[u32]) -> Vec<(u32, char)> {
     let Some(display) = Display::open() else {
         return Vec::new();

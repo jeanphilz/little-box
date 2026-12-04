@@ -1,5 +1,5 @@
-//! Thread du hook : reçoit clavier et souris et distribue chaque touche, dans
-//! cet ordre : sons, test du clavier, remappage, raccourcis, accents.
+//! Hook thread: receives keyboard and mouse input and dispatches each key, in
+//! this order: sounds, keyboard test, remapping, shortcuts, accents.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -41,18 +41,18 @@ const WM_APP_SHORTCUTS: u32 = WM_APP + 7;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// Traiter aussi les frappes injectées par d'autres programmes. Réservé aux
-    /// essais automatisés.
+    /// Also process keystrokes injected by other programs. Reserved for automated
+    /// tests.
     pub accept_injected: bool,
 }
 
-/// Touche vue par le test du clavier.
+/// Key seen by the keyboard test.
 #[derive(Debug, Clone, Copy)]
 pub struct KeyReport {
-    /// Identifiant de `lb_core::keys`.
+    /// Identifier from `lb_core::keys`.
     pub key: u32,
     pub pressed: bool,
-    /// Horloge du système, en millisecondes.
+    /// System clock, in milliseconds.
     pub time: u32,
 }
 
@@ -61,13 +61,13 @@ pub type Listener = Box<dyn Fn(KeyReport) + Send>;
 #[derive(Default)]
 struct Pending {
     config: Option<Config>,
-    /// `Some(None)` : arrêter la capture.
+    /// `Some(None)`: stop capturing.
     listener: Option<Option<Listener>>,
-    /// Fenêtre à prévenir et raccourcis à surveiller.
+    /// Window to notify and shortcuts to watch.
     shortcuts: Option<(isize, Vec<(usize, Combo)>)>,
 }
 
-/// La fonctionnalité en marche. La détruire retire les hooks.
+/// The running feature. Dropping it removes the hooks.
 pub struct Engine {
     thread_id: u32,
     pending: Arc<Mutex<Pending>>,
@@ -97,7 +97,7 @@ impl Engine {
         })
     }
 
-    /// Applique de nouveaux réglages sans redémarrer.
+    /// Applies new settings without restarting.
     pub fn set_config(&self, config: Config) {
         if let Ok(mut pending) = self.pending.lock() {
             pending.config = Some(config);
@@ -105,9 +105,8 @@ impl Engine {
         post(self.thread_id, WM_APP_CONFIG, 0);
     }
 
-    /// Test du clavier : tant qu'un destinataire est fourni et qu'une de nos
-    /// fenêtres est au premier plan, les touches lui sont signalées et
-    /// n'agissent pas.
+    /// Keyboard test: as long as a listener is provided and one of our windows is
+    /// in the foreground, keys are reported to it and have no effect.
     pub fn set_capture(&self, listener: Option<Listener>) {
         if let Ok(mut pending) = self.pending.lock() {
             pending.listener = Some(listener);
@@ -115,8 +114,8 @@ impl Engine {
         post(self.thread_id, WM_APP_CAPTURE, 0);
     }
 
-    /// Raccourcis à traiter avant Windows. `window` reçoit `WM_HOTKEY` avec le
-    /// numéro associé au raccourci reconnu.
+    /// Shortcuts to handle before Windows does. `window` receives `WM_HOTKEY` with
+    /// the number associated with the recognized shortcut.
     pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) {
         if let Ok(mut pending) = self.pending.lock() {
             pending.shortcuts = Some((window, combos));
@@ -124,7 +123,7 @@ impl Engine {
         post(self.thread_id, WM_APP_SHORTCUTS, 0);
     }
 
-    /// Fournit les échantillons du son importé (mono, 16 bits, 44,1 kHz).
+    /// Provides the samples of the imported sound (mono, 16-bit, 44.1 kHz).
     pub fn set_custom_sound(&self, samples: Vec<i16>) {
         self.player.custom(samples);
     }
@@ -154,28 +153,28 @@ struct Context {
     options: Options,
     config: Config,
     machine: AccentMachine,
-    /// Accents actifs pour la fenêtre au premier plan.
+    /// Accents enabled for the foreground window.
     accents_on: bool,
     remapper: Remapper,
     player: Player,
     sound_on: bool,
-    /// Touches enfoncées : pas de son à la répétition.
+    /// Keys held down: no sound on auto-repeat.
     sounding: HashSet<u32>,
     capture: bool,
-    /// Appuis avalés par le test : leur relâchement doit l'être aussi.
+    /// Presses swallowed by the test: their release must be swallowed too.
     captured: HashSet<u32>,
     reports: Vec<KeyReport>,
     shortcuts: Matcher,
-    /// Fenêtre qui reçoit les raccourcis reconnus.
+    /// Window that receives the recognized shortcuts.
     shortcut_window: isize,
-    /// AltGr enfoncé : Windows le présente comme Ctrl + Alt.
+    /// AltGr held down: Windows presents it as Ctrl + Alt.
     altgr: bool,
     popup: PopupHandle,
     keyboard_hook: Option<HHOOK>,
-    /// Installé seulement pendant l'attente et l'affichage.
+    /// Installed only while waiting and while the popup is shown.
     mouse_hook: Option<HHOOK>,
     timer: Option<(usize, u64)>,
-    /// Effets à appliquer hors du rappel du hook.
+    /// Effects to apply outside the hook callback.
     queued: Vec<Effect>,
 }
 
@@ -183,7 +182,7 @@ thread_local! {
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
 }
 
-/// `None` si le contexte est absent ou déjà emprunté (appel réentrant).
+/// `None` if the context is absent or already borrowed (reentrant call).
 fn with_context<T>(action: impl FnOnce(&mut Context) -> T) -> Option<T> {
     CONTEXT.with(|cell| {
         cell.try_borrow_mut()
@@ -206,7 +205,7 @@ fn run(
 ) {
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        // Crée la file de messages avant que quiconque ne poste dedans.
+        // Creates the message queue before anyone posts to it.
         let mut message = MSG::default();
         let _ = PeekMessageW(&mut message, None, WM_USER, WM_USER, PM_NOREMOVE);
         let thread_id = GetCurrentThreadId();
@@ -303,7 +302,7 @@ fn run(
                 }
                 WM_APP_REPORT => {
                     let reports = with_context(|c| std::mem::take(&mut c.reports));
-                    // Hors du contexte : le destinataire peut prendre son temps.
+                    // Outside the context: the listener may take its time.
                     if let Some(listener) = &listener {
                         for report in reports.unwrap_or_default() {
                             listener(report);
@@ -332,7 +331,7 @@ fn reconfigure(config: Config) {
     apply(out);
     with_context(|c| {
         c.machine = new_machine(&config.accents);
-        // Les touches déjà enfoncées gardent leur relâchement prévu.
+        // Keys already held down keep their planned release.
         c.remapper.set_rules(remap_rules(&config));
         c.player.select(&config.sound.sound, config.sound.volume);
         c.config = config;
@@ -353,19 +352,19 @@ fn new_remapper(config: &Config) -> Remapper {
 }
 
 impl Context {
-    /// Installe, réinstalle ou retire le hook clavier selon la fenêtre active.
-    /// La réinstallation à chaque changement de fenêtre répare aussi un hook que
-    /// Windows aurait retiré en silence (veille, rappel trop lent).
+    /// Installs, reinstalls or removes the keyboard hook depending on the active
+    /// window. Reinstalling on every window change also repairs a hook that Windows
+    /// may have silently removed (sleep, callback too slow).
     fn refresh_hook(&mut self) -> Result<()> {
         self.remove_keyboard_hook();
-        // Les relâchements survenus sans nous (fenêtre élevée, verrouillage).
+        // Releases that happened without us (elevated window, locked session).
         self.machine
             .retain_held(|vk| layout::is_down(VIRTUAL_KEY(vk as u16)));
         let accents = &self.config.accents;
         self.accents_on = accents.enabled && !foreground::is_blocked(&accents.excluded_apps);
         let sound = &self.config.sound;
         self.sound_on = sound.enabled && !foreground::is_blocked(&sound.excluded_apps);
-        // Les relâchements survenus sans nous ne doivent pas rendre muet.
+        // Releases that happened without us must not leave keys silent.
         self.sounding.clear();
         let needed = self.accents_on
             || self.sound_on
@@ -417,8 +416,8 @@ impl Context {
         }
     }
 
-    /// Effets sans appel bloquant ni réentrant : sûrs dans le rappel du hook.
-    /// L'injection est rendue à l'appelant.
+    /// Effects with no blocking or reentrant call: safe in the hook callback.
+    /// Injection is handed back to the caller.
     fn perform(&mut self, effect: Effect) -> Option<char> {
         match effect {
             Effect::StartTimer { generation, ms } => {
@@ -450,7 +449,7 @@ impl Context {
     }
 }
 
-/// Applique un résultat de la machine, hors de tout rappel de hook.
+/// Applies a result of the state machine, outside any hook callback.
 fn apply(out: Output) {
     let mut replacement = None;
     with_context(|c| {
@@ -459,13 +458,13 @@ fn apply(out: Output) {
         }
         c.sync_mouse_hook();
     });
-    // Le contexte doit être libéré : l'injection repasse par notre hook.
+    // The context must be released: injection goes back through our hook.
     if let Some(ch) = replacement {
         inject::replace_last_char(ch);
     }
 }
 
-/// Met de côté les effets d'un événement vu par un hook, pour répondre vite.
+/// Sets aside the effects of an event seen by a hook, to answer quickly.
 fn queue(context: &mut Context, effects: Vec<Effect>) {
     if effects.is_empty() {
         return;
@@ -504,7 +503,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let message = wparam.0 as u32;
         let swallow = match data.dwExtraInfo {
             inject::MAGIC => false,
-            // Notre touche remappée : raccourcis et accents la voient.
+            // Our remapped key: shortcuts and accents see it.
             inject::REMAP_MAGIC => handle_shortcut(data, message) || handle_accents(data, message),
             _ => handle_key(data, message),
         };
@@ -515,15 +514,15 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-/// Sort réservé à une touche physique.
+/// What happens to a physical key.
 enum Decision {
     Swallow,
-    /// L'avaler et envoyer ces frappes à la place.
+    /// Swallow it and send these keystrokes instead.
     Replace(Vec<Stroke>),
     Accents,
 }
 
-/// Renvoie vrai si la touche doit être avalée.
+/// Returns true if the key must be swallowed.
 fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
     let key = key_id(data);
@@ -531,8 +530,8 @@ fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         if keys::is_altgr_control(key) {
             c.altgr = pressed;
         }
-        // Les frappes d'autres programmes ne sont ni remappées, ni sonores, ni
-        // comptées par le test.
+        // Keystrokes from other programs are not remapped, make no sound and are not
+        // counted by the test.
         if data.flags.contains(LLKHF_INJECTED) && !c.options.accept_injected {
             return Decision::Accents;
         }
@@ -548,7 +547,7 @@ fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     match decision {
         Some(Decision::Swallow) => true,
         Some(Decision::Replace(strokes)) => {
-            // Le contexte est libéré : ces frappes repassent par notre hook.
+            // The context is released: these keystrokes go back through our hook.
             inject::send_strokes(&strokes);
             true
         }
@@ -565,7 +564,7 @@ fn key_id(data: &KBDLLHOOKSTRUCT) -> u32 {
     )
 }
 
-/// Modificateurs enfoncés. AltGr n'en est aucun.
+/// Modifiers held down. AltGr counts as none of them.
 fn held_modifiers(altgr: bool) -> Modifiers {
     let down = layout::is_down;
     let altgr = altgr && down(VK_RMENU);
@@ -577,8 +576,8 @@ fn held_modifiers(altgr: bool) -> Modifiers {
     }
 }
 
-/// Raccourcis de little-box : ils passent avant ceux de Windows. Renvoie vrai si
-/// la touche est prise.
+/// little-box shortcuts: they take precedence over those of Windows. Returns
+/// true if the key is taken.
 fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
     let found = with_context(|c| {
@@ -594,7 +593,7 @@ fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     });
     match found {
         Some((Match::Trigger(action), window)) => {
-            // Le contexte est libéré : la touche neutre repasse par notre hook.
+            // The context is released: the neutral key goes back through our hook.
             inject::mask();
             unsafe {
                 let _ = PostMessageW(
@@ -625,14 +624,14 @@ impl Context {
         }
     }
 
-    /// Vrai si la touche revient au test du clavier.
+    /// True if the key goes to the keyboard test.
     fn capture_key(&mut self, key: u32, pressed: bool, time: u32) -> bool {
         let taken = if pressed {
             let taken = self.capture && foreground::is_ours();
             if taken {
                 self.captured.insert(key);
             } else {
-                // Relâchement perdu (verrouillage) : ne pas avaler le prochain.
+                // Lost release (locked session): do not swallow the next one.
                 self.captured.remove(&key);
             }
             taken
@@ -649,7 +648,7 @@ impl Context {
     }
 }
 
-/// Renvoie vrai si la touche doit être avalée.
+/// Returns true if the key must be swallowed.
 fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
     with_context(|c| {
@@ -658,7 +657,7 @@ fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         }
         let ours = data.dwExtraInfo == inject::REMAP_MAGIC;
         if data.flags.contains(LLKHF_INJECTED) && !ours && !c.options.accept_injected {
-            // Un autre programme écrit : ne rien remplacer à l'aveugle.
+            // Another program is typing: do not replace anything blindly.
             if pressed {
                 let out = c.machine.cancel();
                 queue(c, out.effects);
@@ -674,7 +673,7 @@ fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
             || !(fullscreen_matters && foreground::is_fullscreen()),
             || layout::custom_chars(accents, data.vkCode, data.scanCode, extended),
         );
-        // Le minuteur part tout de suite ; le reste attend la sortie du rappel.
+        // The timer starts right away; the rest waits for the callback to return.
         let mut later = Vec::new();
         for effect in out.effects {
             match effect {

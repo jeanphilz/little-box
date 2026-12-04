@@ -1,4 +1,4 @@
-// Module « Remappage » : une touche en envoie une autre, un raccourci, ou rien.
+// "Remapping" module: a key sends another key, a shortcut, or nothing.
 
 import { startCapture, stopCapture, type KeyEvent } from "../capture";
 import { t } from "../i18n";
@@ -7,7 +7,7 @@ import { keyboardView } from "../keyboard-view";
 import { element, renderers, save, showError, state } from "../state";
 
 const MAX_KEYS = 4;
-/** Faux Ctrl que Windows ajoute devant AltGr. */
+/** Fake Ctrl that Windows adds before AltGr. */
 const ALTGR_CONTROL = 0x21d;
 
 export function initRemap() {
@@ -29,7 +29,7 @@ export function initRemap() {
   const describe = (keys: number[]) =>
     keys.length ? keys.map(keyName).join(" + ") : t("remap.disabled");
 
-  // Cliquer une touche du dessin ouvre sa règle, existante ou nouvelle.
+  // Clicking a key of the drawing opens its rule, existing or new.
   const keyboard = keyboardView(element("remap-keyboard"), (id) => {
     if (recording) finish();
     const rule = remap().rules.find((known) => known.from === id);
@@ -100,7 +100,7 @@ export function initRemap() {
     drawForm();
   }
 
-  /** La saisie d'un raccourci se termine au premier relâchement. */
+  /** Recording a shortcut ends at the first key release. */
   function onKey({ key, pressed }: KeyEvent) {
     if (key === ALTGR_CONTROL) return;
     if (recording === "from") {
@@ -118,7 +118,7 @@ export function initRemap() {
   }
 
   async function record(field: "from" | "to") {
-    // Un second clic annule.
+    // A second click cancels.
     if (recording === field) return finish();
     recording = field;
     if (field === "to") to = [];
@@ -146,7 +146,7 @@ export function initRemap() {
   add.addEventListener("click", () => {
     if (from === null) return;
     const rule = { from, to: disable.checked ? [] : [...to] };
-    // Une seule règle par touche : la nouvelle remplace l'ancienne.
+    // Only one rule per key: the new one replaces the old one.
     remap().rules = [...remap().rules.filter((known) => known.from !== from), rule];
     from = null;
     to = [];

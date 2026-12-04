@@ -1,5 +1,5 @@
-//! Application : icône de notification, réglages et démarrage des fonctions.
-//! Aucune fenêtre au repos, donc aucun processus WebView2.
+//! Application: notification icon, settings and startup of the features.
+//! No window at rest, hence no WebView2 process.
 
 mod config_store;
 mod desktop;
@@ -16,8 +16,8 @@ mod tray;
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
-/// Fenêtre demandée sur la ligne de commande : c'est ce que lancent les
-/// raccourcis créés dans le système, sous Wayland.
+/// Window requested on the command line: this is what the shortcuts created in
+/// the system run, on Wayland.
 fn requested_popup(arguments: &[String]) -> Option<&'static str> {
     arguments
         .iter()
@@ -30,24 +30,24 @@ fn requested_popup(arguments: &[String]) -> Option<&'static str> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Appelé par le désinstallateur : remettre les réglages Windows modifiés.
+    // Called by the uninstaller: restore the Windows settings that were changed.
     if std::env::args().any(|argument| argument == "--restore-windows-settings") {
         engine::restore_windows_settings();
         return;
     }
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    // Surveillance des applications en pause (voir `memory`).
+    // Watchdog for the paused applications (see `memory`).
     if arguments.first().is_some_and(|first| first == "--watch") {
         memory::watch(&arguments[1..]);
         return;
     }
     let mut context = tauri::generate_context!();
-    // Un build de développement a ses propres réglages et sa propre instance :
-    // les essais ne touchent pas à l'application installée.
+    // A development build has its own settings and its own instance: testing
+    // does not touch the installed application.
     if cfg!(debug_assertions) {
         context.config_mut().identifier.push_str(".dev");
     }
-    // Appelé par le désinstallateur : ne rien laisser en pause.
+    // Called by the uninstaller: leave nothing paused.
     if arguments
         .iter()
         .any(|argument| argument == "--resume-paused")
@@ -60,11 +60,11 @@ pub fn run() {
     }
     let popup = requested_popup(&arguments);
     let builder = tauri::Builder::default()
-        // Sans cela, tao s'abonne à l'entrée brute quand notre fenêtre a le
-        // focus, et le hook clavier peut alors ne plus rien recevoir.
+        // Without this, tao subscribes to raw input when our window has focus,
+        // and the keyboard hook may then stop receiving anything.
         .device_event_filter(tauri::DeviceEventFilter::Always)
-        // Doit rester le premier : un second lancement ouvre les réglages, ou
-        // la fenêtre qu'il demande.
+        // Must remain the first one: a second launch opens the settings, or the
+        // window it asks for.
         .plugin(tauri_plugin_single_instance::init(
             |app, args, _cwd| match requested_popup(&args) {
                 Some(label) => tools::request(app, label),
@@ -122,7 +122,7 @@ pub fn run() {
             }
             let app = window.app_handle();
             match event {
-                // Selon le réglage, fermer la fenêtre quitte tout.
+                // Depending on the setting, closing the window quits everything.
                 WindowEvent::CloseRequested { .. }
                     if app
                         .state::<settings::AppState>()
@@ -132,8 +132,8 @@ pub fn run() {
                 {
                     app.exit(0);
                 }
-                // Fenêtre fermée : le test du clavier s'arrête et l'analyse du
-                // disque libère sa mémoire.
+                // Window closed: the keyboard test stops and the disk scan frees
+                // its memory.
                 WindowEvent::Destroyed => {
                     settings::capture_keys(app, false);
                     disk::release(app);
@@ -158,27 +158,27 @@ pub fn run() {
             if let Some(label) = popup {
                 tools::request(app.handle(), label);
             }
-            // Au premier lancement, la fenêtre s'affiche pour montrer où est l'application.
+            // On first launch, the window is shown to reveal where the app is.
             if first_run || (open_window && popup.is_none()) {
                 settings::open(app.handle());
             }
             Ok(())
         });
-    // Choix d'un dossier à analyser.
+    // Choosing a folder to scan.
     #[cfg(target_os = "linux")]
     let builder = builder.plugin(tauri_plugin_dialog::init());
     let app = builder
         .build(context)
-        .expect("impossible de démarrer little-box");
+        .expect("failed to start the little-box app");
 
     app.run(|app, event| {
         match event {
-            // Fermer la dernière fenêtre ne doit pas quitter ; « Quitter »
-            // fournit un code.
+            // Closing the last window must not quit; "Quit" provides an exit
+            // code.
             RunEvent::ExitRequested {
                 code: None, api, ..
             } => api.prevent_exit(),
-            // Rien ne reste en pause quand little-box n'est plus là.
+            // Nothing stays paused once little-box is gone.
             RunEvent::Exit => {
                 if let Some(state) = app.try_state::<memory::MemoryState>() {
                     state.release_all();

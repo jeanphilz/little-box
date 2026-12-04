@@ -1,5 +1,5 @@
-// Dessin et noms des touches. Les identifiants sont ceux de
-// src-tauri/crates/lb-core/src/keys.rs : scancode, +0x100 si étendue.
+// Key drawing and key names. The identifiers are those of
+// src-tauri/crates/lb-core/src/keys.rs: scancode, +0x100 if extended.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -14,7 +14,7 @@ export interface PlacedKey {
   h: number;
 }
 
-/** Étiquettes des touches qui n'écrivent pas de caractère. */
+/** Labels of the keys that do not type a character. */
 const LABELS: Record<number, string> = {
   0x01: "Esc", 0x0e: "⌫", 0x0f: "Tab", 0x1c: "Enter", 0x1d: "Ctrl", 0x2a: "⇧", 0x36: "⇧",
   0x38: "Alt", 0x39: "", 0x3a: "Caps", 0x3b: "F1", 0x3c: "F2", 0x3d: "F3", 0x3e: "F4",
@@ -25,7 +25,7 @@ const LABELS: Record<number, string> = {
   0x145: "Num", 0x135: "/", 0x37: "*", 0x4a: "-", 0x4e: "+", 0x11c: "Enter", 0x47: "7",
   0x48: "8", 0x49: "9", 0x4b: "4", 0x4c: "5", 0x4d: "6", 0x4f: "1", 0x50: "2", 0x51: "3",
   0x52: "0", 0x53: ".",
-  // Touches multimédia, avec ou sans scancode.
+  // Media keys, with or without a scancode.
   0x120: "Mute", 0x12e: "Vol −", 0x130: "Vol +", 0x122: "▶❚❚", 0x119: "⏭", 0x110: "⏮",
   0x124: "⏹", 0x2ad: "Mute", 0x2ae: "Vol −", 0x2af: "Vol +", 0x2b0: "⏭", 0x2b1: "⏮",
   0x2b2: "⏹", 0x2b3: "▶❚❚",
@@ -39,7 +39,7 @@ const NUMPAD = [
 ];
 const MEDIA = [0x120, 0x12e, 0x130, 0x122, 0x119, 0x110];
 
-/** Touches qui écrivent un caractère, selon la disposition du système. */
+/** Keys that type a character, depending on the system layout. */
 export const CHARACTER_KEYS = [
   0x29, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x10, 0x11,
   0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x2b, 0x1e, 0x1f, 0x20, 0x21,
@@ -58,8 +58,8 @@ export async function loadChars() {
   }
 }
 
-/** Identifiant d'une touche d'après `KeyboardEvent.code` (position physique),
-    là où la page lit elle-même le clavier. */
+/** Key identifier from `KeyboardEvent.code` (physical position), used where the
+    page itself reads the keyboard. */
 export const PAGE_CODES: Record<string, number> = Object.fromEntries(
   (
     [
@@ -79,19 +79,19 @@ export const PAGE_CODES: Record<string, number> = Object.fromEntries(
       [0x14d, "ArrowRight"],
       [0x14f, "End ArrowDown PageDown Insert Delete"],
       [0x15b, "MetaLeft MetaRight ContextMenu"],
-      // Ancien nom des touches Super.
+      // Former name of the Super keys.
       [0x15b, "OSLeft OSRight"],
     ] as const
   ).flatMap(([first, codes]) => codes.split(" ").map((code, index) => [code, first + index])),
 );
 
-/** Ce qui est gravé sur la touche. */
+/** What is printed on the key. */
 export function keyLabel(id: number): string {
   if (state.platform?.os === "linux" && (id === 0x15b || id === 0x15c)) return "Super";
   return LABELS[id] ?? chars.get(id) ?? `0x${id.toString(16).toUpperCase()}`;
 }
 
-/** Nom sans ambiguïté : côté et pavé numérique précisés. */
+/** Unambiguous name: side and numeric keypad specified. */
 export function keyName(id: number): string {
   if (id === 0x39) return t("keys.space");
   const suffix: Key | null = LEFT.includes(id)
@@ -104,13 +104,13 @@ export function keyName(id: number): string {
   return suffix ? `${keyLabel(id)} (${t(suffix)})` : keyLabel(id);
 }
 
-/** Toutes les touches proposées dans les listes de choix. */
+/** All the keys offered in the selection lists. */
 export function knownKeys(): number[] {
   return [...new Set([...keyboard(true, true).map((key) => key.id), ...MEDIA])];
 }
 
-/** Une touche d'une rangée : identifiant seul, ou avec sa largeur et sa
-    hauteur. `null` : un vide de la largeur donnée. */
+/** A key in a row: identifier alone, or with its width and height. `null`: a
+    gap of the given width. */
 type Item = number | [number | null, number, number?];
 
 function row(x: number, y: number, items: Item[]): PlacedKey[] {
@@ -127,7 +127,7 @@ export const NUMPAD_COLUMNS = 22.5;
 export const COMPACT_COLUMNS = 18.25;
 export const ROWS = 6.25;
 
-/** Clavier complet ou sans pavé numérique, de forme ANSI ou ISO. */
+/** Keyboard with or without a numeric keypad, ANSI or ISO shape. */
 export function keyboard(iso: boolean, numpad: boolean): PlacedKey[] {
   const shift: Item[] = iso ? [[0x2a, 1.25], 0x56] : [[0x2a, 2.25]];
   const keys = [
@@ -139,7 +139,7 @@ export function keyboard(iso: boolean, numpad: boolean): PlacedKey[] {
       0x1a, 0x1b]),
     ...row(0, 3.25, [[0x3a, 1.75], 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
       0x28]),
-    // La touche Entrée ISO occupe deux rangées.
+    // The ISO Enter key spans two rows.
     ...(iso
       ? [...row(13.75, 2.25, [[0x1c, 1.25, 2]]), ...row(12.75, 3.25, [0x2b])]
       : [...row(13.5, 2.25, [[0x2b, 1.5]]), ...row(12.75, 3.25, [[0x1c, 2.25]])]),

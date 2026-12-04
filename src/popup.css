@@ -1,4 +1,4 @@
-/* Fenêtres flottantes : presse-papiers et lanceur. */
+/* Floating windows: clipboard and launcher. */
 
 body.popup {
   height: 100vh;
@@ -106,7 +106,7 @@ body.popup {
   font-size: 1.2rem;
 }
 
-/* Le lanceur prend la hauteur de son contenu : la fenêtre le suit. */
+/* The launcher takes the height of its content: the window follows it. */
 .popup #launcher {
   height: auto;
 }
@@ -116,7 +116,7 @@ body.popup {
   max-height: 300px;
 }
 
-/* Sans saisie, il n'est qu'une barre de recherche. */
+/* With no input, it is just a search bar. */
 #launcher.is-compact > :not(.search-row) {
   display: none;
 }
@@ -128,7 +128,7 @@ body.popup {
   border-radius: 4px;
 }
 
-/* Seul champ de la fenêtre, toujours actif : le curseur suffit. */
+/* Only field of the window, always focused: the caret is enough. */
 #query:focus-visible {
   outline: none;
 }

@@ -1,4 +1,4 @@
-//! Applications installées (fichiers `.desktop`) et dossiers personnels.
+//! Installed applications (`.desktop` files) and user folders.
 
 use std::collections::HashSet;
 use std::env;
@@ -7,15 +7,15 @@ use std::path::{Path, PathBuf};
 use lb_core::xdg;
 
 pub struct Application {
-    /// Nom du fichier sans `.desktop`, en minuscules.
+    /// File name without `.desktop`, in lowercase.
     pub id: String,
-    /// Nom dans la langue du système.
+    /// Name in the system language.
     pub name: String,
-    /// Le fichier `.desktop`.
+    /// The `.desktop` file.
     pub path: String,
-    /// Nom de l'exécutable lancé, en minuscules.
+    /// Name of the launched executable, in lowercase.
     pub program: String,
-    /// À proposer dans les menus de ce bureau.
+    /// To be offered in the menus of this desktop.
     pub shown: bool,
 }
 
@@ -23,12 +23,12 @@ fn home() -> PathBuf {
     env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
-/// Dossiers des applications, le premier l'emportant sur les suivants.
+/// Application folders, the first one taking precedence over the following ones.
 fn folders() -> Vec<PathBuf> {
     let local = env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/share"));
-    // Une AppImage ajoute les siens : ils ne contiennent que nous.
+    // An AppImage adds its own: they only contain us.
     let own = env::var("APPDIR").ok();
     let shared = env::var("XDG_DATA_DIRS").unwrap_or_default();
     let mut folders = vec![local, home().join(".local/share/flatpak/exports/share")];
@@ -57,8 +57,8 @@ fn folders() -> Vec<PathBuf> {
         .collect()
 }
 
-/// (identifiant, chemin) des lanceurs d'un dossier ; ceux d'un sous-dossier
-/// portent son nom en préfixe.
+/// (id, path) of the launchers in a folder; those of a subfolder carry its name
+/// as a prefix.
 fn files(folder: &Path, prefix: &str, depth: usize, found: &mut Vec<(String, PathBuf)>) {
     let Ok(listing) = std::fs::read_dir(folder) else {
         return;
@@ -87,7 +87,7 @@ pub fn applications() -> Vec<Application> {
     let mut seen = HashSet::new();
     found
         .into_iter()
-        // Une définition personnelle remplace celle du système, même masquée.
+        // A personal definition replaces the system one, even when hidden.
         .filter(|(id, _)| seen.insert(id.clone()))
         .filter_map(|(id, path)| {
             let text = std::fs::read_to_string(&path).ok()?;
@@ -103,7 +103,7 @@ pub fn applications() -> Vec<Application> {
         .collect()
 }
 
-/// Bureau, Documents, Téléchargements… sous leur nom traduit.
+/// Desktop, Documents, Downloads… under their translated names.
 pub fn user_folders() -> Vec<String> {
     let home = home();
     let config = env::var_os("XDG_CONFIG_HOME")

@@ -1,6 +1,6 @@
-// Module « Espace disque » : choix d'un lecteur ou d'un dossier, analyse, carte
-// proportionnelle (dans l'esprit de WinDirStat), listes, Explorateur et
-// Corbeille. Le calcul est dans crates/lb-core/src/disk.rs.
+// "Disk space" module: choice of a drive or a folder, scan, proportional map
+// (in the spirit of WinDirStat), lists, file explorer and Recycle Bin. The
+// computation is in crates/lb-core/src/disk.rs.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -15,13 +15,13 @@ interface Places {
 
 interface Entry {
   kind: "folder" | "file" | "others";
-  /** Numéro du dossier, ou rang du fichier dans le dossier affiché. */
+  /** Folder number, or rank of the file in the displayed folder. */
   id: number;
   name: string;
   size: number;
   count: number;
   locked: boolean;
-  /** Tailles : médias, programmes, documents et archives, autres. */
+  /** Sizes: media, programs, documents and archives, other. */
   families: number[];
   children: Entry[];
 }
@@ -50,7 +50,7 @@ interface Report {
   };
 }
 
-/** Élément désigné pour l'Explorateur ou la Corbeille. */
+/** Item targeted for the file explorer or the Recycle Bin. */
 interface Target {
   folder: number;
   file: number | null;
@@ -60,12 +60,12 @@ interface Target {
 }
 
 interface Row {
-  /** Famille du fichier ; `null` pour un dossier. */
+  /** File family; `null` for a folder. */
   family: number | null;
   name: string;
   detail: string;
   size: number;
-  /** Part du total, dessinée en barre sous le nom. */
+  /** Share of the total, drawn as a bar under the name. */
   share: number;
   open?: () => void;
   target?: Target;
@@ -80,13 +80,13 @@ interface Rect {
 
 const FAMILIES = ["media", "programs", "documents", "other"];
 const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
-/** Bandeau du nom en haut d'un bloc, et écart entre deux blocs. */
+/** Name strip at the top of a block, and gap between two blocks. */
 const HEADER = 17;
 const GAP = 2;
 
 function bytes(value: number) {
   let unit = 0;
-  // Au-delà de 1000, l'unité suivante se lit mieux (« 0,98 Go »).
+  // From 1000 up, the next unit reads better ("0.98 GB").
   while (value >= 1000 && unit < UNITS.length - 1) {
     value /= 1024;
     unit++;
@@ -133,7 +133,7 @@ function swatch(family: number) {
   return mark;
 }
 
-/** Rectangles aussi carrés que possible, pour des tailles triées en ordre décroissant. */
+/** Rectangles as square as possible, for sizes sorted in decreasing order. */
 function squarify<T extends { size: number }>(items: T[], area: Rect): [T, Rect][] {
   const placed: [T, Rect][] = [];
   let { x, y, w, h } = area;
@@ -146,7 +146,7 @@ function squarify<T extends { size: number }>(items: T[], area: Rect): [T, Rect]
     let end = start;
     let sum = 0;
     let worst = Infinity;
-    // La rangée grandit tant que son élément le plus allongé ne s'aggrave pas.
+    // The row grows as long as its most elongated item does not get worse.
     while (end < items.length) {
       const smallest = items[end].size * scale;
       const next = sum + smallest;
@@ -196,7 +196,7 @@ export function initDisk() {
   let places: Places = { drives: [], home: null };
   let report: Report | null = null;
   let busy = false;
-  /** Ce que désigne chaque bloc de la carte. */
+  /** What each block of the map refers to. */
   const tiles = new WeakMap<Element, { text: string; open: number | null }>();
 
   function stage(name: "start" | "progress" | "result") {
@@ -220,7 +220,7 @@ export function initDisk() {
     return folder.replace(/[\\/]$/, "") + separator + name;
   }
 
-  // ---------- Carte ----------
+  // ---------- Map ----------
 
   function tile(entry: Entry, rect: Rect, parent: number | null): HTMLElement {
     const box = node("div", "tile");
@@ -241,7 +241,7 @@ export function initDisk() {
     };
 
     if (entry.kind === "folder" && parent === null && entry.children.length && width >= 48 && height >= 40) {
-      // Premier niveau : le nom, puis le contenu du dossier.
+      // First level: the name, then the folder content.
       box.classList.add("is-group");
       label("tile-title");
       const inner = { x: GAP, y: HEADER, w: width - GAP, h: height - HEADER };
@@ -249,7 +249,7 @@ export function initDisk() {
         if (area.w >= 3 && area.h >= 3) box.append(tile(child, area, entry.id));
       }
     } else if (entry.kind === "folder") {
-      // Dossier non détaillé : ses couleurs montrent ce qu'il contient.
+      // Folder not broken down: its colors show what it contains.
       const parts = bySize(entry.families.map((size, family) => ({ size, family })));
       for (const [part, area] of squarify(parts, { x: 0, y: 0, w: width, h: height })) {
         const fill = node("i", "part");
@@ -271,14 +271,14 @@ export function initDisk() {
     if (!report || !width) return;
     map.replaceChildren();
     hover.textContent = t("disk.hover");
-    // `GAP` de plus : l'écart du dernier bloc ne laisse pas de marge.
+    // `GAP` extra: the gap of the last block leaves no margin.
     const area = { x: 0, y: 0, w: width + GAP, h: height + GAP };
     for (const [entry, rect] of squarify(bySize([...report.view.entries]), area)) {
       if (rect.w >= 3 && rect.h >= 3) map.append(tile(entry, rect, null));
     }
   }
 
-  // ---------- Listes ----------
+  // ---------- Lists ----------
 
   function action(name: Key, iconName: string, run: () => void) {
     const button = node("button", "icon-button");
@@ -353,7 +353,7 @@ export function initDisk() {
       ...(contents.length ? contents : [node("li", "hint", t("disk.empty"))]),
     );
 
-    // Parts rapportées à l'analyse entière, pas au dossier affiché.
+    // Shares are relative to the whole scan, not to the displayed folder.
     const all = summary.types.reduce((sum, type) => Math.max(sum, type.size), 0);
     element("disk-types").replaceChildren(
       ...summary.types.map((type) =>
@@ -435,7 +435,7 @@ export function initDisk() {
         file: target.file,
         shown: report.view.id,
       });
-      // Une autre analyse a été demandée entre-temps.
+      // Another scan was requested in the meantime.
       if (ticket !== asked || !report) return;
       report = next;
       drawResult();
@@ -455,7 +455,7 @@ export function initDisk() {
     }
   }
 
-  /** Numéro de la demande : seule la dernière met la page à jour. */
+  /** Request number: only the latest one updates the page. */
   let asked = 0;
 
   async function scan(path: string) {
@@ -477,7 +477,7 @@ export function initDisk() {
     }
   }
 
-  // ---------- Choix du point de départ ----------
+  // ---------- Choice of the starting point ----------
 
   function placeButton(title: string, detail: string, path: string, used?: number) {
     const button = node("button", "place");

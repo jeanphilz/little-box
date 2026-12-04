@@ -1,5 +1,5 @@
-// Module « Mémoire » : applications les plus gourmandes, pause, mode efficacité,
-// fermeture, profil « petit PC » et services. Les règles de sécurité sont dans
+// "Memory" module: most demanding applications, pause, efficiency mode, closing,
+// "low-end PC" profile and services. The safety rules are in
 // crates/lb-core/src/memory.rs.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -35,7 +35,7 @@ interface Outcome {
   services: string | null;
 }
 
-/** Applications affichées : au-delà, ou sous ce poids, le gain est négligeable. */
+/** Applications shown: beyond this count, or below this size, the gain is negligible. */
 const SHOWN = 40;
 const SMALL = 10 * 1024 ** 2;
 const REFRESH_MS = 4000;
@@ -89,7 +89,7 @@ export function initMemory() {
     }
   }
 
-  /** Une action à la fois, puis la liste est relue. */
+  /** One action at a time, then the list is read again. */
   async function act(command: string, args?: Record<string, unknown>) {
     if (busy) return undefined;
     busy = true;
@@ -135,7 +135,7 @@ export function initMemory() {
     slow.setAttribute("aria-pressed", String(app.efficient));
     const close = button("memory.close", send("close"));
     if (!app.accessible) {
-      // Windows refuse aussi la demande de fermeture.
+      // Windows also refuses the close request.
       for (const refused of [pause, slow, close]) {
         refused.disabled = true;
         refused.title = t("memory.elevated");
@@ -145,7 +145,7 @@ export function initMemory() {
       close.disabled = true;
       close.title = t("memory.noWindow");
     }
-    // Ni mode efficacité sous Linux, ni fermeture sous Wayland.
+    // No efficiency mode on Linux, and no closing on Wayland.
     const actions = node("div", "memory-actions");
     actions.append(pause);
     if (state.platform.os === "windows") actions.append(slow);
@@ -197,7 +197,7 @@ export function initMemory() {
       }),
     );
 
-    // Celles en pause restent en tête : leur mémoire diminue, pas leur intérêt.
+    // Paused ones stay on top: their memory shrinks, not their relevance.
     const apps = snapshot.apps
       .filter((app) => app.memory >= SMALL || app.paused || app.efficient)
       .sort((a, b) => Number(b.paused) - Number(a.paused));
@@ -235,7 +235,7 @@ export function initMemory() {
   function show() {
     message();
     read();
-    // La liste ne bouge pas sous le pointeur.
+    // The list does not move under the pointer.
     timer = window.setInterval(() => {
       if (!busy && !list.matches(":hover") && !document.hidden) read();
     }, REFRESH_MS);

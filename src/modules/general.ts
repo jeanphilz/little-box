@@ -1,4 +1,4 @@
-// Module « Général » : langue, thème, démarrage automatique, à propos.
+// "General" module: language, theme, automatic start, about.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -22,7 +22,7 @@ export function initGeneral(): { show(): void; hide(): void } {
   const scale = element<HTMLInputElement>("ui-scale");
   const scaleValue = element<HTMLOutputElement>("ui-scale-value");
 
-  // Réglages de Windows : leur état vient de Windows, pas de notre fichier.
+  // Windows settings: their state comes from Windows, not from our file.
   const windows = document.querySelectorAll<HTMLInputElement>("[data-windows]");
   let settings: WindowsSetting[] = [];
 
@@ -30,7 +30,7 @@ export function initGeneral(): { show(): void; hide(): void } {
     for (const checkbox of windows) {
       const setting = settings.find((known) => known.id === checkbox.dataset.windows);
       checkbox.checked = setting?.held ?? false;
-      // Coupé par quelqu'un d'autre : rien à faire ni à remettre.
+      // Turned off by someone else: nothing to do or to restore.
       const already = setting !== undefined && setting.off && !setting.held;
       checkbox.disabled = setting === undefined || already;
       const note = document.querySelector<HTMLElement>(`[data-windows-off="${checkbox.dataset.windows}"]`);
@@ -55,7 +55,7 @@ export function initGeneral(): { show(): void; hide(): void } {
     );
   }
 
-  /** Met en évidence le bouton retenu d'un groupe de choix. */
+  /** Highlights the selected button of a choice group. */
   function mark(button: HTMLButtonElement, active: boolean) {
     button.classList.toggle("lb-btn-solid", active);
     button.setAttribute("aria-pressed", String(active));

@@ -1,6 +1,6 @@
-//! Presse-papiers, raccourcis globaux et actions sur le bureau. Un thread avec
-//! une fenêtre invisible reçoit les notifications ; il est aussi le seul à
-//! toucher au presse-papiers.
+//! Clipboard, global shortcuts and desktop actions. A thread with an invisible
+//! window receives the notifications; it is also the only one that touches the
+//! clipboard.
 
 use std::cell::RefCell;
 use std::sync::mpsc::channel;
@@ -25,7 +25,7 @@ use windows::core::{PCWSTR, Result, w};
 
 use crate::inject;
 
-/// Au-delà, un texte n'est pas conservé.
+/// Beyond this, a text is not kept.
 const MAX_TEXT: usize = 200_000;
 const MAX_FILES: usize = 500;
 const WM_APP_HOTKEYS: u32 = WM_APP + 1;
@@ -39,43 +39,43 @@ pub enum Shortcut {
 
 #[derive(Debug)]
 pub enum DesktopEvent {
-    /// Nouveau contenu dans le presse-papiers : texte, fichiers ou image.
+    /// New clipboard content: text, files or image.
     Copied {
         text: String,
         files: Vec<String>,
         picture: Option<Picture>,
     },
-    /// Raccourci pressé, avec la fenêtre qui était active.
+    /// Shortcut pressed, with the window that was active.
     Shortcut { shortcut: Shortcut, window: isize },
 }
 
 pub type DesktopListener = Box<dyn Fn(DesktopEvent) + Send>;
 
-/// Image copiée, telle que son auteur l'a fournie.
+/// Copied image, as its author provided it.
 #[derive(Debug)]
 pub enum Picture {
     Png(Vec<u8>),
     Dib(Vec<u8>),
 }
 
-/// Ce qu'on place dans le presse-papiers.
+/// What gets put in the clipboard.
 #[derive(Debug, Clone, Copy)]
 pub enum Content<'a> {
     Text(&'a str),
     Files(&'a [String]),
-    /// Les deux formats d'une même image.
+    /// Both formats of the same image.
     Image {
         png: &'a [u8],
         dib: &'a [u8],
     },
 }
 
-/// `None` : fonction désactivée.
+/// `None`: feature disabled.
 #[derive(Debug, Clone, Default)]
 pub struct DesktopSettings {
     pub clipboard: Option<Vec<u32>>,
     pub launcher: Option<Vec<u32>>,
-    /// Conserver aussi les images copiées.
+    /// Also keep copied images.
     pub images: bool,
 }
 
@@ -140,8 +140,8 @@ impl Desktop {
         }
     }
 
-    /// Applique les réglages et renvoie les raccourcis refusés par Windows
-    /// (déjà pris par un autre programme).
+    /// Applies the settings and returns the shortcuts refused by Windows
+    /// (already taken by another program).
     pub fn configure(&self, settings: &DesktopSettings) -> Vec<Shortcut> {
         let refused = self.send(WM_APP_HOTKEYS, (&raw const *settings).cast());
         [Shortcut::Clipboard, Shortcut::Launcher]
@@ -150,12 +150,12 @@ impl Desktop {
             .collect()
     }
 
-    /// Place un élément de l'historique dans le presse-papiers.
+    /// Puts a history item in the clipboard.
     pub fn copy(&self, content: Content<'_>) -> bool {
         self.send(WM_APP_WRITE, (&raw const content).cast()) != 0
     }
 
-    /// Fenêtre qui reçoit `WM_HOTKEY`, y compris de la part du hook clavier.
+    /// Window that receives `WM_HOTKEY`, including from the keyboard hook.
     pub fn window(&self) -> isize {
         self.window
     }
@@ -204,7 +204,7 @@ fn create_window() -> Result<HWND> {
     }
 }
 
-/// Modificateurs et touche virtuelle d'un raccourci.
+/// Modifiers and virtual key of a shortcut.
 fn hotkey(ids: &[u32]) -> Option<(HOT_KEY_MODIFIERS, u32)> {
     let mut modifiers = MOD_NOREPEAT;
     let mut key = None;
@@ -280,7 +280,7 @@ unsafe extern "system" fn window_proc(
     match message {
         WM_CLIPBOARDUPDATE => {
             let images = STATE.with_borrow(|state| state.as_ref().is_some_and(|s| s.images));
-            // Le presse-papiers est refermé avant tout traitement.
+            // The clipboard is closed again before any processing.
             if let Some(event) = read(window, images) {
                 emit(event);
             }
@@ -298,7 +298,7 @@ unsafe extern "system" fn window_proc(
             });
         }
         WM_APP_HOTKEYS => {
-            // Envoi synchrone : l'appelant garde la valeur en vie.
+            // Synchronous send: the caller keeps the value alive.
             let settings = unsafe { &*(lparam.0 as *const DesktopSettings) };
             return LRESULT(apply(window, settings));
         }
@@ -318,7 +318,7 @@ unsafe extern "system" fn window_proc(
 struct Clipboard;
 
 impl Clipboard {
-    /// Un autre programme tient parfois le presse-papiers un court instant.
+    /// Another program sometimes holds the clipboard for a brief moment.
     fn open(window: HWND) -> Option<Self> {
         for _ in 0..10 {
             if unsafe { OpenClipboard(Some(window)) }.is_ok() {
@@ -338,8 +338,7 @@ impl Drop for Clipboard {
     }
 }
 
-/// Contenu que son auteur (gestionnaire de mots de passe) demande de ne pas
-/// conserver.
+/// Content that its author (password manager) asks not to be kept.
 fn is_private() -> bool {
     unsafe {
         for name in [
@@ -366,7 +365,7 @@ fn is_private() -> bool {
     false
 }
 
-/// Copie d'un bloc du presse-papiers, s'il existe et reste raisonnable.
+/// Copy of a clipboard block, if it exists and has a reasonable size.
 unsafe fn bytes(format: u32, limit: usize) -> Option<Vec<u8>> {
     unsafe {
         let memory = HGLOBAL(GetClipboardData(format).ok()?.0);
@@ -384,14 +383,14 @@ unsafe fn bytes(format: u32, limit: usize) -> Option<Vec<u8>> {
     }
 }
 
-/// Format sous lequel la plupart des programmes proposent une image PNG.
+/// Format under which most programs offer a PNG image.
 fn png_format() -> u32 {
     unsafe { RegisterClipboardFormatW(w!("PNG")) }
 }
 
 unsafe fn read_picture() -> Option<Picture> {
     unsafe {
-        // Une marge : la taille du bloc peut dépasser celle de l'image.
+        // Some slack: the block can be larger than the image.
         if let Some(png) = bytes(png_format(), picture::MAX_PNG + 4096)
             && let Some(png) = picture::trim_png(&png)
         {
@@ -418,7 +417,7 @@ unsafe fn read_text() -> Option<String> {
     }
 }
 
-/// Des fichiers d'abord, sinon du texte, sinon une image.
+/// Files first, otherwise text, otherwise an image.
 fn read(window: HWND, images: bool) -> Option<DesktopEvent> {
     let _clipboard = Clipboard::open(window)?;
     if is_private() {
@@ -459,7 +458,7 @@ fn read(window: HWND, images: bool) -> Option<DesktopEvent> {
     }
 }
 
-/// Copie des octets dans un bloc que le presse-papiers prendra en charge.
+/// Copies bytes into a block that the clipboard will take ownership of.
 unsafe fn global(bytes: &[u8]) -> Result<HANDLE> {
     unsafe {
         let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len())?;
@@ -489,7 +488,7 @@ fn write(window: HWND, content: Content<'_>) -> Result<()> {
                 SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(global(&bytes)?))?;
             }
             Content::Files(files) => {
-                // En-tête DROPFILES, puis les chemins séparés et terminés par zéro.
+                // DROPFILES header, then the paths, zero-separated and zero-terminated.
                 let header = DROPFILES {
                     pFiles: size_of::<DROPFILES>() as u32,
                     fWide: true.into(),
@@ -517,7 +516,7 @@ fn write(window: HWND, content: Content<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Revient à `window` et y envoie Ctrl+V.
+/// Goes back to `window` and sends Ctrl+V to it.
 pub fn paste_into(window: isize) {
     let window = HWND(window as *mut _);
     unsafe {
@@ -526,14 +525,14 @@ pub fn paste_into(window: isize) {
         }
     }
     std::thread::sleep(std::time::Duration::from_millis(80));
-    // Ne rien envoyer si le retour a échoué : le texte irait ailleurs.
+    // Send nothing if going back failed: the text would end up elsewhere.
     if unsafe { GetForegroundWindow() } == window {
         inject::paste();
     }
 }
 
-/// Position du pointeur et zone de travail de son écran : (x, y, gauche, haut,
-/// droite, bas), en pixels réels.
+/// Pointer position and work area of its screen: (x, y, left, top, right,
+/// bottom), in physical pixels.
 pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     let mut point = POINT::default();
     let mut info = MONITORINFO {
@@ -575,16 +574,16 @@ fn shell(file: &str, arguments: Option<&str>) -> bool {
             SW_SHOWNORMAL,
         )
     };
-    // ShellExecute signale un échec par une valeur inférieure ou égale à 32.
+    // ShellExecute reports a failure with a value of 32 or less.
     result.0 as isize > 32
 }
 
-/// Ouvre un fichier, un dossier, un raccourci ou une adresse web.
+/// Opens a file, folder, shortcut or web address.
 pub fn open_target(target: &str) -> bool {
     shell(target, None)
 }
 
-/// Montre un fichier dans l'Explorateur.
+/// Shows a file in Explorer.
 pub fn reveal(path: &str) -> bool {
     shell("explorer.exe", Some(&format!("/select,\"{path}\"")))
 }

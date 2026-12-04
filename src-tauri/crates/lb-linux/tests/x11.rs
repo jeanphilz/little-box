@@ -1,5 +1,5 @@
-//! Essai de bout en bout sur un serveur X : voir `docker/essais-x11.sh`. Ignoré
-//! par défaut, car il prend le presse-papiers et les raccourcis de la session.
+//! End-to-end test on an X server: see `docker/x11-tests.sh`. Ignored by
+//! default, because it takes over the session's clipboard and shortcuts.
 #![cfg(target_os = "linux")]
 
 use std::io::Write;
@@ -22,7 +22,7 @@ fn run(program: &str, arguments: &[&str]) -> Vec<u8> {
     output.stdout
 }
 
-/// `xclip` reste propriétaire du presse-papiers tant qu'un autre ne le prend pas.
+/// `xclip` keeps owning the clipboard until someone else takes it.
 fn offer(kind: &str, data: &[u8]) {
     let mut child = Command::new("xclip")
         .args(["-selection", "clipboard", "-t", kind, "-i"])
@@ -40,17 +40,17 @@ fn clipboard(kind: &str) -> Vec<u8> {
 }
 
 fn next(events: &Receiver<DesktopEvent>) -> DesktopEvent {
-    events.recv_timeout(PATIENCE).expect("aucun événement")
+    events.recv_timeout(PATIENCE).expect("no event")
 }
 
 fn silence(events: &Receiver<DesktopEvent>) {
     std::thread::sleep(Duration::from_millis(600));
     let seen = events.try_recv();
-    assert!(seen.is_err(), "événement inattendu : {seen:?}");
+    assert!(seen.is_err(), "unexpected event: {seen:?}");
 }
 
 #[test]
-#[ignore = "demande un serveur X"]
+#[ignore = "needs an X server"]
 fn the_desktop_functions_work_on_an_x_server() {
     let (sender, events) = channel();
     let desktop = Desktop::start(Box::new(move |event| {
@@ -58,14 +58,14 @@ fn the_desktop_functions_work_on_an_x_server() {
     }))
     .unwrap();
     let settings = DesktopSettings {
-        // Alt+Maj+V et Super+Espace.
+        // Alt+Shift+V and Super+Space.
         clipboard: Some(vec![0x38, 0x2A, 0x2F]),
         launcher: Some(vec![0x15B, 0x39]),
         images: true,
     };
     assert_eq!(desktop.configure(&settings), []);
 
-    // Raccourcis, aussi avec le verrouillage des majuscules.
+    // Shortcuts, also with Caps Lock on.
     run("xdotool", &["key", "alt+shift+v"]);
     assert!(matches!(
         next(&events),
@@ -84,12 +84,12 @@ fn the_desktop_functions_work_on_an_x_server() {
     ));
     run("xdotool", &["key", "alt+v"]);
     silence(&events);
-    // Reprendre les réglages ne perd pas les raccourcis.
+    // Applying the settings again does not lose the shortcuts.
     assert_eq!(desktop.configure(&settings), []);
     run("xdotool", &["key", "alt+shift+v"]);
     assert!(matches!(next(&events), DesktopEvent::Shortcut { .. }));
 
-    // Copies faites par un autre programme.
+    // Copies made by another program.
     offer("UTF8_STRING", "bonjour é".as_bytes());
     match next(&events) {
         DesktopEvent::Copied { text, files, .. } => {
@@ -117,16 +117,16 @@ fn the_desktop_functions_work_on_an_x_server() {
         other => panic!("{other:?}"),
     }
 
-    // Un mot de passe marqué par son gestionnaire n'est pas retenu.
+    // A password marked by its manager is not kept.
     let mut secrets = arboard::Clipboard::new().unwrap();
     secrets
         .set()
         .exclude_from_history()
-        .text("mot de passe")
+        .text("password")
         .unwrap();
     silence(&events);
 
-    // Nos copies, relues par un autre programme.
+    // Our copies, read back by another program.
     assert!(desktop.copy(Content::Text("recollé")));
     assert_eq!(clipboard("UTF8_STRING"), "recollé".as_bytes());
     assert!(desktop.copy(Content::Image {
@@ -142,31 +142,31 @@ fn the_desktop_functions_work_on_an_x_server() {
     let list = String::from_utf8(clipboard("text/uri-list")).unwrap();
     assert!(list.contains("file:///etc/hostname"), "{list}");
 
-    // Plus de surveillance une fois la fonction coupée. On écarte d'abord ce
-    // que nos propres copies ont signalé.
+    // No more watching once the feature is turned off. First discard what our
+    // own copies reported.
     std::thread::sleep(Duration::from_millis(600));
     while events.try_recv().is_ok() {}
     desktop.configure(&DesktopSettings::default());
-    offer("UTF8_STRING", b"apres");
+    offer("UTF8_STRING", b"after");
     silence(&events);
     run("xdotool", &["key", "alt+shift+v"]);
     silence(&events);
 
     pasting_goes_to_the_given_window();
 
-    // Écran, disposition et Corbeille.
+    // Screen, layout and Trash.
     let (_, _, left, top, right, bottom) = lb_linux::cursor_area();
     assert!(right - left > 600 && bottom - top > 400, "{right} {bottom}");
     assert_eq!(lb_linux::key_chars(&[0x2F]), [(0x2F, 'v')]);
     let file = std::path::PathBuf::from(std::env::var("HOME").unwrap())
-        .join(format!("lb-essai-{}.txt", std::process::id()));
+        .join(format!("lb-test-{}.txt", std::process::id()));
     std::fs::write(&file, "x").unwrap();
     assert_eq!(lb_linux::recycle(&file), Ok(()));
     assert!(!file.exists());
     assert!(lb_linux::recycle(&file).is_err());
 }
 
-/// Une fenêtre à nous reçoit-elle Ctrl+V ?
+/// Does a window of ours receive Ctrl+V?
 fn pasting_goes_to_the_given_window() {
     let (connection, screen) = x11rb::connect(None).unwrap();
     let root = connection.setup().roots[screen].root;
@@ -201,5 +201,5 @@ fn pasting_goes_to_the_given_window() {
             None => std::thread::sleep(Duration::from_millis(20)),
         }
     }
-    panic!("Ctrl+V jamais reçu");
+    panic!("Ctrl+V never received");
 }

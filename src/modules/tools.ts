@@ -1,4 +1,4 @@
-// Modules « Presse-papiers » et « Lanceur ».
+// "Clipboard" and "Launcher" modules.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -42,7 +42,7 @@ export function initLauncher() {
   const minimized = element<HTMLInputElement>("launcher-minimized");
 
   renderers.push(() => {
-    folders.placeholder = state.platform.os === "linux" ? "/home/…/Projets" : "D:\\Projets";
+    folders.placeholder = state.platform.os === "linux" ? "/home/…/Projects" : "D:\\Projects";
     enabled.checked = state.config.launcher.enabled;
     folders.value = state.config.launcher.folders.join("\n");
     minimized.checked = state.config.launcher.minimized;

@@ -1,25 +1,25 @@
-//! Dix sons de clavier mécanique, calculés par le code : aucun fichier audio à
-//! distribuer ni licence à vérifier. Un appui est une suite de chocs (bruit très
-//! bref) qui font vibrer quelques résonateurs étroits, comme le boîtier et la
-//! plaque d'un clavier. Un son importé par l'utilisateur porte l'identifiant
-//! `CUSTOM`.
+//! Ten mechanical keyboard sounds, computed by the code: no audio file to ship
+//! and no licence to check. A key press is a series of impacts (very short
+//! noise) that set a few narrow resonators vibrating, like the case and the
+//! plate of a keyboard. A sound imported by the user has the `CUSTOM`
+//! identifier.
 
 use std::f32::consts::TAU;
 
 pub const SAMPLE_RATE: u32 = 44_100;
-/// Légères variantes d'une même touche, pour éviter l'effet mitraillette.
+/// Slight variants of the same key, to avoid the machine-gun effect.
 pub const VARIANTS: usize = 4;
 pub const CUSTOM: &str = "custom";
-/// Durée maximale d'un son importé : deux secondes.
+/// Maximum length of an imported sound: two seconds.
 pub const MAX_CUSTOM_SAMPLES: usize = SAMPLE_RATE as usize * 2;
 
 struct Profile {
     id: &'static str,
-    /// Durée totale en millisecondes.
+    /// Total length in milliseconds.
     ms: f32,
-    /// Chocs : instant (ms), force, extinction (ms).
+    /// Impacts: time (ms), strength, decay (ms).
     hits: &'static [(f32, f32, f32)],
-    /// Résonateurs : fréquence (Hz), finesse, volume.
+    /// Resonators: frequency (Hz), quality factor, volume.
     modes: &'static [(f32, f32, f32)],
 }
 
@@ -96,7 +96,7 @@ pub fn exists(id: &str) -> bool {
     id == CUSTOM || ids().any(|known| known == id)
 }
 
-/// Générateur pseudo-aléatoire minimal, pour un résultat reproductible.
+/// Minimal pseudo-random generator, for a reproducible result.
 fn random(state: &mut u32) -> f32 {
     *state ^= *state << 13;
     *state ^= *state >> 17;
@@ -104,8 +104,9 @@ fn random(state: &mut u32) -> f32 {
     (*state as f32 / u32::MAX as f32) * 2.0 - 1.0
 }
 
-/// Échantillons mono 16 bits à `SAMPLE_RATE`. `release` : le son, plus léger et
-/// plus aigu, d'une touche qui remonte. `None` si le son n'est pas synthétisé.
+/// 16-bit mono samples at `SAMPLE_RATE`. `release`: the sound, lighter and
+/// higher-pitched, of a key coming back up. `None` if the sound is not
+/// synthesised.
 pub fn render(id: &str, variant: usize, release: bool) -> Option<Vec<i16>> {
     let index = PROFILES.iter().position(|profile| profile.id == id)?;
     let profile = &PROFILES[index];
@@ -117,7 +118,7 @@ pub fn render(id: &str, variant: usize, release: bool) -> Option<Vec<i16>> {
 
     let mut seed = 0x9E37_79B9_u32 ^ ((index * VARIANTS + variant % VARIANTS) as u32 + 1);
     let mut excitation = vec![0.0_f32; length];
-    // Au relâchement, un seul choc.
+    // On release, a single impact.
     let hits = if release {
         &profile.hits[..1]
     } else {
@@ -137,14 +138,14 @@ pub fn render(id: &str, variant: usize, release: bool) -> Option<Vec<i16>> {
     let mut samples = vec![0.0_f32; length];
     for &(frequency, quality, volume) in profile.modes {
         let mut filter = Bandpass::new(frequency * pitch, quality);
-        // Les résonateurs étroits laissent passer moins d'énergie.
+        // Narrow resonators let less energy through.
         let gain = volume * quality.sqrt();
         for (sample, &input) in samples.iter_mut().zip(&excitation) {
             *sample += filter.next(input) * gain;
         }
     }
 
-    // Fin à zéro : pas de craquement parasite.
+    // Ends at zero: no stray crackle.
     let fade = length.min(to_samples(8.0));
     for (i, sample) in samples.iter_mut().enumerate() {
         let remaining = length - 1 - i;
@@ -163,7 +164,7 @@ pub fn render(id: &str, variant: usize, release: bool) -> Option<Vec<i16>> {
     )
 }
 
-/// Filtre passe-bande du second ordre.
+/// Second-order band-pass filter.
 #[derive(Clone, Copy)]
 struct Bandpass {
     b0: f32,
@@ -221,7 +222,7 @@ mod tests {
                 for release in [false, true] {
                     let samples = render(id, variant, release).unwrap();
                     let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
-                    assert!(peak > 8_000 && peak < 30_000, "{id} : {peak}");
+                    assert!(peak > 8_000 && peak < 30_000, "{id}: {peak}");
                     assert_eq!(*samples.last().unwrap(), 0, "{id}");
                     assert!(samples.len() < SAMPLE_RATE as usize / 5);
                 }

@@ -1,7 +1,7 @@
 [package]
 name = "little-box"
 version = "0.1.0"
-description = "Boîte à outils clavier légère"
+description = "Lightweight keyboard toolbox"
 authors = ["jp"]
 license = "MIT"
 edition = "2024"
@@ -13,8 +13,8 @@ edition = "2024"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "little_box_lib"
-# Application de bureau seulement : une `staticlib` pèserait des centaines de Mo
-# à chaque build pour rien.
+# Desktop application only: a `staticlib` would weigh hundreds of MB on every
+# build for nothing.
 crate-type = ["rlib"]
 
 [build-dependencies]
@@ -37,7 +37,7 @@ lb-linux = { path = "crates/lb-linux" }
 tauri-plugin-dialog = "2"
 
 
-# Symboles de débogage réduits : le dossier `target` grossit beaucoup moins.
+# Reduced debug symbols: the `target` folder grows much less.
 [profile.dev]
 debug = "line-tables-only"
 

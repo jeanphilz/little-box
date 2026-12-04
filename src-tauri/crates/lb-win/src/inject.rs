@@ -1,4 +1,4 @@
-//! Frappes envoyées par little-box : remplacement d'une lettre et remappage.
+//! Keystrokes sent by little-box: letter replacement and remapping.
 
 use lb_core::keys;
 use lb_core::remap::Stroke;
@@ -8,10 +8,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_NUMLOCK, VK_PAUSE, VK_V,
 };
 
-/// Marque nos remplacements de lettre pour que le hook les ignore.
+/// Marks our letter replacements so that the hook ignores them.
 pub const MAGIC: usize = 0x4C42_4F58;
-/// Marque les touches remappées : le hook les traite comme de vraies frappes
-/// pour les accents, sans les remapper à nouveau.
+/// Marks remapped keys: the hook treats them as real keystrokes for accents,
+/// without remapping them again.
 pub const REMAP_MAGIC: usize = 0x4C42_524D;
 
 fn key(vk: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS, mark: usize) -> INPUT {
@@ -37,8 +37,8 @@ fn send(inputs: &[INPUT]) {
     }
 }
 
-/// Efface un caractère puis écrit `ch`, en un seul envoi pour qu'aucune frappe
-/// ne s'intercale.
+/// Erases one character then types `ch`, in a single send so that no keystroke
+/// can slip in between.
 pub fn replace_last_char(ch: char) {
     let back_scan = unsafe { MapVirtualKeyW(u32::from(VK_BACK.0), MAPVK_VK_TO_VSC) } as u16;
     let mut inputs = vec![
@@ -72,7 +72,7 @@ fn stroke_input(stroke: Stroke) -> INPUT {
     };
     let code = (id & 0xFF) as u16;
     match id {
-        // Pause et Verr. Num partagent un scancode : on les nomme.
+        // Pause and Num Lock share a scancode: they are named explicitly.
         0x45 => key(VK_PAUSE, 0x45, up, REMAP_MAGIC),
         0x145 => key(VK_NUMLOCK, 0x45, up | KEYEVENTF_EXTENDEDKEY, REMAP_MAGIC),
         _ if id & keys::VIRTUAL != 0 => key(VIRTUAL_KEY(code), 0, up, REMAP_MAGIC),
@@ -85,14 +85,14 @@ fn stroke_input(stroke: Stroke) -> INPUT {
     }
 }
 
-/// Envoie les frappes qui remplacent une touche remappée.
+/// Sends the keystrokes that replace a remapped key.
 pub fn send_strokes(strokes: &[Stroke]) {
     let inputs: Vec<INPUT> = strokes.iter().copied().map(stroke_input).collect();
     send(&inputs);
 }
 
-/// Touche sans fonction, envoyée après un raccourci pris par le hook : relâcher
-/// Win ou Alt n'ouvre alors ni le menu Démarrer ni le menu de la fenêtre.
+/// Key with no function, sent after a shortcut taken by the hook: releasing Win
+/// or Alt then opens neither the Start menu nor the window menu.
 pub fn mask() {
     const NEUTRAL: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
     send(&[
@@ -101,7 +101,7 @@ pub fn mask() {
     ]);
 }
 
-/// Ctrl+V, pour coller un élément de l'historique.
+/// Ctrl+V, to paste a history item.
 pub fn paste() {
     let scan = |vk: VIRTUAL_KEY| unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) } as u16;
     let none = KEYBD_EVENT_FLAGS(0);

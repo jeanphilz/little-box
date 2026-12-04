@@ -1,19 +1,19 @@
-//! Raccourcis globaux suivis par le hook clavier, pour passer avant ceux de
-//! Windows : la touche est prise, ainsi que ses répétitions et son relâchement.
+//! Global shortcuts tracked by the keyboard hook, to get in ahead of the
+//! Windows ones: the key is taken, along with its repeats and its release.
 
 use std::collections::HashMap;
 
 use crate::keys;
 
-/// Au-delà, un nouvel appui n'est plus la répétition d'un appui pris : son
-/// relâchement a été perdu (verrouillage, fenêtre élevée). Le délai de
-/// répétition le plus long de Windows est d'une seconde.
+/// Beyond this, a new press is no longer a repeat of a taken press: its
+/// release was lost (lock screen, elevated window). The longest repeat delay
+/// in Windows is one second.
 const REPEAT_GAP_MS: u32 = 1100;
 
 const L: u32 = 0x26;
 const DELETE: [u32; 2] = [0x53, 0x53 | keys::EXTENDED];
 
-/// Modificateurs, côtés gauche et droit confondus. AltGr n'en fait pas partie.
+/// Modifiers, left and right sides alike. AltGr is not one of them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Modifiers {
     pub ctrl: bool,
@@ -25,12 +25,12 @@ pub struct Modifiers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Combo {
     pub modifiers: Modifiers,
-    /// Identifiant de `crate::keys`.
+    /// Identifier from `crate::keys`.
     pub key: u32,
 }
 
 impl Combo {
-    /// `None` si la liste n'est pas un raccourci (voir `keys::is_hotkey`).
+    /// `None` if the list is not a shortcut (see `keys::is_hotkey`).
     pub fn parse(ids: &[u32]) -> Option<Self> {
         if !keys::is_hotkey(ids) {
             return None;
@@ -49,7 +49,7 @@ impl Combo {
         Some(Self { modifiers, key })
     }
 
-    /// Win+L et Ctrl+Alt+Suppr : Windows les garde, quoi qu'on fasse.
+    /// Win+L and Ctrl+Alt+Del: Windows keeps them, whatever we do.
     pub fn is_reserved(&self) -> bool {
         let Modifiers {
             ctrl,
@@ -62,32 +62,32 @@ impl Combo {
     }
 }
 
-/// Code de touche X11 (code du noyau Linux + 8) d'un identifiant de
-/// `crate::keys`, pour les touches qu'un raccourci peut utiliser.
+/// X11 keycode (Linux kernel code + 8) of a `crate::keys` identifier, for the
+/// keys a shortcut can use.
 pub fn x_keycode(id: u32) -> Option<u8> {
     let code = match id {
-        // Le noyau reprend les scancodes pour le bloc principal.
+        // The kernel reuses the scancodes for the main block.
         0x01..=0x44 | 0x47..=0x53 | 0x56..=0x58 => id,
         0x45 => 119,  // Pause
-        0x46 => 70,   // Arrêt défil.
-        0x145 => 69,  // Verr. num.
-        0x11C => 96,  // Entrée du pavé
-        0x11D => 97,  // Ctrl droit
-        0x135 => 98,  // / du pavé
-        0x137 => 99,  // Impr. écran
-        0x138 => 100, // Alt droit
-        0x147 => 102, // Origine
-        0x148 => 103, // Haut
-        0x149 => 104, // Page précédente
-        0x14B => 105, // Gauche
-        0x14D => 106, // Droite
-        0x14F => 107, // Fin
-        0x150 => 108, // Bas
-        0x151 => 109, // Page suivante
-        0x152 => 110, // Insertion
-        0x153 => 111, // Suppression
-        0x15B => 125, // Super gauche
-        0x15C => 126, // Super droit
+        0x46 => 70,   // Scroll Lock
+        0x145 => 69,  // Num Lock
+        0x11C => 96,  // Keypad Enter
+        0x11D => 97,  // Right Ctrl
+        0x135 => 98,  // Keypad /
+        0x137 => 99,  // Print Screen
+        0x138 => 100, // Right Alt
+        0x147 => 102, // Home
+        0x148 => 103, // Up
+        0x149 => 104, // Page Up
+        0x14B => 105, // Left
+        0x14D => 106, // Right
+        0x14F => 107, // End
+        0x150 => 108, // Down
+        0x151 => 109, // Page Down
+        0x152 => 110, // Insert
+        0x153 => 111, // Delete
+        0x15B => 125, // Left Super
+        0x15C => 126, // Right Super
         0x15D => 127, // Menu
         _ => return None,
     };
@@ -96,34 +96,34 @@ pub fn x_keycode(id: u32) -> Option<u8> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Match {
-    /// La touche ne nous concerne pas.
+    /// The key does not concern us.
     Pass,
-    /// Répétition ou relâchement d'une touche prise : l'avaler.
+    /// Repeat or release of a taken key: swallow it.
     Swallow,
-    /// Raccourci reconnu : l'avaler et lancer l'action portant ce numéro.
+    /// Shortcut recognised: swallow it and run the action with this number.
     Trigger(usize),
 }
 
 #[derive(Debug, Default)]
 pub struct Matcher {
     combos: Vec<(usize, Combo)>,
-    /// Touches prises, avec l'heure de leur dernier appui.
+    /// Taken keys, with the time of their last press.
     taken: HashMap<u32, u32>,
 }
 
 impl Matcher {
-    /// Les touches déjà prises le restent jusqu'à leur relâchement.
+    /// Keys already taken stay so until they are released.
     pub fn set(&mut self, combos: Vec<(usize, Combo)>) {
         self.combos = combos;
     }
 
-    /// Vrai si le hook n'a rien à surveiller.
+    /// True if the hook has nothing to watch.
     pub fn is_idle(&self) -> bool {
         self.combos.is_empty() && self.taken.is_empty()
     }
 
-    /// `time` est l'horloge de l'événement, en millisecondes. `modifiers` n'est
-    /// appelé que si la touche termine un raccourci.
+    /// `time` is the event clock, in milliseconds. `modifiers` is only called if
+    /// the key completes a shortcut.
     pub fn key(
         &mut self,
         key: u32,
@@ -184,7 +184,7 @@ mod tests {
         let mut m = matcher();
         assert_eq!(m.key(V, true, 0, win), Match::Trigger(7));
         assert_eq!(m.key(V, true, 500, win), Match::Swallow);
-        // Win relâché avant V : la répétition ne doit rien écrire.
+        // Win released before V: the repeat must not type anything.
         assert_eq!(m.key(V, true, 530, Modifiers::default), Match::Swallow);
         assert_eq!(m.key(V, false, 560, Modifiers::default), Match::Swallow);
         assert_eq!(m.key(V, true, 600, Modifiers::default), Match::Pass);
@@ -223,15 +223,15 @@ mod tests {
     #[test]
     fn keycodes_for_x11() {
         assert_eq!(x_keycode(V), Some(55));
-        assert_eq!(x_keycode(0x39), Some(65), "Espace");
+        assert_eq!(x_keycode(0x39), Some(65), "Space");
         assert_eq!(x_keycode(0x15B), Some(133), "Super");
-        assert_eq!(x_keycode(0x148), Some(111), "Haut");
+        assert_eq!(x_keycode(0x148), Some(111), "Up");
         assert_eq!(x_keycode(0x999), None);
     }
 
     #[test]
     fn invalid_and_reserved_combos() {
-        assert!(Combo::parse(&[0x2A, 0x2F]).is_none(), "Maj seule");
+        assert!(Combo::parse(&[0x2A, 0x2F]).is_none(), "Shift alone");
         assert!(Combo::parse(&[0x2F]).is_none());
         assert!(Combo::parse(&[0x15B, 0x26]).unwrap().is_reserved());
         assert!(Combo::parse(&[0x1D, 0x38, 0x153]).unwrap().is_reserved());

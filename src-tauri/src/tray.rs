@@ -1,4 +1,4 @@
-//! Icône de la zone de notification.
+//! Notification area icon.
 
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -10,19 +10,19 @@ use crate::i18n;
 use crate::memory::{self, MemoryState};
 use crate::settings::{self, AppState};
 
-/// Entrées à retraduire ou à cocher quand les réglages changent.
+/// Entries to retranslate or to check when the settings change.
 struct Items {
     settings: MenuItem<Wry>,
     accents: CheckMenuItem<Wry>,
-    /// Interrupteur de secours si une règle gêne la frappe.
+    /// Emergency switch if a rule gets in the way of typing.
     remap: CheckMenuItem<Wry>,
     profile: CheckMenuItem<Wry>,
     resume: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
-/// Depuis le menu, le profil épargne l'application utilisée. Sous Wayland on
-/// ne peut pas la connaître : il se déclenche alors depuis la fenêtre.
+/// From the menu, the profile spares the application in use. On Wayland it
+/// cannot be known: the profile is then triggered from the window.
 fn knows_foreground() -> bool {
     #[cfg(target_os = "linux")]
     return !crate::desktop::is_wayland();
@@ -56,7 +56,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let above = PredefinedMenuItem::separator(app)?;
     let below = PredefinedMenuItem::separator(app)?;
     let mut entries: Vec<&dyn IsMenuItem<Wry>> = vec![&open];
-    // Les modules clavier n'existent que sous Windows.
+    // The keyboard modules only exist on Windows.
     if cfg!(windows) {
         entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap]);
     }
@@ -120,7 +120,7 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     refresh_memory(app);
 }
 
-/// Profil utilisable seulement s'il contient quelque chose.
+/// Profile usable only if it contains something.
 pub fn refresh_memory(app: &AppHandle) {
     let (Some(items), Some(state), Some(settings)) = (
         app.try_state::<Items>(),

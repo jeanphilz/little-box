@@ -1,4 +1,4 @@
-// État partagé entre les modules et échanges avec l'application.
+// State shared between modules, and exchanges with the application.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -57,11 +57,11 @@ export interface Config {
   };
 }
 
-/** Ce qui change d'un système à l'autre. */
+/** What differs from one system to another. */
 export interface Platform {
   os: "windows" | "linux";
   wayland: boolean;
-  /** Commande à donner à un raccourci créé dans le système. */
+  /** Command to give to a shortcut created in the system settings. */
   command: string;
 }
 
@@ -74,7 +74,7 @@ export interface SettingsState {
   sounds: string[];
   customSound: boolean;
   refused: string[];
-  /** Raccourcis que little-box prend à Windows. */
+  /** Shortcuts that little-box takes over from Windows. */
   overridden: string[];
   quickAccent: boolean;
   version: string;
@@ -83,7 +83,7 @@ export interface SettingsState {
 
 export const state = {} as SettingsState;
 
-/** Chaque module redessine ses contrôles après un changement. */
+/** Each module redraws its controls after a change. */
 export const renderers: (() => void)[] = [];
 
 export function element<T extends HTMLElement>(id: string): T {
@@ -111,7 +111,7 @@ export function applyAppearance(config: Config) {
 
 darkSystem.addEventListener("change", () => state.config && applyAppearance(state.config));
 
-/** Montre ce qui concerne ce système et cette session :
+/** Shows what applies to this system and this session:
     `data-platform="windows|linux"`, `data-session="wayland|direct"`. */
 function showPlatform({ os, wayland, command }: Platform) {
   for (const node of document.querySelectorAll<HTMLElement>("[data-platform]")) {

@@ -1,4 +1,4 @@
-// Module « Accents » : réglages et aperçu de la fenêtre.
+// "Accents" module: settings and popup preview.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -72,7 +72,7 @@ export function initAccents() {
     return result;
   }
 
-  // Les langues cochées d'abord, dans leur ordre de priorité.
+  // Checked languages first, in their order of priority.
   function renderLanguages() {
     const selected = accents().languages;
     const ordered = [
@@ -130,7 +130,7 @@ export function initAccents() {
     renderPreview();
   });
 
-  // Pendant le glissement : l'aperçu suit ; au relâchement : on enregistre.
+  // While dragging, the preview follows; on release, the value is saved.
   for (const slider of [hold, autoHideSecs, scale]) {
     slider.addEventListener("input", showValues);
     slider.addEventListener("change", () => {

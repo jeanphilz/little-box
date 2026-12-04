@@ -3,11 +3,11 @@ name = "lb-core"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Logique de little-box, indépendante du système d'exploitation"
+description = "little-box logic, independent of the operating system"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-# Images du presse-papiers (déjà utilisée par Tauri).
+# Clipboard images (Tauri already uses this crate).
 png = "0.18"
 
 [dev-dependencies]

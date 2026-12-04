@@ -1,5 +1,5 @@
-// Touches envoyées par l'application pendant un test ou la saisie d'une règle.
-// Un seul destinataire à la fois.
+// Keys sent by the application during a test or while a rule is being recorded.
+// Only one recipient at a time.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -10,7 +10,7 @@ import { state } from "./state";
 export interface KeyEvent {
   key: number;
   pressed: boolean;
-  /** Horloge du système, en millisecondes. */
+  /** System clock, in milliseconds. */
   time: number;
 }
 
@@ -18,13 +18,13 @@ let handler: ((event: KeyEvent) => void) | null = null;
 
 listen<KeyEvent>("key", (event) => handler?.(event.payload));
 
-/** Sous Linux, pas de hook clavier : la page lit elle-même les touches qu'elle
-    reçoit, ce qui suffit pour saisir un raccourci. */
+/** No keyboard hook on Linux: the page itself reads the keys it receives,
+    which is enough to record a shortcut. */
 let release: (() => void) | null = null;
 
 function capturePage() {
   const send = (event: KeyboardEvent) => {
-    // AltGr écrit des caractères : ce n'est pas la touche Alt.
+    // AltGr types characters: it is not the Alt key.
     const key = event.key === "AltGraph" ? undefined : PAGE_CODES[event.code];
     event.preventDefault();
     event.stopPropagation();

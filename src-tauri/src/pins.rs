@@ -1,5 +1,5 @@
-//! Éléments épinglés du presse-papiers : la liste dans `pinned-clips.json`, une
-//! image par fichier dans `pinned-images`. Rien d'autre n'est écrit sur disque.
+//! Pinned clipboard items: the list in `pinned-clips.json`, one image per file
+//! in `pinned-images`. Nothing else is written to disk.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ pub fn load(folder: &Path) -> Vec<Item> {
         .into_iter()
         .filter_map(|mut item| {
             if let Some(picture) = &mut item.image {
-                // Fichier perdu ou anormal : l'élément disparaît.
+                // Lost or abnormal file: the item disappears.
                 let png = fs::read(image(folder, item.id)).ok()?;
                 if png.len() > MAX_PNG {
                     return None;
@@ -43,7 +43,7 @@ pub fn load(folder: &Path) -> Vec<Item> {
         .collect()
 }
 
-/// Écrit les éléments épinglés et efface les images qui ne le sont plus.
+/// Writes the pinned items and deletes the images that are no longer pinned.
 pub fn save(folder: &Path, pinned: &[Item]) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let mut kept = HashSet::new();
@@ -77,7 +77,7 @@ mod tests {
         let _ = fs::remove_dir_all(&folder);
         let mut history = History::default();
         history.push_image(vec![7; 20], 2, 3, 10);
-        history.push("texte".into(), vec![], 10);
+        history.push("text".into(), vec![], 10);
         for id in history.items().iter().map(|i| i.id).collect::<Vec<_>>() {
             history.toggle_pin(id);
         }

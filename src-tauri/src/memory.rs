@@ -1,7 +1,7 @@
-//! Module « Mémoire » : pause, mode efficacité, fermeture, profil « petit PC »
-//! et services. Tout changement est noté dans un journal avant d'être fait, pour
-//! pouvoir être défait en quittant, ou par un petit processus de surveillance si
-//! little-box s'arrête brutalement.
+//! "Memory" module: pause, efficiency mode, closing, "low-end PC" profile and
+//! services. Every change is written to a journal before being made, so that it
+//! can be undone on quitting, or by a small watchdog process if little-box stops
+//! abruptly.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -18,16 +18,16 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::desktop;
 use crate::settings::{self, AppState};
 
-/// Attente de l'arrêt d'un service après la commande.
+/// How long to wait for a service to stop after the command.
 const SERVICE_WAIT: Duration = Duration::from_secs(10);
 
 pub struct MemoryState {
     path: PathBuf,
     journal: Mutex<Journal>,
     watcher: Mutex<Option<Child>>,
-    /// Noms lisibles, par chemin de programme.
+    /// Readable names, by program path.
     names: Mutex<HashMap<String, String>>,
-    /// Un seul passage de profil ou de services à la fois.
+    /// Only one profile or services switch at a time.
     switching: Mutex<()>,
 }
 
@@ -46,7 +46,7 @@ fn load(path: &Path) -> Journal {
         .unwrap_or_default()
 }
 
-/// Écriture atomique ; un journal vide n'a pas de fichier.
+/// Atomic write; an empty journal has no file.
 fn store(path: &Path, journal: &Journal) -> io::Result<()> {
     if journal.is_empty() {
         return match fs::remove_file(path) {
@@ -62,8 +62,8 @@ fn store(path: &Path, journal: &Journal) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
-/// Remet les applications en marche. Les services restent arrêtés : les relancer
-/// demanderait une autorisation, et un redémarrage de l'ordinateur s'en charge.
+/// Gets the applications running again. Services stay stopped: restarting them
+/// would require an authorization, and rebooting the computer takes care of it.
 fn release_apps(journal: &mut Journal) {
     for mark in std::mem::take(&mut journal.paused).into_values().flatten() {
         desktop::resume(mark);
@@ -77,8 +77,8 @@ fn release_apps(journal: &mut Journal) {
     journal.profile = None;
 }
 
-/// Reprise à partir du seul fichier : au démarrage, après un arrêt brutal et à
-/// la désinstallation.
+/// Recovery from the file alone: at startup, after an abrupt stop and on
+/// uninstall.
 pub fn recover(path: &Path) {
     let mut journal = load(path);
     if journal.is_empty() {
@@ -86,11 +86,11 @@ pub fn recover(path: &Path) {
     }
     release_apps(&mut journal);
     if let Err(error) = store(path, &journal) {
-        eprintln!("journal de la mémoire : {error}");
+        eprintln!("memory journal: {error}");
     }
 }
 
-/// Processus de surveillance : attend la fin de little-box, puis reprend tout.
+/// Watchdog process: waits for little-box to end, then resumes everything.
 pub fn watch(arguments: &[String]) {
     let [pid, started, path] = arguments else {
         return;
@@ -118,7 +118,7 @@ impl MemoryState {
         store(&self.path, journal).map_err(|error| error.to_string())
     }
 
-    /// Lance la surveillance avant la première pause.
+    /// Starts the watchdog before the first pause.
     fn guard(&self) -> Result<(), String> {
         let mut watcher = lock(&self.watcher);
         if let Some(child) = watcher.as_mut()
@@ -149,7 +149,7 @@ impl MemoryState {
             .clone()
     }
 
-    /// (quelque chose est en pause ou ralenti, le profil est actif).
+    /// (something is paused or slowed down, the profile is active).
     pub fn summary(&self) -> (bool, bool) {
         let journal = lock(&self.journal);
         (
@@ -165,7 +165,7 @@ impl MemoryState {
         self.guard()?;
         let mut journal = lock(&self.journal);
         let known = journal.paused.entry(app.id.clone()).or_default();
-        // Une seconde pause demanderait une seconde reprise.
+        // A second pause would require a second resume.
         let new: Vec<Mark> = app
             .processes
             .iter()
@@ -173,7 +173,7 @@ impl MemoryState {
             .filter(|mark| !known.contains(mark))
             .collect();
         known.extend(&new);
-        // Noté avant d'agir.
+        // Written down before acting.
         self.save(&journal)?;
         let failed: Vec<Mark> = new
             .iter()
@@ -234,12 +234,12 @@ impl MemoryState {
         let mut journal = lock(&self.journal);
         release_apps(&mut journal);
         if let Err(error) = self.save(&journal) {
-            eprintln!("journal de la mémoire : {error}");
+            eprintln!("memory journal: {error}");
         }
     }
 
-    /// Arrête les services choisis qui tournent, ou relance ceux que little-box
-    /// a arrêtés.
+    /// Stops the chosen services that are running, or restarts those that
+    /// little-box stopped.
     fn switch_services(&self, stop: bool, chosen: &[String]) -> Result<(), String> {
         if stop {
             let wanted: Vec<&str> = desktop::SERVICES
@@ -267,7 +267,7 @@ impl MemoryState {
                 std::thread::sleep(Duration::from_millis(500));
                 left = desktop::running_services(&running);
             }
-            // Ceux qui tournent encore n'ont pas à être relancés.
+            // Those still running do not need to be restarted.
             let mut journal = lock(&self.journal);
             journal
                 .services
@@ -280,7 +280,7 @@ impl MemoryState {
                 Err(format!("still running: {}", left.join(", ")))
             }
         } else {
-            // Seuls les noms de notre liste sont passés à la commande.
+            // Only names from our list are passed to the command.
             let stopped = lock(&self.journal).services.clone();
             let names: Vec<&str> = desktop::SERVICES
                 .iter()
@@ -322,7 +322,7 @@ pub struct Row {
 pub struct Service {
     id: &'static str,
     running: bool,
-    /// Arrêté par little-box, à relancer.
+    /// Stopped by little-box, to be restarted.
     stopped: bool,
 }
 
@@ -334,7 +334,7 @@ pub struct Snapshot {
     apps: Vec<Row>,
     services: Vec<Service>,
     profile_active: bool,
-    /// Des applications sont en pause ou ralenties.
+    /// Some applications are paused or slowed down.
     changed: bool,
 }
 
@@ -346,7 +346,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
     let mut journal = lock(&state.journal);
     let before = journal.clone();
     journal.prune(&alive);
-    // Un service relancé entre-temps (redémarrage, Windows) n'est plus à relancer.
+    // A service started again meanwhile (reboot, Windows) no longer needs to be.
     let stopped: Vec<&str> = journal.services.iter().map(String::as_str).collect();
     let back: Vec<String> = desktop::running_services(&stopped)
         .into_iter()
@@ -362,7 +362,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
     if *journal != before
         && let Err(error) = state.save(&journal)
     {
-        eprintln!("journal de la mémoire : {error}");
+        eprintln!("memory journal: {error}");
     }
 
     let mut rows: Vec<Row> = apps
@@ -378,8 +378,8 @@ fn snapshot(app: &AppHandle) -> Snapshot {
             accessible: app.accessible,
         })
         .collect();
-    // Une application en pause dont les processus se regroupent autrement doit
-    // rester visible pour pouvoir être reprise.
+    // A paused application whose processes get grouped differently must stay
+    // visible so that it can be resumed.
     for id in journal.paused.keys() {
         if rows.iter().all(|row| row.id != *id) {
             rows.push(Row {
@@ -415,7 +415,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
     }
 }
 
-/// Prévient le menu de l'icône et la page ouverte.
+/// Notifies the icon menu and the open page.
 fn announce(app: &AppHandle) {
     crate::tray::refresh_memory(app);
     let _ = app.emit_to(settings::WINDOW, "memory-changed", ());
@@ -435,7 +435,7 @@ pub async fn memory_state(app: AppHandle) -> Result<Snapshot, String> {
     blocking(app, snapshot).await
 }
 
-/// `action` : « pause », « resume », « slow », « speed » ou « close ».
+/// `action`: "pause", "resume", "slow", "speed" or "close".
 #[tauri::command]
 pub async fn memory_app(app: AppHandle, id: String, action: String) -> Result<(), String> {
     blocking(app, move |app| {
@@ -470,16 +470,16 @@ pub async fn memory_resume_all(app: AppHandle) -> Result<(), String> {
 
 #[derive(Default, Serialize)]
 pub struct Outcome {
-    /// Applications laissées : au premier plan.
+    /// Applications left alone: in the foreground.
     busy: Vec<String>,
-    /// Applications impossibles à mettre en pause.
+    /// Applications that could not be paused.
     failed: Vec<String>,
-    /// Erreur des services (« cancelled » si l'autorisation est refusée).
+    /// Services error ("cancelled" if the authorization is refused).
     services: Option<String>,
 }
 
-/// Active ou désactive le profil. Depuis le menu de l'icône, l'application que
-/// l'utilisateur est en train d'utiliser est laissée en marche.
+/// Turns the profile on or off. From the icon menu, the application the user is
+/// currently using is left running.
 fn switch_profile(app: &AppHandle, on: bool, from_menu: bool) -> Outcome {
     let state = app.state::<MemoryState>();
     let _one_at_a_time = lock(&state.switching);
@@ -512,7 +512,7 @@ fn switch_profile(app: &AppHandle, on: bool, from_menu: bool) -> Outcome {
         let paused = lock(&state.journal).profile.take().unwrap_or_default();
         for id in paused {
             if let Err(error) = state.resume(&id) {
-                eprintln!("{id} : {error}");
+                eprintln!("{id}: {error}");
             }
         }
         if !lock(&state.journal).services.is_empty() {
@@ -521,7 +521,7 @@ fn switch_profile(app: &AppHandle, on: bool, from_menu: bool) -> Outcome {
     }
     let journal = lock(&state.journal);
     if let Err(error) = state.save(&journal) {
-        eprintln!("journal de la mémoire : {error}");
+        eprintln!("memory journal: {error}");
     }
     drop(journal);
     announce(app);
@@ -533,7 +533,7 @@ pub async fn memory_profile(app: AppHandle, on: bool) -> Result<Outcome, String>
     blocking(app, move |app| switch_profile(app, on, false)).await
 }
 
-/// Relance les services restés arrêtés (autorisation refusée la première fois).
+/// Restarts the services left stopped (authorization refused the first time).
 #[tauri::command]
 pub async fn memory_restart_services(app: AppHandle) -> Result<(), String> {
     blocking(app, |app| {
@@ -546,10 +546,10 @@ pub async fn memory_restart_services(app: AppHandle) -> Result<(), String> {
     .await?
 }
 
-/// Entrées du menu de l'icône.
+/// Entries of the icon menu.
 pub fn toggle_profile(app: &AppHandle) {
     let app = app.clone();
-    // La demande d'autorisation bloquerait le menu.
+    // The authorization request would block the menu.
     std::thread::spawn(move || {
         let active = app.state::<MemoryState>().summary().1;
         switch_profile(&app, !active, true);

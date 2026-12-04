@@ -1,5 +1,5 @@
-//! Lecture des sons de clavier avec XAudio2, dans un thread à part : le hook ne
-//! fait qu'envoyer une demande. Rien n'est ouvert tant qu'aucun son n'est joué.
+//! Keyboard sound playback with XAudio2, on a separate thread: the hook only
+//! sends a request. Nothing is opened until a sound is played.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
@@ -14,34 +14,34 @@ use windows::Win32::Media::Audio::{AudioCategory_SoundEffects, WAVE_FORMAT_PCM, 
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::core::{PCWSTR, Result};
 
-/// Sons pouvant se chevaucher (frappe rapide).
+/// Sounds that can overlap (fast typing).
 const VOICES: usize = 8;
-/// Silence après lequel le moteur audio est mis en pause.
+/// Silence after which the audio engine is paused.
 const PAUSE_AFTER: Duration = Duration::from_secs(5);
-/// Silence après lequel tout est libéré. La sortie audio est alors rouverte au
-/// son suivant, sur le périphérique par défaut du moment.
+/// Silence after which everything is released. The audio output is then reopened
+/// on the next sound, on whatever is the default device at that time.
 const CLOSE_AFTER: Duration = Duration::from_secs(60);
 const NTDDI_WIN10: u32 = 0x0A00_0000;
 
 enum Command {
-    /// Son et volume (0 à 100) des prochaines frappes.
+    /// Sound and volume (0 to 100) of the next keystrokes.
     Select(String, u32),
     Key {
         release: bool,
     },
     Preview(String, u32),
-    /// Échantillons du son importé.
+    /// Samples of the imported sound.
     Custom(Vec<i16>),
 }
 
-/// Poignée du thread audio. La dernière copie détruite l'arrête.
+/// Handle of the audio thread. Dropping the last copy stops it.
 #[derive(Clone)]
 pub struct Player(Sender<Command>);
 
 impl Player {
     pub fn spawn() -> Self {
         let (sender, receiver) = channel();
-        // Sans thread, les envois échouent en silence : pas de son, rien d'autre.
+        // Without a thread, sends fail silently: no sound, nothing else.
         let _ = std::thread::Builder::new()
             .name("lb-audio".into())
             .spawn(move || run(receiver));
@@ -60,13 +60,13 @@ impl Player {
         let _ = self.0.send(Command::Key { release });
     }
 
-    /// Écoute d'un son avant de le choisir.
+    /// Previews a sound before choosing it.
     pub fn preview(&self, sound: &str, volume: u32) {
         let _ = self.0.send(Command::Preview(sound.into(), volume));
     }
 }
 
-/// Échantillons d'un son : variantes à l'appui puis au relâchement.
+/// Samples of a sound: variants on press, then on release.
 struct Bank {
     sound: String,
     press: Vec<Vec<i16>>,
@@ -74,7 +74,7 @@ struct Bank {
 }
 
 impl Bank {
-    /// Le son importé : tel quel à l'appui, atténué au relâchement.
+    /// The imported sound: as is on press, quieter on release.
     fn custom(samples: Vec<i16>) -> Option<Self> {
         if samples.is_empty() {
             return None;
@@ -159,11 +159,11 @@ impl Output {
         }
     }
 
-    /// `samples` doit vivre aussi longtemps que `self`.
+    /// `samples` must live as long as `self`.
     fn play(&mut self, samples: &[i16], volume: u32) -> Result<()> {
         let voice = &self.voices[self.next];
         self.next = (self.next + 1) % self.voices.len();
-        // Courbe quadratique : plus naturelle à l'oreille qu'un volume linéaire.
+        // Quadratic curve: more natural to the ear than a linear volume.
         let level = (volume.min(100) as f32 / 100.0).powi(2);
         let buffer = XAUDIO2_BUFFER {
             Flags: XAUDIO2_END_OF_STREAM,
@@ -194,7 +194,7 @@ impl Output {
 
 impl Drop for Output {
     fn drop(&mut self) {
-        // DestroyVoice attend que la voix n'utilise plus ses échantillons.
+        // DestroyVoice waits until the voice no longer uses its samples.
         unsafe {
             for voice in self.voices.drain(..) {
                 voice.DestroyVoice();
@@ -207,7 +207,7 @@ impl Drop for Output {
 struct State {
     sound: String,
     volume: u32,
-    // L'ordre compte : la sortie est détruite avant les échantillons qu'elle lit.
+    // Order matters: the output is destroyed before the samples it reads.
     output: Option<Output>,
     banks: Vec<Bank>,
     custom: Option<Bank>,
@@ -223,7 +223,7 @@ impl State {
                 let Some(bank) = Bank::new(sound) else {
                     return;
                 };
-                // Deux sons au plus en mémoire : le choisi et le dernier écouté.
+                // At most two sounds in memory: the chosen one and the last previewed.
                 if self.banks.len() >= 2 {
                     self.output = None;
                     self.banks.remove(0);
@@ -234,7 +234,7 @@ impl State {
         };
         if self.output.is_none() {
             self.output = Output::open()
-                .inspect_err(|error| eprintln!("Sortie audio : {error}"))
+                .inspect_err(|error| eprintln!("Audio output: {error}"))
                 .ok();
         }
         let Some(output) = &mut self.output else {
@@ -246,8 +246,8 @@ impl State {
         let list = if release { &bank.release } else { &bank.press };
         self.count = self.count.wrapping_add(1);
         if let Err(error) = output.play(&list[self.count % list.len()], volume) {
-            eprintln!("Son : {error}");
-            // Périphérique retiré, par exemple : on rouvrira au prochain son.
+            eprintln!("Sound: {error}");
+            // Device removed, for instance: it is reopened on the next sound.
             self.output = None;
         }
     }
@@ -290,7 +290,7 @@ fn run(commands: Receiver<Command>) {
             }
             Ok(Command::Preview(sound, volume)) => state.play(&sound, volume, false),
             Ok(Command::Custom(samples)) => {
-                // La sortie lit peut-être l'ancien son : on la ferme d'abord.
+                // The output may be reading the old sound: close it first.
                 state.output = None;
                 state.custom = Bank::custom(samples);
                 continue;

@@ -1,7 +1,7 @@
-//! Classement des résultats du lanceur.
+//! Ranking of the launcher results.
 
-/// Plus le score est élevé, meilleur est le résultat. `None` si un des mots de
-/// la recherche manque. `name` et les mots sont en minuscules.
+/// The higher the score, the better the result. `None` if one of the search
+/// words is missing. `name` and the words are in lowercase.
 pub fn score(name: &str, terms: &[String]) -> Option<i32> {
     let mut total = 0;
     for term in terms {
@@ -18,7 +18,7 @@ pub fn score(name: &str, terms: &[String]) -> Option<i32> {
             20
         };
     }
-    // À égalité, le nom le plus court est le plus pertinent.
+    // On a tie, the shortest name is the most relevant.
     Some(total * 10 - name.chars().count().min(200) as i32)
 }
 
@@ -46,7 +46,7 @@ mod tests {
 
     #[test]
     fn every_term_is_required() {
-        assert!(score("rapport annuel 2026.pdf", &terms("rapport 2026")).is_some());
-        assert!(score("rapport.pdf", &terms("rapport 2026")).is_none());
+        assert!(score("annual report 2026.pdf", &terms("report 2026")).is_some());
+        assert!(score("report.pdf", &terms("report 2026")).is_none());
     }
 }

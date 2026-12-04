@@ -3,8 +3,8 @@
   "bundle": {
     "targets": ["deb", "appimage"],
     "category": "Utility",
-    "shortDescription": "Boîte à outils légère",
-    "longDescription": "Presse-papiers, lanceur, espace disque et mémoire.",
+    "shortDescription": "Lightweight toolbox",
+    "longDescription": "Clipboard, launcher, disk space and memory.",
     "linux": {
       "deb": {
         "section": "utils",

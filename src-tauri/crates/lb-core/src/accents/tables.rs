@@ -1,4 +1,4 @@
-//! Variantes proposées pour chaque lettre, par langue.
+//! Variants offered for each letter, per language.
 
 use std::collections::HashMap;
 
@@ -129,14 +129,14 @@ pub fn language(id: &str) -> Option<&'static Language> {
     LANGUAGES.iter().find(|l| l.id == id)
 }
 
-/// Variantes fusionnées des langues choisies, minuscules et majuscules.
+/// Merged variants of the chosen languages, lowercase and uppercase.
 #[derive(Debug, Default, Clone)]
 pub struct VariantTable {
     map: HashMap<char, Vec<char>>,
 }
 
 impl VariantTable {
-    /// L'ordre des identifiants donne l'ordre des variantes ; les doublons sont ignorés.
+    /// Identifier order gives variant order; duplicates are ignored.
     pub fn new<S: AsRef<str>>(language_ids: &[S]) -> Self {
         let mut map: HashMap<char, Vec<char>> = HashMap::new();
         for lang in language_ids.iter().filter_map(|id| language(id.as_ref())) {
@@ -144,8 +144,8 @@ impl VariantTable {
                 for variant in variants.chars() {
                     push_unique(map.entry(base).or_default(), variant);
                     if let (Some(upper_base), Some(upper)) = (to_upper(base), to_upper(variant)) {
-                        // La majuscule de « ı » est « I » : sur la touche I, la
-                        // variante utile est le « İ » turc.
+                        // The uppercase of "ı" is "I": on the I key, the useful
+                        // variant is the Turkish "İ".
                         let upper = if upper == upper_base { 'İ' } else { upper };
                         push_unique(map.entry(upper_base).or_default(), upper);
                     }
@@ -217,7 +217,7 @@ mod tests {
     fn every_language_entry_is_a_single_known_letter() {
         for lang in LANGUAGES {
             for (base, variants) in lang.letters {
-                assert!(base.is_ascii_lowercase(), "{} : {base}", lang.id);
+                assert!(base.is_ascii_lowercase(), "{}: {base}", lang.id);
                 assert!(!variants.is_empty());
             }
         }

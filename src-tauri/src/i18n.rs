@@ -1,5 +1,5 @@
-//! Textes affichés hors de la page des réglages (menu de l'icône, titre).
-//! Ceux de la page sont dans `src/i18n.ts`.
+//! Texts shown outside the settings page (tray icon menu, title).
+//! Those of the page are in `src/i18n.ts`.
 
 use lb_core::config::Config;
 
@@ -13,7 +13,7 @@ pub struct Strings {
     pub title: &'static str,
 }
 
-/// Langue de l'interface : celle choisie, sinon celle de l'appareil.
+/// Interface language: the chosen one, otherwise the device's.
 pub fn language(config: &Config) -> &'static str {
     lb_core::locale::resolve(
         &config.general.language,

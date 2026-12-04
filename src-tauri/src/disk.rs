@@ -1,5 +1,5 @@
-//! Module « Espace disque » : analyse, navigation, Explorateur et Corbeille.
-//! Le résultat reste en mémoire tant que la fenêtre des réglages est ouverte.
+//! "Disk space" module: scan, browsing, Explorer and Trash.
+//! The result stays in memory as long as the settings window is open.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,9 +15,9 @@ use crate::settings::WINDOW;
 
 #[derive(Default)]
 pub struct DiskState {
-    /// Numéro de l'analyse et son résultat.
+    /// Scan number and its result.
     tree: Mutex<(u64, Option<Tree>)>,
-    /// Annulation de l'analyse en cours.
+    /// Cancellation of the running scan.
     running: Mutex<Option<Arc<AtomicBool>>>,
 }
 
@@ -35,7 +35,7 @@ fn handle(_window: &WebviewWindow) -> isize {
     0
 }
 
-/// Dialogue du système pour choisir un dossier. Bloquant.
+/// System dialog to choose a folder. Blocking.
 #[cfg(windows)]
 fn choose_folder(window: &WebviewWindow) -> Option<PathBuf> {
     desktop::pick_folder(handle(window))
@@ -59,8 +59,8 @@ fn variable(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Dossiers intouchables, avec leur contenu, puis dossiers à garder mais dont le
-/// contenu reste libre.
+/// Untouchable folders, along with their contents, then folders to keep but
+/// whose contents remain free.
 fn protected_folders(app: &AppHandle) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut sealed = Vec::new();
     let mut kept = Vec::new();
@@ -104,14 +104,14 @@ fn protected_folders(app: &AppHandle) -> (Vec<PathBuf>, Vec<PathBuf>) {
         kept.extend(variable("HOME").map(|home| home.join(".config")));
         kept.extend(variable("HOME"));
     }
-    // Nos propres réglages et notre programme.
+    // Our own settings and our program.
     sealed.extend(app.path().app_config_dir().ok());
     sealed.extend(std::env::current_exe().ok());
     (sealed, kept)
 }
 
-/// Vrai si l'élément ne doit pas être supprimé, y compris quand un dossier
-/// parent a été remplacé par un lien depuis l'analyse.
+/// True if the item must not be deleted, including when a parent folder has been
+/// replaced by a link since the scan.
 fn is_locked(path: &Path, protected: &(Vec<PathBuf>, Vec<PathBuf>)) -> bool {
     let (sealed, kept) = protected;
     if disk::is_protected(path, sealed, kept) {
@@ -125,7 +125,7 @@ fn is_locked(path: &Path, protected: &(Vec<PathBuf>, Vec<PathBuf>)) -> bool {
 
 #[derive(Serialize)]
 pub struct Report {
-    /// Numéro de l'analyse, à rappeler avec chaque action.
+    /// Scan number, to send back with each action.
     scan: u64,
     view: View,
     summary: Summary,
@@ -137,7 +137,7 @@ fn report(app: &AppHandle, scan: u64, tree: &Tree, folder: usize) -> Option<Repo
     let protected = protected_folders(app);
     let path = PathBuf::from(&view.path);
     for entry in view.entries.iter_mut().filter(|e| e.kind != Kind::Others) {
-        // Sans résolution des liens ici : elle est refaite avant toute suppression.
+        // No link resolution here: it is done again before any deletion.
         entry.locked = disk::is_protected(&path.join(&entry.name), &protected.0, &protected.1);
     }
     for large in &mut summary.largest {
@@ -199,7 +199,7 @@ struct Advance {
     bytes: u64,
 }
 
-/// `None` si l'analyse a été annulée.
+/// `None` if the scan was cancelled.
 #[tauri::command]
 pub async fn disk_scan(app: AppHandle, path: String) -> Result<Option<Report>, String> {
     let state = app.state::<DiskState>();
@@ -207,7 +207,7 @@ pub async fn disk_scan(app: AppHandle, path: String) -> Result<Option<Report>, S
     if let Some(previous) = lock(&state.running).replace(cancel.clone()) {
         previous.store(true, Ordering::Relaxed);
     }
-    // L'ancien résultat est libéré avant d'en construire un autre.
+    // The old result is freed before building another one.
     lock(&state.tree).1 = None;
 
     let progress = Arc::new(Progress::default());
@@ -241,7 +241,7 @@ pub async fn disk_scan(app: AppHandle, path: String) -> Result<Option<Report>, S
         return Ok(None);
     };
     let mut current = lock(&state.tree);
-    // Annulée juste à la fin, ou remplacée par une analyse plus récente.
+    // Cancelled right at the end, or replaced by a more recent scan.
     if cancel.load(Ordering::Relaxed) {
         return Ok(None);
     }
@@ -258,7 +258,7 @@ pub fn disk_cancel(state: State<'_, DiskState>) {
     }
 }
 
-/// Libère le résultat quand la fenêtre se ferme.
+/// Frees the result when the window closes.
 pub fn release(app: &AppHandle) {
     if let Some(state) = app.try_state::<DiskState>() {
         disk_cancel(state.clone());
@@ -289,7 +289,7 @@ pub fn disk_reveal(app: AppHandle, scan: u64, folder: usize, file: Option<usize>
     target(&app, scan, folder, file).is_some_and(|path| desktop::reveal(&path.to_string_lossy()))
 }
 
-/// Envoie à la Corbeille puis renvoie le dossier affiché, à jour.
+/// Sends to the Trash, then returns the displayed folder, up to date.
 #[tauri::command]
 pub async fn disk_trash(
     window: WebviewWindow,
@@ -299,7 +299,7 @@ pub async fn disk_trash(
     shown: usize,
 ) -> Result<Report, String> {
     let app = window.app_handle().clone();
-    // La racine analysée n'est jamais supprimée.
+    // The scanned root is never deleted.
     if folder == 0 && file.is_none() {
         return Err("protected".into());
     }

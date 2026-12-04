@@ -1,5 +1,5 @@
-// Liste de programmes choisie à la souris : parmi les programmes ouverts, ou en
-// désignant son fichier (.exe, ou .desktop sous Linux). Rien à écrire.
+// List of programs picked with the mouse: among the running programs, or by
+// pointing to the file (.exe, or .desktop on Linux). Nothing to type.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -79,7 +79,7 @@ export function appPicker(host: HTMLElement, read: () => string[], write: (apps:
   }
 
   file.addEventListener("change", () => {
-    // Sous Linux, une application est désignée par son lanceur, sans l'extension.
+    // On Linux, an application is identified by its launcher, without the extension.
     const chosen = file.files?.[0]?.name.replace(/\.desktop$/i, "");
     if (chosen) add(chosen);
     file.value = "";

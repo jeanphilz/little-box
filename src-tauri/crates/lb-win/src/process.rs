@@ -1,12 +1,11 @@
-//! Processus en cours d'exécution.
+//! Running processes.
 
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 
-/// Vrai si un processus porte ce nom d'exécutable (sans tenir compte de la
-/// casse).
+/// True if a process has this executable name (case-insensitive).
 pub fn is_running(exe: &str) -> bool {
     let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
         return false;

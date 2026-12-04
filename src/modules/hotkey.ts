@@ -1,4 +1,4 @@
-// Saisie d'un raccourci global : des modificateurs, puis une autre touche.
+// Recording of a global shortcut: modifiers, then another key.
 
 import { startCapture, stopCapture, type KeyEvent } from "../capture";
 import { t } from "../i18n";
@@ -19,7 +19,7 @@ export function hotkeyField(
   const overridden = element(`${id}-overridden`);
   let held: number[] = [];
   let recording = false;
-  // « Alt + Maj + V » se lit de gauche à droite, même en arabe.
+  // "Alt + Shift + V" reads left to right, even in Arabic.
   button.dir = "ltr";
 
   function draw() {
@@ -44,7 +44,7 @@ export function hotkeyField(
     } else if (MODIFIERS.includes(key)) {
       if (!held.includes(key) && held.length < 3) held.push(key);
     } else if (held.some((modifier) => !SHIFTS.includes(modifier))) {
-      // Maj seule prendrait la place d'une majuscule.
+      // Shift alone would take the place of a capital letter.
       state.config[tool].hotkey = [...held, key];
       finish();
       save();

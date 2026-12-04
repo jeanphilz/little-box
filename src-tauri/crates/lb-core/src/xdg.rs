@@ -1,21 +1,21 @@
-//! Fichiers des bureaux Linux (conventions freedesktop) : lanceurs `.desktop` et
-//! dossiers de l'utilisateur. Du texte seulement, testable partout.
+//! Linux desktop files (freedesktop conventions): `.desktop` launchers and the
+//! user's folders. Text only, testable anywhere.
 
-/// Application décrite par un fichier `.desktop`.
+/// Application described by a `.desktop` file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DesktopEntry {
-    /// Nom dans la langue demandée.
+    /// Name in the requested language.
     pub name: String,
-    /// Programme de la ligne `Exec`, sans ses arguments.
+    /// Program of the `Exec` line, without its arguments.
     pub program: String,
-    /// `NoDisplay` : lançable, mais absente des menus.
+    /// `NoDisplay`: can be launched, but absent from the menus.
     pub hidden: bool,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
 }
 
 impl DesktopEntry {
-    /// Faut-il la proposer sur ce bureau (`XDG_CURRENT_DESKTOP`) ?
+    /// Should it be offered on this desktop (`XDG_CURRENT_DESKTOP`)?
     pub fn shown_on(&self, desktops: &str) -> bool {
         let current: Vec<&str> = desktops.split(':').filter(|d| !d.is_empty()).collect();
         let named = |list: &[String]| list.iter().any(|d| current.contains(&d.as_str()));
@@ -25,7 +25,7 @@ impl DesktopEntry {
     }
 }
 
-/// « fr_FR.UTF-8 » : `fr_FR` d'abord, puis `fr`.
+/// "fr_FR.UTF-8": `fr_FR` first, then `fr`.
 fn locale_keys(locale: &str) -> Vec<String> {
     let base = locale.split(['.', '@']).next().unwrap_or_default();
     let base = base.replace('-', "_");
@@ -36,7 +36,7 @@ fn locale_keys(locale: &str) -> Vec<String> {
         .collect()
 }
 
-/// Séquences d'échappement des valeurs.
+/// Escape sequences in values.
 fn unescape(value: &str) -> String {
     let mut result = String::with_capacity(value.len());
     let mut characters = value.chars();
@@ -56,7 +56,7 @@ fn unescape(value: &str) -> String {
     result
 }
 
-/// Premier mot de `Exec` qui n'est ni `env` ni une variable.
+/// First word of `Exec` that is neither `env` nor a variable.
 fn program(exec: &str) -> String {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -76,13 +76,13 @@ fn program(exec: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `None` si le fichier ne décrit pas une application, ou la déclare supprimée.
+/// `None` if the file does not describe an application, or declares it deleted.
 pub fn parse_desktop_entry(text: &str, locale: &str) -> Option<DesktopEntry> {
     let keys = locale_keys(locale);
     let mut entry = DesktopEntry::default();
     let mut inside = false;
     let mut application = false;
-    // Rang de la meilleure traduction du nom : plus petit, mieux c'est.
+    // Rank of the best translation of the name: the lower, the better.
     let mut rank = usize::MAX;
     for line in text.lines() {
         let line = line.trim();
@@ -128,8 +128,9 @@ pub fn parse_desktop_entry(text: &str, locale: &str) -> Option<DesktopEntry> {
     (application && !entry.name.is_empty()).then_some(entry)
 }
 
-/// Dossiers personnels déclarés par `~/.config/user-dirs.dirs` (leurs noms sont
-/// traduits : « Bureau », « Téléchargements »…). Sans fichier, les noms anglais.
+/// Personal folders declared by `~/.config/user-dirs.dirs` (their names are
+/// translated: "Bureau", "Téléchargements"…). Without the file, the English
+/// names.
 pub fn user_folders(user_dirs: &str, home: &str) -> Vec<String> {
     let home = home.trim_end_matches('/');
     [
@@ -151,7 +152,7 @@ pub fn user_folders(user_dirs: &str, home: &str) -> Vec<String> {
             Some(value) => value.replacen("$HOME", home, 1),
             None => format!("{home}/{default}"),
         };
-        // « $HOME/ » signifie que le dossier est désactivé.
+        // "$HOME/" means the folder is disabled.
         let folder = folder.trim_end_matches('/').to_string();
         (!folder.is_empty() && folder != home).then_some(folder)
     })
@@ -167,17 +168,17 @@ mod tests {
         Name=Files\n\
         Name[fr]=Fichiers\n\
         Name[fr_CA]=Classeur\n\
-        Exec=env VAR=1 \"/opt/mes outils/files\" --new %U\n\
+        Exec=env VAR=1 \"/opt/my tools/files\" --new %U\n\
         NotShowIn=KDE;\n\
         [Desktop Action new]\n\
-        Name=Autre\n\
-        Exec=autre\n";
+        Name=Other\n\
+        Exec=other\n";
 
     #[test]
     fn reads_the_main_group_in_the_right_language() {
         let entry = parse_desktop_entry(FILE, "fr_FR.UTF-8").unwrap();
         assert_eq!(entry.name, "Fichiers");
-        assert_eq!(entry.program, "/opt/mes outils/files");
+        assert_eq!(entry.program, "/opt/my tools/files");
         assert_eq!(parse_desktop_entry(FILE, "fr-CA").unwrap().name, "Classeur");
         assert_eq!(parse_desktop_entry(FILE, "de_DE").unwrap().name, "Files");
         assert!(entry.shown_on("ubuntu:GNOME"));
