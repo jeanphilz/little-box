@@ -1,0 +1,13 @@
+[package]
+name = "lb-linux"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Intégration Linux de little-box"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lb-core = { path = "../lb-core" }
+# Presse-papiers par X11, y compris sous Wayland grâce à XWayland.
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
+x11rb = { version = "0.13", features = ["randr", "xfixes", "xtest"] }
+libc = "0.2"

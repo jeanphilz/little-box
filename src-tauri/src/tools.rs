@@ -198,6 +198,19 @@ fn on_event(app: &AppHandle, event: DesktopEvent) {
     }
 }
 
+/// Demande venue de la ligne de commande : ignorée si la fonction est coupée.
+pub fn request(app: &AppHandle, label: &'static str) {
+    let config = app.state::<AppState>().config();
+    let enabled = if label == CLIPBOARD {
+        config.clipboard.enabled
+    } else {
+        config.launcher.enabled
+    };
+    if enabled {
+        toggle(app, label, 0);
+    }
+}
+
 /// Ouvre la fenêtre demandée ; déjà là, elle se ferme, ou reprend le focus si
 /// elle l'avait perdu.
 pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
@@ -208,7 +221,7 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
             if window.is_focused().unwrap_or(true) {
                 let _ = window.destroy();
             } else {
-                let _ = window.set_focus();
+                focus(&window);
             }
             return;
         }
@@ -232,16 +245,31 @@ fn refresh_index(app: &AppHandle, tools: &Tools) {
     });
 }
 
+/// Titre jamais affiché : sous X11, il sert à retrouver la fenêtre.
+fn title(label: &str) -> String {
+    format!("little-box {label}")
+}
+
+fn focus(window: &WebviewWindow) {
+    let _ = window.set_focus();
+    // Le gestionnaire de fenêtres refuse souvent le clavier à une fenêtre
+    // ouverte par un raccourci : on le lui demande.
+    #[cfg(target_os = "linux")]
+    desktop::activate_window(&title(window.label()));
+}
+
 /// `bar` : barre du démarrage, qui reste ouverte quand elle perd le focus.
 fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
     let mode = if bar { "&bar=1" } else { "" };
     let url = WebviewUrl::App(format!("popup.html?view={label}{mode}").into());
     let window = WebviewWindowBuilder::new(app, label, url)
-        .title("little-box")
+        .title(title(label))
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .resizable(false)
+        // Sous Linux, une fenêtre non redimensionnable ignore aussi les tailles
+        // demandées par le programme.
+        .resizable(cfg!(target_os = "linux"))
         .shadow(true)
         // Affichée par la page une fois prête : pas d'éclair blanc.
         .visible(false)
@@ -327,7 +355,7 @@ pub fn launcher_resize(window: WebviewWindow, height: f64) {
 #[tauri::command]
 pub fn popup_ready(window: WebviewWindow) {
     let _ = window.show();
-    let _ = window.set_focus();
+    focus(&window);
 }
 
 #[tauri::command]

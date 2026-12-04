@@ -46,7 +46,11 @@ pub struct MemoryConfig {
 /// Alt gauche + Maj gauche + V.
 const CLIPBOARD_HOTKEY: [u32; 3] = [0x38, 0x2A, 0x2F];
 /// Alt gauche + Espace.
-const LAUNCHER_HOTKEY: [u32; 2] = [0x38, 0x39];
+#[cfg(not(target_os = "linux"))]
+const LAUNCHER_HOTKEY: &[u32] = &[0x38, 0x39];
+/// Ctrl + Alt + Espace : sous Linux, Alt + Espace ouvre le menu des fenêtres.
+#[cfg(target_os = "linux")]
+const LAUNCHER_HOTKEY: &[u32] = &[0x1D, 0x38, 0x39];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

@@ -99,8 +99,21 @@ pub fn dib_to_png(dib: &[u8]) -> Option<Png> {
 
     // Beaucoup de programmes laissent la transparence à zéro : sans cette
     // correction, l'image serait invisible.
-    let invisible = rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
-    let opaque = invisible || rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
+    if rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
+        rgba.as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .for_each(|p| p[3] = 255);
+    }
+    rgba_to_png(width, height, &rgba)
+}
+
+/// PNG de points rouge, vert, bleu, transparence, ligne par ligne depuis le haut.
+pub fn rgba_to_png(width: u32, height: u32, rgba: &[u8]) -> Option<Png> {
+    if !fits(width, height) || rgba.len() != width as usize * height as usize * 4 {
+        return None;
+    }
+    let opaque = rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
     let data: Vec<u8> = if opaque {
         rgba.as_chunks::<4>()
             .0
@@ -108,7 +121,7 @@ pub fn dib_to_png(dib: &[u8]) -> Option<Png> {
             .flat_map(|p| [p[0], p[1], p[2]])
             .collect()
     } else {
-        rgba
+        rgba.to_vec()
     };
 
     let mut out = Vec::new();
@@ -156,8 +169,8 @@ pub fn png_size(data: &[u8]) -> Option<(u32, u32)> {
     fits(width, height).then_some((width, height))
 }
 
-/// DIB 32 bits, pour les programmes qui ne lisent pas le PNG.
-pub fn png_to_dib(data: &[u8]) -> Option<Vec<u8>> {
+/// (largeur, hauteur, points rouge, vert, bleu, transparence).
+pub fn png_to_rgba(data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let (width, height) = png_size(data)?;
     let mut decoder = png::Decoder::new(Cursor::new(data));
     decoder.set_transformations(
@@ -171,8 +184,23 @@ pub fn png_to_dib(data: &[u8]) -> Option<Vec<u8>> {
         png::ColorType::GrayscaleAlpha => 2,
         _ => return None,
     };
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for line in buffer[..info.buffer_size()].chunks_exact(info.line_size) {
+        for point in line[..width as usize * step].chunks_exact(step) {
+            if step == 4 {
+                rgba.extend_from_slice(point);
+            } else {
+                rgba.extend([point[0], point[0], point[0], point[1]]);
+            }
+        }
+    }
+    Some((width, height, rgba))
+}
 
-    let size = width as usize * height as usize * 4;
+/// DIB 32 bits, pour les programmes qui ne lisent pas le PNG.
+pub fn png_to_dib(data: &[u8]) -> Option<Vec<u8>> {
+    let (width, height, rgba) = png_to_rgba(data)?;
+    let size = rgba.len();
     let mut dib = Vec::with_capacity(HEADER + size);
     for value in [HEADER as u32, width, height] {
         dib.extend(value.to_le_bytes());
@@ -182,16 +210,9 @@ pub fn png_to_dib(data: &[u8]) -> Option<Vec<u8>> {
     dib.extend(0u32.to_le_bytes());
     dib.extend((size as u32).to_le_bytes());
     dib.resize(HEADER, 0);
-    for line in buffer[..info.buffer_size()]
-        .chunks_exact(info.line_size)
-        .rev()
-    {
-        for point in line[..width as usize * step].chunks_exact(step) {
-            if step == 4 {
-                dib.extend([point[2], point[1], point[0], point[3]]);
-            } else {
-                dib.extend([point[0], point[0], point[0], point[1]]);
-            }
+    for line in rgba.chunks_exact(width as usize * 4).rev() {
+        for &[r, g, b, a] in line.as_chunks::<4>().0 {
+            dib.extend([b, g, r, a]);
         }
     }
     Some(dib)
@@ -262,6 +283,14 @@ mod tests {
         padded.extend([0; 13]);
         assert_eq!(trim_png(&padded), Some(png.as_slice()));
         assert!(trim_png(&png[..png.len() - 4]).is_none());
+    }
+
+    #[test]
+    fn raw_points_survive_a_round_trip() {
+        let points = [255, 0, 0, 255, 0, 255, 0, 128];
+        let png = rgba_to_png(2, 1, &points).unwrap();
+        assert_eq!(png_to_rgba(&png.data), Some((2, 1, points.to_vec())));
+        assert!(rgba_to_png(2, 2, &points).is_none(), "taille incohérente");
     }
 
     #[test]

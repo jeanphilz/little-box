@@ -62,6 +62,38 @@ impl Combo {
     }
 }
 
+/// Code de touche X11 (code du noyau Linux + 8) d'un identifiant de
+/// `crate::keys`, pour les touches qu'un raccourci peut utiliser.
+pub fn x_keycode(id: u32) -> Option<u8> {
+    let code = match id {
+        // Le noyau reprend les scancodes pour le bloc principal.
+        0x01..=0x44 | 0x47..=0x53 | 0x56..=0x58 => id,
+        0x45 => 119,  // Pause
+        0x46 => 70,   // Arrêt défil.
+        0x145 => 69,  // Verr. num.
+        0x11C => 96,  // Entrée du pavé
+        0x11D => 97,  // Ctrl droit
+        0x135 => 98,  // / du pavé
+        0x137 => 99,  // Impr. écran
+        0x138 => 100, // Alt droit
+        0x147 => 102, // Origine
+        0x148 => 103, // Haut
+        0x149 => 104, // Page précédente
+        0x14B => 105, // Gauche
+        0x14D => 106, // Droite
+        0x14F => 107, // Fin
+        0x150 => 108, // Bas
+        0x151 => 109, // Page suivante
+        0x152 => 110, // Insertion
+        0x153 => 111, // Suppression
+        0x15B => 125, // Super gauche
+        0x15C => 126, // Super droit
+        0x15D => 127, // Menu
+        _ => return None,
+    };
+    u8::try_from(code + 8).ok()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Match {
     /// La touche ne nous concerne pas.
@@ -186,6 +218,15 @@ mod tests {
         assert!(!m.is_idle());
         assert_eq!(m.key(V, false, 10, win), Match::Swallow);
         assert!(m.is_idle());
+    }
+
+    #[test]
+    fn keycodes_for_x11() {
+        assert_eq!(x_keycode(V), Some(55));
+        assert_eq!(x_keycode(0x39), Some(65), "Espace");
+        assert_eq!(x_keycode(0x15B), Some(133), "Super");
+        assert_eq!(x_keycode(0x148), Some(111), "Haut");
+        assert_eq!(x_keycode(0x999), None);
     }
 
     #[test]

@@ -4,6 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { t, type Key } from "./i18n";
+import { state } from "./state";
 
 export interface PlacedKey {
   id: number;
@@ -57,8 +58,36 @@ export async function loadChars() {
   }
 }
 
+/** Identifiant d'une touche d'après `KeyboardEvent.code` (position physique),
+    là où la page lit elle-même le clavier. */
+export const PAGE_CODES: Record<string, number> = Object.fromEntries(
+  (
+    [
+      [0x01, "Escape Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace Tab"],
+      [0x10, "KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Enter ControlLeft"],
+      [0x1e, "KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backquote ShiftLeft Backslash"],
+      [0x2c, "KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight NumpadMultiply AltLeft Space CapsLock"],
+      [0x3b, "F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 Pause ScrollLock Numpad7 Numpad8 Numpad9 NumpadSubtract"],
+      [0x4b, "Numpad4 Numpad5 Numpad6 NumpadAdd Numpad1 Numpad2 Numpad3 Numpad0 NumpadDecimal"],
+      [0x56, "IntlBackslash F11 F12"],
+      [0x11c, "NumpadEnter ControlRight"],
+      [0x135, "NumpadDivide"],
+      [0x137, "PrintScreen AltRight"],
+      [0x145, "NumLock"],
+      [0x147, "Home ArrowUp PageUp"],
+      [0x14b, "ArrowLeft"],
+      [0x14d, "ArrowRight"],
+      [0x14f, "End ArrowDown PageDown Insert Delete"],
+      [0x15b, "MetaLeft MetaRight ContextMenu"],
+      // Ancien nom des touches Super.
+      [0x15b, "OSLeft OSRight"],
+    ] as const
+  ).flatMap(([first, codes]) => codes.split(" ").map((code, index) => [code, first + index])),
+);
+
 /** Ce qui est gravé sur la touche. */
 export function keyLabel(id: number): string {
+  if (state.platform?.os === "linux" && (id === 0x15b || id === 0x15c)) return "Super";
   return LABELS[id] ?? chars.get(id) ?? `0x${id.toString(16).toUpperCase()}`;
 }
 

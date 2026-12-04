@@ -32,6 +32,10 @@ sys-locale = "0.3"
 [target.'cfg(windows)'.dependencies]
 lb-win = { path = "crates/lb-win" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+lb-linux = { path = "crates/lb-linux" }
+tauri-plugin-dialog = "2"
+
 
 # Symboles de débogage réduits : le dossier `target` grossit beaucoup moins.
 [profile.dev]
@@ -49,4 +53,4 @@ panic = "abort"
 strip = true
 
 [workspace]
-members = ["crates/lb-core", "crates/lb-win"]
+members = ["crates/lb-core", "crates/lb-linux", "crates/lb-win"]

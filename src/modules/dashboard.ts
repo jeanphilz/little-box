@@ -16,6 +16,8 @@ const SPACE = 0x39;
 
 /** Forme courte, sans préciser le côté : « Alt + ⇧ + V ». */
 function shortcut(keys: number[]) {
+  // Sous Wayland, le raccourci est celui créé dans le système.
+  if (state.platform.wayland) return t("dashboard.wayland");
   return keys.map((id) => (id === SPACE ? t("keys.space") : keyLabel(id))).join(" + ");
 }
 

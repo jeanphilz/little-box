@@ -1,10 +1,10 @@
 // Liste de programmes choisie à la souris : parmi les programmes ouverts, ou en
-// désignant un fichier .exe. Rien à écrire au clavier.
+// désignant son fichier (.exe, ou .desktop sous Linux). Rien à écrire.
 
 import { invoke } from "@tauri-apps/api/core";
 
 import { t } from "./i18n";
-import { renderers, showError } from "./state";
+import { renderers, showError, state } from "./state";
 
 interface RunningApp {
   exe: string;
@@ -32,7 +32,6 @@ export function appPicker(host: HTMLElement, read: () => string[], write: (apps:
 
   const file = document.createElement("input");
   file.type = "file";
-  file.accept = ".exe";
   file.hidden = true;
 
   const add = (exe: string) => {
@@ -80,7 +79,8 @@ export function appPicker(host: HTMLElement, read: () => string[], write: (apps:
   }
 
   file.addEventListener("change", () => {
-    const chosen = file.files?.[0]?.name;
+    // Sous Linux, une application est désignée par son lanceur, sans l'extension.
+    const chosen = file.files?.[0]?.name.replace(/\.desktop$/i, "");
     if (chosen) add(chosen);
     file.value = "";
   });
@@ -95,6 +95,7 @@ export function appPicker(host: HTMLElement, read: () => string[], write: (apps:
   host.append(chips, empty, actions, choices);
 
   renderers.push(() => {
+    file.accept = state.platform.os === "linux" ? ".desktop" : ".exe";
     const apps = read();
     empty.hidden = apps.length > 0;
     chips.replaceChildren(

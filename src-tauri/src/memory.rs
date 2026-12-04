@@ -3,14 +3,15 @@
 //! pouvoir être défait en quittant, ou par un petit processus de surveillance si
 //! little-box s'arrête brutalement.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Child;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use std::{fs, io};
 
-use lb_core::memory::{self, App, Journal, Lowered, Mark};
+use lb_core::memory::{App, Journal, Lowered, Mark};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -126,13 +127,14 @@ impl MemoryState {
             return Ok(());
         }
         let me = desktop::own_mark();
-        let program = std::env::current_exe().map_err(|error| error.to_string())?;
-        let child = Command::new(program)
-            .arg("--watch")
-            .arg(me.pid.to_string())
-            .arg(me.started.to_string())
-            .arg(&self.path)
-            .spawn()
+        let arguments = [
+            OsString::from("--watch"),
+            me.pid.to_string().into(),
+            me.started.to_string().into(),
+            self.path.clone().into(),
+        ];
+        let child = desktop::own_command(&arguments)
+            .and_then(|mut command| command.spawn())
             .map_err(|error| error.to_string())?;
         *watcher = Some(child);
         Ok(())
@@ -294,11 +296,7 @@ impl MemoryState {
 }
 
 fn listing() -> Vec<App> {
-    memory::apps(
-        &desktop::processes(),
-        &desktop::system_folders(),
-        std::process::id(),
-    )
+    desktop::listing().0
 }
 
 fn find(id: &str) -> Result<App, String> {
@@ -342,15 +340,7 @@ pub struct Snapshot {
 
 fn snapshot(app: &AppHandle) -> Snapshot {
     let state = app.state::<MemoryState>();
-    let processes = desktop::processes();
-    let apps = memory::apps(&processes, &desktop::system_folders(), std::process::id());
-    let alive: HashSet<Mark> = processes
-        .iter()
-        .map(|p| Mark {
-            pid: p.pid,
-            started: p.started,
-        })
-        .collect();
+    let (apps, alive) = desktop::listing();
     let (total, available) = desktop::memory_status();
 
     let mut journal = lock(&state.journal);

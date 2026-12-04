@@ -145,8 +145,11 @@ export function initMemory() {
       close.disabled = true;
       close.title = t("memory.noWindow");
     }
+    // Ni mode efficacité sous Linux, ni fermeture sous Wayland.
     const actions = node("div", "memory-actions");
-    actions.append(pause, slow, close);
+    actions.append(pause);
+    if (state.platform.os === "windows") actions.append(slow);
+    if (!state.platform.wayland) actions.append(close);
 
     item.append(text, node("span", "disk-size", gigabytes(app.memory)), actions);
     return item;

@@ -125,9 +125,44 @@ pub fn open(app: &AppHandle) {
     });
 }
 
+/// Ce qui change d'un système à l'autre, pour la page.
+#[derive(Serialize)]
+pub struct Platform {
+    os: &'static str,
+    wayland: bool,
+    /// Commande à donner à un raccourci créé dans le système.
+    command: String,
+}
+
+#[cfg(windows)]
+fn platform() -> Platform {
+    Platform {
+        os: "windows",
+        wayland: false,
+        command: String::new(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn platform() -> Platform {
+    let command = crate::desktop::own_program()
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "little-box".into());
+    Platform {
+        os: "linux",
+        wayland: crate::desktop::is_wayland(),
+        command: if command.contains(' ') {
+            format!("\"{command}\"")
+        } else {
+            command
+        },
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsState {
+    platform: Platform,
     config: Config,
     /// Langue de l'interface, une fois « auto » résolu.
     language: &'static str,
@@ -156,6 +191,7 @@ pub struct Saved {
 pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
     let config = state.config();
     SettingsState {
+        platform: platform(),
         language: i18n::language(&config),
         config,
         accent_languages: LANGUAGES.iter().map(|l| l.id).collect(),
@@ -163,7 +199,13 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
         sounds: lb_core::sounds::ids().collect(),
         custom_sound: config_store::load_sound(&state.path).is_some(),
         version: VERSION_LABEL,
-        error: state.keyboard.as_ref().err().cloned(),
+        // Sous Linux, l'absence du hook clavier n'est pas une panne.
+        error: state
+            .keyboard
+            .as_ref()
+            .err()
+            .filter(|_| cfg!(windows))
+            .cloned(),
         refused: crate::tools::refused(&app),
         overridden: crate::tools::overridden(&app),
         quick_accent: engine::quick_accent_running(),

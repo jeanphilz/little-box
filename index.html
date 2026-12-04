@@ -46,7 +46,7 @@
           <span data-i18n="nav.home"></span>
         </button>
 
-        <div class="nav-group" role="group" aria-labelledby="group-keyboard">
+        <div class="nav-group" role="group" aria-labelledby="group-keyboard" data-platform="windows">
           <p class="nav-title" id="group-keyboard" data-i18n="group.keyboard"></p>
           <button type="button" class="nav-item" data-module="accents" data-i18n-label="accents.title">
             <span class="glyph" aria-hidden="true">é</span>
@@ -108,8 +108,9 @@
               <p class="hint" data-i18n="home.hint"></p>
             </header>
 
-            <h2 class="cards-title" data-i18n="group.keyboard"></h2>
-            <div class="cards">
+            <p class="panel" data-platform="linux" data-i18n="home.linux" hidden></p>
+            <h2 class="cards-title" data-platform="windows" data-i18n="group.keyboard"></h2>
+            <div class="cards" data-platform="windows">
               <div class="module" data-for="accents">
                 <button type="button" class="card-open" data-module="accents">
                   <span class="glyph" aria-hidden="true">é</span>
@@ -426,6 +427,7 @@
               </div>
               <p data-i18n="clipboard.about"></p>
               <p class="hint" data-i18n="clipboard.hint"></p>
+              <p class="hint" data-session="wayland" data-i18n="clipboard.wayland" hidden></p>
               <p id="clipboard-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
             </header>
 
@@ -433,11 +435,15 @@
               <div class="column">
                 <details class="panel">
                   <summary><h2 data-i18n="clipboard.sec.hotkey"></h2></summary>
-                  <div class="line">
+                  <div class="line" data-session="direct">
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="clipboard-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-i18n="tool.hotkeyHint"></p>
+                  <p class="hint" data-session="direct" data-i18n="tool.hotkeyHint"></p>
+                  <div data-session="wayland" hidden>
+                    <p class="hint" data-i18n="tool.wayland"></p>
+                    <code class="command" data-command="--clipboard" dir="ltr"></code>
+                  </div>
                   <p id="clipboard-overridden" class="hint" data-i18n="tool.overridden" hidden></p>
                 </details>
               </div>
@@ -476,11 +482,15 @@
               <div class="column">
                 <details class="panel">
                   <summary><h2 data-i18n="launcher.sec.hotkey"></h2></summary>
-                  <div class="line">
+                  <div class="line" data-session="direct">
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="launcher-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-i18n="tool.hotkeyHint"></p>
+                  <p class="hint" data-session="direct" data-i18n="tool.hotkeyHint"></p>
+                  <div data-session="wayland" hidden>
+                    <p class="hint" data-i18n="tool.wayland"></p>
+                    <code class="command" data-command="--launcher" dir="ltr"></code>
+                  </div>
                   <p id="launcher-overridden" class="hint" data-i18n="tool.overridden" hidden></p>
                 </details>
 
@@ -498,7 +508,7 @@
                 <details class="panel">
                   <summary><h2 data-i18n="launcher.sec.folders"></h2></summary>
                   <label class="field" for="launcher-folders" data-i18n="launcher.folders"></label>
-                  <textarea id="launcher-folders" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="D:\Projets"></textarea>
+                  <textarea id="launcher-folders" class="lb-input" rows="4" spellcheck="false" dir="ltr"></textarea>
                 </details>
               </div>
             </div>
@@ -584,6 +594,7 @@
               <div class="view-title"><h1 data-i18n="memory.title"></h1></div>
               <p data-i18n="memory.about"></p>
               <p class="hint" data-i18n="memory.hint"></p>
+              <p class="hint" data-session="wayland" data-i18n="memory.wayland" hidden></p>
             </header>
 
             <div class="panel">

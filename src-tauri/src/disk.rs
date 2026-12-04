@@ -35,6 +35,24 @@ fn handle(_window: &WebviewWindow) -> isize {
     0
 }
 
+/// Dialogue du système pour choisir un dossier. Bloquant.
+#[cfg(windows)]
+fn choose_folder(window: &WebviewWindow) -> Option<PathBuf> {
+    desktop::pick_folder(handle(window))
+}
+
+#[cfg(target_os = "linux")]
+fn choose_folder(window: &WebviewWindow) -> Option<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .blocking_pick_folder()?
+        .into_path()
+        .ok()
+}
+
 fn variable(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
         .filter(|value| !value.is_empty())
@@ -168,8 +186,7 @@ pub async fn disk_drives(app: AppHandle) -> Places {
 
 #[tauri::command]
 pub async fn disk_pick(window: WebviewWindow) -> Option<String> {
-    let owner = handle(&window);
-    tauri::async_runtime::spawn_blocking(move || desktop::pick_folder(owner))
+    tauri::async_runtime::spawn_blocking(move || choose_folder(&window))
         .await
         .ok()
         .flatten()

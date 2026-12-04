@@ -42,6 +42,7 @@ export function initLauncher() {
   const minimized = element<HTMLInputElement>("launcher-minimized");
 
   renderers.push(() => {
+    folders.placeholder = state.platform.os === "linux" ? "/home/…/Projets" : "D:\\Projets";
     enabled.checked = state.config.launcher.enabled;
     folders.value = state.config.launcher.folders.join("\n");
     minimized.checked = state.config.launcher.minimized;

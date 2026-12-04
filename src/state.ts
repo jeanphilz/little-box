@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import { t, translate, type Key } from "./i18n";
+import { setPlatform, t, translate, type Key } from "./i18n";
 
 export type Theme = "auto" | "light" | "dark";
 
@@ -57,7 +57,16 @@ export interface Config {
   };
 }
 
+/** Ce qui change d'un système à l'autre. */
+export interface Platform {
+  os: "windows" | "linux";
+  wayland: boolean;
+  /** Commande à donner à un raccourci créé dans le système. */
+  command: string;
+}
+
 export interface SettingsState {
+  platform: Platform;
   config: Config;
   language: string;
   accentLanguages: string[];
@@ -102,7 +111,23 @@ export function applyAppearance(config: Config) {
 
 darkSystem.addEventListener("change", () => state.config && applyAppearance(state.config));
 
+/** Montre ce qui concerne ce système et cette session :
+    `data-platform="windows|linux"`, `data-session="wayland|direct"`. */
+function showPlatform({ os, wayland, command }: Platform) {
+  for (const node of document.querySelectorAll<HTMLElement>("[data-platform]")) {
+    node.hidden = node.dataset.platform !== os;
+  }
+  for (const node of document.querySelectorAll<HTMLElement>("[data-session]")) {
+    node.hidden = (node.dataset.session === "wayland") !== wayland;
+  }
+  for (const node of document.querySelectorAll<HTMLElement>("[data-command]")) {
+    node.textContent = `${command} ${node.dataset.command}`;
+  }
+}
+
 export function render() {
+  setPlatform(state.platform.os);
+  showPlatform(state.platform);
   translate(state.language);
   applyAppearance(state.config);
   for (const renderer of renderers) renderer();

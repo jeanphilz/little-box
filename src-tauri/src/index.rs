@@ -1,4 +1,4 @@
-//! Index du lanceur : applications du menu Démarrer et fichiers des dossiers
+//! Index du lanceur : applications installées et fichiers des dossiers
 //! choisis. Il est construit à la première ouverture du lanceur, en arrière-plan,
 //! puis rafraîchi quand il vieillit.
 
@@ -102,10 +102,6 @@ impl Index {
     }
 }
 
-fn env_path(variable: &str, rest: &str) -> Option<PathBuf> {
-    std::env::var_os(variable).map(|base| PathBuf::from(base).join(rest))
-}
-
 fn entry(kind: &'static str, name: &str, path: &Path) -> Entry {
     Entry {
         kind,
@@ -115,8 +111,14 @@ fn entry(kind: &'static str, name: &str, path: &Path) -> Entry {
     }
 }
 
-fn build(folders: &[String]) -> Vec<Entry> {
-    let mut entries = Vec::new();
+#[cfg(windows)]
+fn env_path(variable: &str, rest: &str) -> Option<PathBuf> {
+    std::env::var_os(variable).map(|base| PathBuf::from(base).join(rest))
+}
+
+/// Raccourcis du menu Démarrer.
+#[cfg(windows)]
+fn applications(entries: &mut Vec<Entry>) {
     for menu in [
         env_path("APPDATA", r"Microsoft\Windows\Start Menu\Programs"),
         env_path("ProgramData", r"Microsoft\Windows\Start Menu\Programs"),
@@ -124,23 +126,53 @@ fn build(folders: &[String]) -> Vec<Entry> {
     .into_iter()
     .flatten()
     {
-        walk(&menu, 0, true, &mut entries);
+        walk(&menu, 0, true, entries);
     }
+}
+
+/// Dossiers personnels parcourus quand aucun n'est choisi.
+#[cfg(windows)]
+fn default_folders() -> Vec<PathBuf> {
+    [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Videos",
+    ]
+    .iter()
+    .filter_map(|name| env_path("USERPROFILE", name))
+    .collect()
+}
+
+/// Applications que le menu du bureau propose.
+#[cfg(target_os = "linux")]
+fn applications(entries: &mut Vec<Entry>) {
+    entries.extend(
+        crate::desktop::applications()
+            .into_iter()
+            .filter(|app| app.shown)
+            .map(|app| entry("app", &app.name, Path::new(&app.path))),
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn default_folders() -> Vec<PathBuf> {
+    crate::desktop::user_folders()
+        .into_iter()
+        .map(PathBuf::from)
+        .collect()
+}
+
+fn build(folders: &[String]) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    applications(&mut entries);
     entries.sort_by(|a, b| a.lower.cmp(&b.lower));
     entries.dedup_by(|a, b| a.lower == b.lower);
 
     let roots: Vec<PathBuf> = if folders.is_empty() {
-        [
-            "Desktop",
-            "Documents",
-            "Downloads",
-            "Pictures",
-            "Music",
-            "Videos",
-        ]
-        .iter()
-        .filter_map(|name| env_path("USERPROFILE", name))
-        .collect()
+        default_folders()
     } else {
         folders.iter().map(|f| PathBuf::from(f.trim())).collect()
     };
@@ -178,6 +210,7 @@ fn walk(folder: &Path, depth: usize, apps: bool, entries: &mut Vec<Entry>) {
         } else if !apps {
             entries.push(entry("file", &name, &path));
         } else if let Some(title) = name
+            // Menu Démarrer de Windows.
             .strip_suffix(".lnk")
             .or_else(|| name.strip_suffix(".url"))
             && !title.to_lowercase().contains("uninstall")

@@ -54,6 +54,16 @@ h2 {
   display: none !important;
 }
 
+/* Commande à recopier dans les réglages du système. */
+code.command {
+  display: block;
+  padding: 6px 10px;
+  border: var(--lb-stroke-width) dashed var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-c);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .hint {
   margin: 4px 0 10px;
   color: var(--lb-ink-secondary);

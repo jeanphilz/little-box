@@ -1,6 +1,6 @@
 //! Icône de la zone de notification.
 
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -19,6 +19,15 @@ struct Items {
     profile: CheckMenuItem<Wry>,
     resume: MenuItem<Wry>,
     quit: MenuItem<Wry>,
+}
+
+/// Depuis le menu, le profil épargne l'application utilisée. Sous Wayland on
+/// ne peut pas la connaître : il se déclenche alors depuis la fenêtre.
+fn knows_foreground() -> bool {
+    #[cfg(target_os = "linux")]
+    return !crate::desktop::is_wayland();
+    #[cfg(not(target_os = "linux"))]
+    true
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
@@ -44,19 +53,19 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let profile = CheckMenuItem::with_id(app, "profile", text.profile, false, false, None::<&str>)?;
     let resume = MenuItem::with_id(app, "resume", text.resume, false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &open,
-            &accents,
-            &remap,
-            &PredefinedMenuItem::separator(app)?,
-            &profile,
-            &resume,
-            &PredefinedMenuItem::separator(app)?,
-            &quit,
-        ],
-    )?;
+    let above = PredefinedMenuItem::separator(app)?;
+    let below = PredefinedMenuItem::separator(app)?;
+    let mut entries: Vec<&dyn IsMenuItem<Wry>> = vec![&open];
+    // Les modules clavier n'existent que sous Windows.
+    if cfg!(windows) {
+        entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap]);
+    }
+    entries.push(&above);
+    if knows_foreground() {
+        entries.push(&profile);
+    }
+    entries.extend([&resume as &dyn IsMenuItem<Wry>, &below, &quit]);
+    let menu = Menu::with_items(app, &entries)?;
     app.manage(Items {
         settings: open,
         accents,

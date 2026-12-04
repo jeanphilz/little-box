@@ -252,6 +252,24 @@ const fr = {
   "memory.skipped": "Laissées en marche car au premier plan : {name}.",
   "memory.failed": "Impossible de mettre en pause : {name}.",
   "error.memory": "Action impossible",
+  "home.linux": "Version Linux : les modules clavier (accents, test, sons, remappage) ne sont pas encore disponibles.",
+  "general.startupTray.linux": "Rester dans la zone de notification",
+  "launcher.minimized.linux": "Rester réduit dans la zone de notification",
+  "tool.refused.linux": "Ce raccourci ne peut pas être pris : le système ou un autre programme l'utilise. Choisissez-en un autre.",
+  "tool.hotkeyHint.linux": "Cliquez, puis tapez Alt, Ctrl ou Super suivi d'une autre touche. Échap annule.",
+  "tool.wayland": "Sous Wayland, créez ce raccourci dans les réglages du système (Clavier, raccourcis personnalisés), avec cette commande :",
+  "dashboard.wayland": "Raccourci du système",
+  "clipboard.wayland": "Sous Wayland, l'historique peut manquer des copies, et le collage se fait avec Ctrl+V après le choix.",
+  "disk.reveal.linux": "Montrer dans le gestionnaire de fichiers",
+  "disk.confirmHint.linux": "Vous pourrez le restaurer depuis la Corbeille. Si le système ne peut pas l'y mettre, rien n'est supprimé.",
+  "memory.hint.linux": "La pause libère le processeur ; le système peut alors déplacer une partie de la mémoire vers l'échange. Seule la fermeture la libère entièrement. Une application en pause ne répond plus : reprenez-la avant de l'utiliser.",
+  "memory.profileHint.linux": "D'un bouton : les applications choisies sont mises en pause et les services choisis arrêtés.",
+  "memory.profileAppsHint.linux": "Choisissez parmi les applications ouvertes ou désignez un fichier .desktop.",
+  "memory.sec.services.linux": "Services du profil",
+  "memory.servicesHint.linux": "Arrêter un service du système demande votre mot de passe, le relancer aussi. Leur démarrage automatique n'est pas modifié : un redémarrage remet tout en état. Le gain est modeste.",
+  "memory.service.telemetry.linux": "Envoi de rapports d'erreurs à la distribution",
+  "memory.listHint.linux": "Le bureau, le son, la saisie et la sécurité ne sont pas listés. Seules les applications du bureau et les programmes à fenêtre apparaissent.",
+  "memory.wayland": "Sous Wayland, little-box ne peut ni fermer les fenêtres ni savoir quelle application est au premier plan : vérifiez la liste du profil avant de l'activer.",
 };
 
 export type Key = keyof typeof fr;
@@ -507,6 +525,24 @@ const en: Dictionary = {
   "memory.skipped": "Left running because in the foreground: {name}.",
   "memory.failed": "Could not pause: {name}.",
   "error.memory": "Action failed",
+  "home.linux": "Linux version: the keyboard modules (accents, test, sounds, remapping) are not available yet.",
+  "general.startupTray.linux": "Stay in the notification area",
+  "launcher.minimized.linux": "Stay minimised in the notification area",
+  "tool.refused.linux": "This shortcut cannot be taken: the system or another program uses it. Pick another one.",
+  "tool.hotkeyHint.linux": "Click, then press Alt, Ctrl or Super followed by another key. Esc cancels.",
+  "tool.wayland": "Under Wayland, create this shortcut in the system settings (Keyboard, custom shortcuts), with this command:",
+  "dashboard.wayland": "System shortcut",
+  "clipboard.wayland": "Under Wayland, the history may miss some copies, and you paste with Ctrl+V after choosing.",
+  "disk.reveal.linux": "Show in the file manager",
+  "disk.confirmHint.linux": "You can restore it from the trash. If the system cannot put it there, nothing is deleted.",
+  "memory.hint.linux": "Pausing frees the processor; the system may then move part of the memory to swap. Only closing frees all of it. A paused app does not respond: resume it before using it.",
+  "memory.profileHint.linux": "With one button: the chosen apps are paused and the chosen services stopped.",
+  "memory.profileAppsHint.linux": "Choose among the open applications or point to a .desktop file.",
+  "memory.sec.services.linux": "Profile services",
+  "memory.servicesHint.linux": "Stopping a system service asks for your password, restarting it too. Automatic startup is unchanged: a reboot restores everything. The gain is modest.",
+  "memory.service.telemetry.linux": "Error reports sent to the distribution",
+  "memory.listHint.linux": "The desktop, audio, input and security are not listed. Only desktop applications and programs with a window appear.",
+  "memory.wayland": "Under Wayland, little-box can neither close windows nor tell which app is in front: check the profile list before activating it.",
 };
 
 const es: Dictionary = {
@@ -759,6 +795,24 @@ const es: Dictionary = {
   "memory.skipped": "En marcha por estar en primer plano: {name}.",
   "memory.failed": "No se pudo pausar: {name}.",
   "error.memory": "No se pudo realizar la acción",
+  "home.linux": "Versión Linux: los módulos de teclado (acentos, prueba, sonidos, reasignación) aún no están disponibles.",
+  "general.startupTray.linux": "Quedarse en el área de notificación",
+  "launcher.minimized.linux": "Permanecer minimizado en el área de notificación",
+  "tool.refused.linux": "No se puede usar este atajo: lo usa el sistema u otro programa. Elija otro.",
+  "tool.hotkeyHint.linux": "Haga clic y pulse Alt, Ctrl o Super seguido de otra tecla. Esc cancela.",
+  "tool.wayland": "En Wayland, cree este atajo en los ajustes del sistema (Teclado, atajos personalizados), con esta orden:",
+  "dashboard.wayland": "Atajo del sistema",
+  "clipboard.wayland": "En Wayland, el historial puede omitir copias, y se pega con Ctrl+V después de elegir.",
+  "disk.reveal.linux": "Mostrar en el gestor de archivos",
+  "disk.confirmHint.linux": "Podrá restaurarlo desde la papelera. Si el sistema no puede ponerlo ahí, no se borra nada.",
+  "memory.hint.linux": "La pausa libera el procesador; el sistema puede entonces pasar parte de la memoria al intercambio. Solo cerrar la libera por completo. Una aplicación en pausa no responde: reanúdela antes de usarla.",
+  "memory.profileHint.linux": "Con un botón: las aplicaciones elegidas se pausan y los servicios elegidos se detienen.",
+  "memory.profileAppsHint.linux": "Elija entre las aplicaciones abiertas o indique un archivo .desktop.",
+  "memory.sec.services.linux": "Servicios del perfil",
+  "memory.servicesHint.linux": "Detener un servicio del sistema pide su contraseña, y reiniciarlo también. El arranque automático no cambia: un reinicio lo restablece todo. La ganancia es modesta.",
+  "memory.service.telemetry.linux": "Informes de errores enviados a la distribución",
+  "memory.listHint.linux": "El escritorio, el sonido, la entrada y la seguridad no aparecen. Solo las aplicaciones de escritorio y los programas con ventana.",
+  "memory.wayland": "En Wayland, little-box no puede cerrar ventanas ni saber qué aplicación está en primer plano: revise la lista del perfil antes de activarlo.",
 };
 
 const pt: Dictionary = {
@@ -1011,6 +1065,24 @@ const pt: Dictionary = {
   "memory.skipped": "Mantidas por estarem em primeiro plano: {name}.",
   "memory.failed": "Não foi possível pausar: {name}.",
   "error.memory": "Não foi possível realizar a ação",
+  "home.linux": "Versão Linux: os módulos de teclado (acentos, teste, sons, remapeamento) ainda não estão disponíveis.",
+  "general.startupTray.linux": "Ficar na área de notificação",
+  "launcher.minimized.linux": "Ficar minimizado na área de notificação",
+  "tool.refused.linux": "Não é possível usar este atalho: o sistema ou outro programa o utiliza. Escolha outro.",
+  "tool.hotkeyHint.linux": "Clique e pressione Alt, Ctrl ou Super seguido de outra tecla. Esc cancela.",
+  "tool.wayland": "No Wayland, crie este atalho nas configurações do sistema (Teclado, atalhos personalizados), com este comando:",
+  "dashboard.wayland": "Atalho do sistema",
+  "clipboard.wayland": "No Wayland, o histórico pode perder cópias, e cola-se com Ctrl+V depois de escolher.",
+  "disk.reveal.linux": "Mostrar no gerenciador de arquivos",
+  "disk.confirmHint.linux": "Você poderá restaurá-lo da lixeira. Se o sistema não puder movê-lo para lá, nada é apagado.",
+  "memory.hint.linux": "A pausa libera o processador; o sistema pode então mover parte da memória para a troca. Só fechar a libera por completo. Um aplicativo pausado não responde: retome-o antes de usar.",
+  "memory.profileHint.linux": "Com um botão: os aplicativos escolhidos são pausados e os serviços escolhidos parados.",
+  "memory.profileAppsHint.linux": "Escolha entre os aplicativos abertos ou indique um arquivo .desktop.",
+  "memory.sec.services.linux": "Serviços do perfil",
+  "memory.servicesHint.linux": "Parar um serviço do sistema pede sua senha, e reiniciá-lo também. A inicialização automática não muda: reiniciar o computador restaura tudo. O ganho é modesto.",
+  "memory.service.telemetry.linux": "Relatórios de erros enviados à distribuição",
+  "memory.listHint.linux": "A área de trabalho, o som, a entrada e a segurança não são listados. Só aparecem aplicativos da área de trabalho e programas com janela.",
+  "memory.wayland": "No Wayland, o little-box não pode fechar janelas nem saber qual aplicativo está em primeiro plano: confira a lista do perfil antes de ativá-lo.",
 };
 
 const ar: Dictionary = {
@@ -1263,14 +1335,40 @@ const ar: Dictionary = {
   "memory.skipped": "تُركت تعمل لأنها في الواجهة: {name}.",
   "memory.failed": "تعذّر الإيقاف المؤقت: {name}.",
   "error.memory": "تعذّر تنفيذ الإجراء",
+  "home.linux": "إصدار لينكس: وحدات لوحة المفاتيح (الحروف المشكّلة، الاختبار، الأصوات، إعادة التعيين) غير متوفرة بعد.",
+  "general.startupTray.linux": "البقاء في منطقة الإشعارات",
+  "launcher.minimized.linux": "البقاء مصغّرًا في منطقة الإشعارات",
+  "tool.refused.linux": "لا يمكن استخدام هذا الاختصار: يستخدمه النظام أو برنامج آخر. اختر غيره.",
+  "tool.hotkeyHint.linux": "انقر ثم اضغط Alt أو Ctrl أو Super متبوعًا بمفتاح آخر. ‏Esc للإلغاء.",
+  "tool.wayland": "في Wayland، أنشئ هذا الاختصار من إعدادات النظام (لوحة المفاتيح، اختصارات مخصصة) بهذا الأمر:",
+  "dashboard.wayland": "اختصار النظام",
+  "clipboard.wayland": "في Wayland قد تفوت السجلَّ بعض المنسوخات، ويكون اللصق بـ Ctrl+V بعد الاختيار.",
+  "disk.reveal.linux": "عرض في مدير الملفات",
+  "disk.confirmHint.linux": "يمكنك استعادته من سلة المهملات. وإن تعذّر على النظام وضعه فيها، فلن يُحذف شيء.",
+  "memory.hint.linux": "الإيقاف المؤقت يحرر المعالج، وقد ينقل النظام عندئذ جزءًا من الذاكرة إلى مساحة التبديل. لا يحررها كلها إلا الإغلاق. التطبيق الموقوف لا يستجيب: استأنفه قبل استخدامه.",
+  "memory.profileHint.linux": "بزر واحد: تُوقَف التطبيقات المختارة مؤقتًا وتُوقَف الخدمات المختارة.",
+  "memory.profileAppsHint.linux": "اختر من التطبيقات المفتوحة أو حدّد ملف ‎.desktop.",
+  "memory.sec.services.linux": "خدمات الوضع",
+  "memory.servicesHint.linux": "إيقاف خدمة من خدمات النظام يتطلب كلمة مرورك، وكذلك تشغيلها من جديد. لا يتغير التشغيل التلقائي: إعادة التشغيل تعيد كل شيء. الفائدة محدودة.",
+  "memory.service.telemetry.linux": "تقارير الأعطال المرسلة إلى التوزيعة",
+  "memory.listHint.linux": "لا تُعرض مكوّنات سطح المكتب والصوت والإدخال والأمان. تظهر فقط تطبيقات سطح المكتب والبرامج ذات النوافذ.",
+  "memory.wayland": "في Wayland لا يستطيع little-box إغلاق النوافذ ولا معرفة التطبيق الظاهر في الواجهة: راجع قائمة الوضع قبل تفعيله.",
 };
 
 const dictionaries: Record<string, Dictionary> = { fr, en, es, pt, ar };
 
 let current = "en";
+let platform = "";
+
+/** Sous ce système, `clé.système` remplace `clé` quand elle existe. */
+export function setPlatform(os: string) {
+  platform = os;
+}
 
 export function t(key: Key, name = ""): string {
-  return (dictionaries[current] ?? en)[key].replace("{name}", name);
+  const dictionary = dictionaries[current] ?? en;
+  const variant = `${key}.${platform}` as Key;
+  return (dictionary[variant] ?? dictionary[key]).replace("{name}", name);
 }
 
 export function soundName(id: string): string {

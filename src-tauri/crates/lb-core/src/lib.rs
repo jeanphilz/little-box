@@ -15,3 +15,4 @@ pub mod remap;
 pub mod search;
 pub mod shortcut;
 pub mod sounds;
+pub mod xdg;

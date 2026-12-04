@@ -220,6 +220,221 @@ pub const WINDOWS_SERVICES: &[ServiceGroup] = &[
     },
 ];
 
+/// Sous Linux, un nom « user: » désigne un service de la session de
+/// l'utilisateur, arrêté sans autorisation. Les choix portent les mêmes
+/// identifiants que sous Windows.
+pub const LINUX_SERVICES: &[ServiceGroup] = &[
+    ServiceGroup {
+        id: "search",
+        names: &[
+            "user:tracker-miner-fs-3.service",
+            "user:tracker-extract-3.service",
+            "user:kde-baloo.service",
+        ],
+    },
+    ServiceGroup {
+        id: "telemetry",
+        names: &["whoopsie.path", "whoopsie.service", "kerneloops.service"],
+    },
+    ServiceGroup {
+        id: "printing",
+        names: &[
+            "cups.socket",
+            "cups.path",
+            "cups.service",
+            "cups-browsed.service",
+        ],
+    },
+];
+
+/// Jamais mis en pause sous Linux : bureau, son, saisie, accessibilité,
+/// sécurité et services de session. Noms d'exécutables ou d'applications.
+const LINUX_PROTECTED: &[&str] = &[
+    "autokey-gtk",
+    "autokey-qt",
+    "bash",
+    "caja",
+    "cinnamon",
+    "clamd",
+    "dbus-broker",
+    "dbus-daemon",
+    "fcitx",
+    "fcitx5",
+    "gnome-keyring-daemon",
+    "gnome-session-binary",
+    "gnome-shell",
+    "gpg-agent",
+    "input-remapper-service",
+    "keyd",
+    "kwalletd5",
+    "kwalletd6",
+    "kwin_wayland",
+    "kwin_x11",
+    "marco",
+    "mate-panel",
+    "mate-session",
+    "mutter",
+    "nemo",
+    "nemo-desktop",
+    "onboard",
+    "orca",
+    "pipewire",
+    "pipewire-pulse",
+    "plasmashell",
+    "polkit-gnome-authentication-agent-1",
+    "pulseaudio",
+    "ssh-agent",
+    "sxhkd",
+    "systemd",
+    "wireplumber",
+    "xbindkeys",
+    "xfce4-panel",
+    "xfce4-session",
+    "xfdesktop",
+    "xfwm4",
+    "xorg",
+    "xwayland",
+];
+const LINUX_PROTECTED_PREFIXES: &[&str] = &[
+    "at-spi",
+    "gsd-",
+    "gvfsd",
+    "ibus-",
+    "little-box",
+    "org.gnome.settingsdaemon",
+    "org.gnome.shell",
+    "xdg-",
+];
+
+fn is_linux_protected(name: &str) -> bool {
+    // Un shell mis en pause bloquerait le terminal qui l'héberge, mais pas
+    // l'application lancée par lui.
+    name.is_empty()
+        || LINUX_PROTECTED.contains(&name)
+        || LINUX_PROTECTED_PREFIXES
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
+/// `\x2d` redevient `-` : systemd protège ainsi les noms de ses unités.
+fn unit_unescape(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        let code = (first == b'\\' && after.first() == Some(&b'x'))
+            .then(|| after.get(1..3))
+            .flatten()
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match code {
+            Some(code) => {
+                bytes.push(code);
+                rest = &after[3..];
+            }
+            None => {
+                bytes.push(first);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Application d'une unité systemd créée par un bureau (`app-…`, `snap.…`), en
+/// minuscules ; `None` pour le reste : services, terminaux, session.
+pub fn unit_app(unit: &str) -> Option<String> {
+    let id = if let Some(body) = unit.strip_prefix("snap.") {
+        // « snap.<paquet>.<programme>-<uuid>.scope », ou « .<uuid>.scope ».
+        let mut parts = body.strip_suffix(".scope")?.split('.');
+        let (package, mut command) = (parts.next()?, parts.next()?);
+        let length = command.len();
+        if length > 37
+            && command.as_bytes()[length - 37] == b'-'
+            && command[length - 36..]
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || c == '-')
+        {
+            command = &command[..length - 37];
+        }
+        format!("{package}_{command}")
+    } else {
+        let body = unit.strip_prefix("app-")?;
+        // La portée finit par un numéro au hasard, le service par « @… ».
+        let (body, random) = match body.strip_suffix(".scope") {
+            Some(body) => (body, true),
+            None => (body.strip_suffix(".service")?.split('@').next()?, false),
+        };
+        let mut parts: Vec<&str> = body.split('-').collect();
+        if random && parts.len() > 1 {
+            parts.pop();
+        }
+        // Les tirets de l'identifiant sont protégés : le premier restant
+        // sépare le nom du lanceur.
+        if parts.len() > 1 {
+            parts.remove(0);
+        }
+        unit_unescape(&parts.join("-"))
+    };
+    Some(id.to_lowercase()).filter(|id| !id.is_empty())
+}
+
+/// Linux : applications du bureau, de la plus gourmande à la moins gourmande.
+/// `units` donne la dernière partie du groupe de contrôle de chaque processus.
+/// Sur un bureau qui ne crée pas ces unités, les programmes à fenêtre et leurs
+/// descendants.
+pub fn desktop_apps(processes: &[Process], units: &HashMap<u32, String>, own: u32) -> Vec<App> {
+    let by_pid: HashMap<u32, &Process> = processes.iter().map(|p| (p.pid, p)).collect();
+    let parent = |child: &Process| {
+        by_pid
+            .get(&child.parent)
+            .copied()
+            .filter(|p| p.pid != child.pid && p.started <= child.started)
+    };
+    let usable = |process: &Process| {
+        !is_linux_protected(&file_name(&process.path))
+            && !std::iter::successors(Some(process), |&p| parent(p))
+                .take(64)
+                .any(|p| p.pid == own)
+    };
+    let unit_of = |process: &Process| units.get(&process.pid).and_then(|unit| unit_app(unit));
+
+    let mut groups: BTreeMap<String, App> = BTreeMap::new();
+    for process in processes.iter().filter(|p| usable(p)) {
+        let (id, path) = match unit_of(process) {
+            Some(id) => (id, process.path.clone()),
+            None => {
+                let owner = std::iter::successors(Some(process), |&p| parent(p))
+                    .take(64)
+                    .take_while(|p| usable(p) && unit_of(p).is_none())
+                    .find(|p| p.window);
+                let Some(owner) = owner else { continue };
+                (file_name(&owner.path), owner.path.clone())
+            }
+        };
+        if is_linux_protected(&id) {
+            continue;
+        }
+        let app = groups.entry(id.clone()).or_insert_with(|| App {
+            id,
+            path,
+            memory: 0,
+            processes: Vec::new(),
+            has_window: false,
+            accessible: true,
+        });
+        app.memory += process.memory;
+        app.processes.push(Mark {
+            pid: process.pid,
+            started: process.started,
+        });
+        app.has_window |= process.window;
+        app.accessible &= process.accessible;
+    }
+    let mut apps: Vec<App> = groups.into_values().collect();
+    apps.sort_by_key(|app| Reverse(app.memory));
+    apps
+}
+
 /// Processus passé en mode efficacité, avec sa priorité d'origine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lowered {
@@ -364,6 +579,113 @@ mod tests {
         assert!(journal.efficient.is_empty());
         journal.prune(&HashSet::new());
         assert!(journal.is_empty());
+    }
+
+    #[test]
+    fn desktop_units_name_their_application() {
+        let cases = [
+            (
+                "app-gnome-org.gnome.Calculator-4821.scope",
+                "org.gnome.calculator",
+            ),
+            (
+                "app-flatpak-org.mozilla.firefox-993.scope",
+                "org.mozilla.firefox",
+            ),
+            ("app-org.kde.konsole-0a1b2c3d.scope", "org.kde.konsole"),
+            (
+                r"app-gnome-gnome\x2dsystem\x2dmonitor-12.scope",
+                "gnome-system-monitor",
+            ),
+            ("app-littlebox-code-77.scope", "code"),
+            ("app-discord@autostart.service", "discord"),
+            (
+                "snap.firefox.firefox-0f3c1e6e-52a1-4b6e-9d0e-3f1f9a1b2c3d.scope",
+                "firefox_firefox",
+            ),
+            (
+                "snap.spotify.spotify.0f3c1e6e-52a1-4b6e-9d0e-3f1f9a1b2c3d.scope",
+                "spotify_spotify",
+            ),
+        ];
+        for (unit, expected) in cases {
+            assert_eq!(unit_app(unit).as_deref(), Some(expected), "{unit}");
+        }
+        for other in [
+            "vte-spawn-12ab.scope",
+            "session-2.scope",
+            "gnome-terminal-server.service",
+            "pipewire.service",
+            r"dbus-:1.2-org.gnome.Nautilus@0.service",
+        ] {
+            assert_eq!(unit_app(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn linux_lists_desktop_apps_and_windows_only() {
+        let processes = [
+            process(10, 1, "/usr/bin/gnome-shell", 900, true),
+            process(
+                20,
+                10,
+                "/snap/firefox/1/usr/lib/firefox/firefox",
+                100,
+                false,
+            ),
+            process(21, 20, "/snap/firefox/1/usr/lib/firefox/firefox", 50, false),
+            // Dans l'unité d'une application, mais jamais mis en pause.
+            process(22, 20, "/usr/bin/ssh-agent", 5, false),
+            // Sans unité : une fenêtre et son enfant, pas le voisin sans fenêtre.
+            process(30, 10, "/usr/bin/xterm", 7, true),
+            process(31, 30, "/usr/bin/make", 3, false),
+            process(40, 1, "/usr/libexec/some-helper", 80, false),
+            process(900, 1, "/usr/bin/little-box", 60, true),
+            process(901, 900, "/usr/bin/xterm", 60, true),
+        ];
+        let unit = "snap.firefox.firefox-0f3c1e6e-52a1-4b6e-9d0e-3f1f9a1b2c3d.scope";
+        let units = HashMap::from([
+            (20, unit.to_string()),
+            (21, unit.to_string()),
+            (22, unit.to_string()),
+        ]);
+        let listed: Vec<(String, u64, usize)> = desktop_apps(&processes, &units, 900)
+            .into_iter()
+            .map(|a| (a.id, a.memory, a.processes.len()))
+            .collect();
+        assert_eq!(
+            listed,
+            [row("firefox_firefox", 150, 2), row("xterm", 10, 2)]
+        );
+    }
+
+    #[test]
+    fn linux_services_stay_within_the_known_choices() {
+        for group in LINUX_SERVICES {
+            assert!(
+                WINDOWS_SERVICES.iter().any(|known| known.id == group.id),
+                "{}",
+                group.id
+            );
+            for name in group.names {
+                for essential in [
+                    "network",
+                    "resolved",
+                    "pipewire",
+                    "pulse",
+                    "ufw",
+                    "firewall",
+                    "apparmor",
+                    "upgrade",
+                    "snapd",
+                    "bluetooth",
+                    "dbus",
+                    "gdm",
+                ] {
+                    assert!(!name.to_lowercase().contains(essential), "{name}");
+                }
+            }
+        }
     }
 
     #[test]

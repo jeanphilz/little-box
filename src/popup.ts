@@ -126,7 +126,7 @@ async function clipboard() {
 
   function content(item: Item) {
     if (item.image) return picture(item.id, item.image);
-    const names = item.files.map((path) => path.split("\\").pop() ?? path);
+    const names = item.files.map((path) => path.split(/[\\/]/).pop() ?? path);
     const clip = block("clip-text", item.files.length ? `📄 ${names.join("\n📄 ")}` : item.text.slice(0, 600));
     clip.dir = "auto";
     return block("text", clip);

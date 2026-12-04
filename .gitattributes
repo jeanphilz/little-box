@@ -1,0 +1,3 @@
+# Exécutés dans un conteneur Linux : fins de ligne Unix, même sous Windows.
+*.sh text eol=lf
+*.Dockerfile text eol=lf

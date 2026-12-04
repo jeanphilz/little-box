@@ -85,9 +85,11 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+/// Linux : les modules clavier n'existent pas encore.
+#[cfg(target_os = "linux")]
 mod platform {
     use super::{Combo, Config};
+    pub use lb_linux::key_chars;
 
     pub fn quick_accent_running() -> bool {
         false
@@ -112,16 +114,13 @@ mod platform {
 
     pub type Listener = Box<dyn Fn(KeyReport) + Send>;
 
-    pub fn key_chars(_ids: &[u32]) -> Vec<(u32, char)> {
-        Vec::new()
-    }
-
     pub fn layouts() -> Vec<(String, String, String)> {
         Vec::new()
     }
 
+    /// (identifiant, nom) des applications ouvertes.
     pub fn running_apps() -> Vec<(String, String)> {
-        Vec::new()
+        lb_linux::running_apps()
     }
 
     pub struct Keyboard;

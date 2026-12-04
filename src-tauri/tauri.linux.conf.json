@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "Utility",
+    "shortDescription": "Boîte à outils légère",
+    "longDescription": "Presse-papiers, lanceur, espace disque et mémoire.",
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "depends": ["libglib2.0-bin", "xdg-utils", "pkexec | policykit-1"]
+      }
+    }
+  }
+}

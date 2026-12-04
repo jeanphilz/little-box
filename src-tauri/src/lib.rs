@@ -16,6 +16,18 @@ mod tray;
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
+/// Fenêtre demandée sur la ligne de commande : c'est ce que lancent les
+/// raccourcis créés dans le système, sous Wayland.
+fn requested_popup(arguments: &[String]) -> Option<&'static str> {
+    arguments
+        .iter()
+        .find_map(|argument| match argument.as_str() {
+            "--clipboard" => Some(tools::CLIPBOARD),
+            "--launcher" => Some(tools::LAUNCHER),
+            _ => None,
+        })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Appelé par le désinstallateur : remettre les réglages Windows modifiés.
@@ -46,14 +58,19 @@ pub fn run() {
         }
         return;
     }
-    let app = tauri::Builder::default()
+    let popup = requested_popup(&arguments);
+    let builder = tauri::Builder::default()
         // Sans cela, tao s'abonne à l'entrée brute quand notre fenêtre a le
         // focus, et le hook clavier peut alors ne plus rien recevoir.
         .device_event_filter(tauri::DeviceEventFilter::Always)
-        // Doit rester le premier : un second lancement ouvre les réglages.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            settings::open(app);
-        }))
+        // Doit rester le premier : un second lancement ouvre les réglages, ou
+        // la fenêtre qu'il demande.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, args, _cwd| match requested_popup(&args) {
+                Some(label) => tools::request(app, label),
+                None => settings::open(app),
+            },
+        ))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
@@ -124,7 +141,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
             let folder = app.path().app_config_dir()?;
             let path = folder.join("config.json");
             let first_run = !path.exists();
@@ -138,12 +155,19 @@ pub fn run() {
             if first_run {
                 settings::persist(app.handle());
             }
+            if let Some(label) = popup {
+                tools::request(app.handle(), label);
+            }
             // Au premier lancement, la fenêtre s'affiche pour montrer où est l'application.
-            if first_run || open_window {
+            if first_run || (open_window && popup.is_none()) {
                 settings::open(app.handle());
             }
             Ok(())
-        })
+        });
+    // Choix d'un dossier à analyser.
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    let app = builder
         .build(context)
         .expect("impossible de démarrer little-box");
 
