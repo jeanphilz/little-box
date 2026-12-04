@@ -108,6 +108,11 @@ impl Engine {
         post(self.thread_id, WM_APP_CAPTURE, 0);
     }
 
+    /// Fournit les échantillons du son importé (mono, 16 bits, 44,1 kHz).
+    pub fn set_custom_sound(&self, samples: Vec<i16>) {
+        self.player.custom(samples);
+    }
+
     pub fn preview_sound(&self, sound: &str, volume: u32) {
         self.player.preview(sound, volume);
     }

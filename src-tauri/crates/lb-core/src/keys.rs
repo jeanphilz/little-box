@@ -23,6 +23,20 @@ pub fn id(vk: u32, scan: u32, extended: bool) -> u32 {
     }
 }
 
+/// Ctrl, Maj, Alt ou Win, d'un côté ou de l'autre.
+pub fn is_modifier(id: u32) -> bool {
+    matches!(
+        id,
+        0x1D | 0x11D | 0x2A | 0x36 | 0x38 | 0x138 | 0x15B | 0x15C
+    )
+}
+
+/// Raccourci global : des modificateurs et une seule autre touche.
+pub fn is_hotkey(keys: &[u32]) -> bool {
+    let others = keys.iter().filter(|&&key| !is_modifier(key)).count();
+    (2..=4).contains(&keys.len()) && others == 1 && !keys.contains(&0)
+}
+
 /// Vrai pour l'événement ajouté par Windows, sans touche physique.
 pub fn is_altgr_control(id: u32) -> bool {
     id == ALTGR_CONTROL

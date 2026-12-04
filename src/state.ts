@@ -11,6 +11,9 @@ export interface Config {
   general: {
     language: string;
     theme: Theme;
+    style: string;
+    accent: string;
+    uiScale: number;
     openWindowOnStart: boolean;
   };
   accents: {
@@ -34,6 +37,16 @@ export interface Config {
     release: boolean;
     excludedApps: string[];
   };
+  clipboard: {
+    enabled: boolean;
+    hotkey: number[];
+    maxItems: number;
+  };
+  launcher: {
+    enabled: boolean;
+    hotkey: number[];
+    folders: string[];
+  };
 }
 
 export interface SettingsState {
@@ -42,6 +55,8 @@ export interface SettingsState {
   accentLanguages: string[];
   autostart: boolean;
   sounds: string[];
+  customSound: boolean;
+  refused: string[];
   version: string;
   error: string | null;
 }
@@ -63,17 +78,22 @@ export function showError(key?: Key, detail?: unknown) {
 
 const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
 
-function applyTheme() {
-  const theme = state.config.general.theme;
+export function applyAppearance(config: Config) {
+  const { theme, style, accent, uiScale } = config.general;
+  const root = document.documentElement;
+  root.dataset.style = style;
+  root.dataset.accent = accent;
+  const content = document.querySelector<HTMLElement>("[data-scaled]");
+  if (content) content.style.zoom = String(uiScale / 100);
   const dark = theme === "dark" || (theme === "auto" && darkSystem.matches);
   document.documentElement.classList.toggle("dark", dark);
 }
 
-darkSystem.addEventListener("change", () => state.config && applyTheme());
+darkSystem.addEventListener("change", () => state.config && applyAppearance(state.config));
 
 export function render() {
   translate(state.language);
-  applyTheme();
+  applyAppearance(state.config);
   for (const renderer of renderers) renderer();
 }
 
@@ -85,7 +105,7 @@ export async function load() {
 
 export async function save() {
   try {
-    const saved = await invoke<{ config: Config; language: string }>("save_config", {
+    const saved = await invoke<{ config: Config; language: string; refused: string[] }>("save_config", {
       config: state.config,
     });
     Object.assign(state, saved);

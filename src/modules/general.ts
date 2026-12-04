@@ -10,6 +10,10 @@ export function initGeneral() {
   const startup = document.querySelectorAll<HTMLButtonElement>("[data-open-window]");
   const autostart = element<HTMLInputElement>("autostart");
   const version = element("version");
+  const styles = document.querySelectorAll<HTMLButtonElement>("[data-style-choice]");
+  const swatches = document.querySelectorAll<HTMLButtonElement>("[data-accent-choice]");
+  const scale = element<HTMLInputElement>("ui-scale");
+  const scaleValue = element<HTMLOutputElement>("ui-scale-value");
 
   /** Met en évidence le bouton retenu d'un groupe de choix. */
   function mark(button: HTMLButtonElement, active: boolean) {
@@ -25,6 +29,15 @@ export function initGeneral() {
     for (const button of startup) {
       mark(button, button.dataset.openWindow === String(state.config.general.openWindowOnStart));
     }
+    for (const button of styles) {
+      mark(button, button.dataset.styleChoice === state.config.general.style);
+    }
+    for (const swatch of swatches) {
+      const active = swatch.dataset.accentChoice === state.config.general.accent;
+      swatch.setAttribute("aria-pressed", String(active));
+    }
+    scale.value = String(state.config.general.uiScale);
+    scaleValue.textContent = `${scale.value} %`;
     autostart.checked = state.autostart;
     version.textContent = state.version;
   });
@@ -47,6 +60,26 @@ export function initGeneral() {
       save();
     });
   }
+
+  for (const button of styles) {
+    button.addEventListener("click", () => {
+      state.config.general.style = button.dataset.styleChoice!;
+      save();
+    });
+  }
+  for (const swatch of swatches) {
+    swatch.addEventListener("click", () => {
+      state.config.general.accent = swatch.dataset.accentChoice!;
+      save();
+    });
+  }
+  scale.addEventListener("input", () => {
+    scaleValue.textContent = `${scale.value} %`;
+  });
+  scale.addEventListener("change", () => {
+    state.config.general.uiScale = Number(scale.value);
+    save();
+  });
 
   autostart.addEventListener("change", async () => {
     try {

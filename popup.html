@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/design-system.css" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/popup.css" />
+    <title>little-box</title>
+    <script type="module" src="/src/popup.ts"></script>
+  </head>
+
+  <body class="lb-app popup">
+    <section id="clipboard" hidden>
+      <header>
+        <h1 data-i18n="clipboard.title"></h1>
+        <button type="button" id="clear" class="lb-btn" data-i18n="clipboard.clear"></button>
+      </header>
+      <p id="clip-empty" class="hint" data-i18n="clipboard.empty" hidden></p>
+      <ul id="clips" class="results"></ul>
+    </section>
+
+    <section id="launcher" hidden>
+      <input id="query" class="lb-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="launcher.placeholder" />
+      <ul id="found" class="results"></ul>
+      <p id="indexing" class="hint" data-i18n="launcher.indexing" hidden></p>
+      <p class="hint keys" data-i18n="launcher.keys"></p>
+    </section>
+  </body>
+</html>

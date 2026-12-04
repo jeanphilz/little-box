@@ -2,9 +2,12 @@
 //! Aucune fenêtre au repos, donc aucun processus WebView2.
 
 mod config_store;
+mod desktop;
 mod engine;
 mod i18n;
+mod index;
 mod settings;
+mod tools;
 mod tray;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -32,6 +35,20 @@ pub fn run() {
             settings::set_key_capture,
             settings::key_chars,
             settings::preview_sound,
+            settings::save_custom_sound,
+            tools::popup_state,
+            tools::popup_ready,
+            tools::popup_close,
+            tools::clip_list,
+            tools::clip_paste,
+            tools::clip_pin,
+            tools::clip_remove,
+            tools::clip_clear,
+            tools::launcher_search,
+            tools::launcher_open,
+            tools::launcher_web,
+            tools::launcher_copy,
+            tools::clear_history,
         ])
         // Fenêtre fermée pendant un test du clavier : il s'arrête.
         .on_window_event(|window, event| {
@@ -46,6 +63,7 @@ pub fn run() {
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);
             tray::build(app.handle())?;
+            tools::start(app.handle());
             if first_run {
                 settings::persist(app.handle());
             }

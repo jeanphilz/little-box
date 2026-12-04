@@ -1,15 +1,17 @@
 // Coquille de la fenêtre : grille des modules, puis rail latéral. Les paramètres
 // de l'application (« general ») ne sont pas un module : bouton dans le coin.
-// Ajouter un module : une tuile et une section dans index.html, un fichier dans
-// modules/, et son appel ci-dessous.
+// Ajouter un module : une tuile (dans sa famille) et une section dans index.html,
+// un fichier dans modules/, son appel ci-dessous et sa carte dans dashboard.ts.
 
 import { listen } from "@tauri-apps/api/event";
 
 import { initAccents } from "./modules/accents";
+import { initDashboard } from "./modules/dashboard";
 import { initGeneral } from "./modules/general";
 import { initKeytest } from "./modules/keytest";
 import { initRemap } from "./modules/remap";
 import { initSounds } from "./modules/sounds";
+import { initClipboard, initLauncher } from "./modules/tools";
 import { element, load, showError } from "./state";
 
 const shell = element("shell");
@@ -65,10 +67,14 @@ for (const tile of tiles) {
   tile.addEventListener("click", () => open(tile.dataset.module ?? ""));
 }
 
+// La clé vide est l'accueil.
+pages[""] = initDashboard();
 initAccents();
 initGeneral();
 initSounds();
 pages.keytest = initKeytest();
 pages.remap = initRemap();
+pages.clipboard = initClipboard();
+pages.launcher = initLauncher();
 listen("config-changed", load);
 load().catch((error) => showError("error.engine", error));

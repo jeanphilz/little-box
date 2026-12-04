@@ -2,10 +2,21 @@
 
 Rédigé le 4 décembre 2026.
 
-**État :** les étapes 1 à 4 (clavier) sont implémentées sur la branche
-`feat/clavier`. Écarts avec le plan : les dix sons sont synthétisés par le code ; la
-suspension du remappage passe par le menu de l'icône, sans raccourci de secours.
-Les étapes 5 à 7 restent à faire.
+**État :** les étapes 1 à 6 sont implémentées sur la branche `feat/clavier`. Écarts
+avec le plan :
+
+- les dix sons sont synthétisés par le code, et l'utilisateur peut importer le sien ;
+- la suspension du remappage passe par le menu de l'icône, sans raccourci de secours ;
+- le presse-papiers ne garde pas les images, n'a ni recherche ni limite d'ancienneté ;
+- le lanceur a son propre index (menu Démarrer et dossiers personnels ou choisis) ;
+- les deux fenêtres flottantes utilisent la WebView, détruite à la fermeture.
+
+Ajoutés en plus : apparence personnalisable et fenêtre des réglages adaptable.
+L'étape 7 reste à faire.
+
+À essayer au clavier (non testé : l'écran était verrouillé) : capture des copies,
+collage depuis l'historique, raccourcis réels, saisie d'un raccourci, écoute des sons,
+`cargo run -p lb-win --example selftest` après la réécriture des sons.
 
 Les points marqués **[à vérifier]** n'ont pas été testés.
 

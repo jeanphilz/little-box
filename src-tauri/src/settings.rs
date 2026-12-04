@@ -39,6 +39,9 @@ impl AppState {
     pub fn load(path: PathBuf) -> Self {
         let config = config_store::load(&path);
         let keyboard = Keyboard::start(config.clone());
+        if let (Ok(keyboard), Some(samples)) = (&keyboard, config_store::load_sound(&path)) {
+            keyboard.set_custom_sound(samples);
+        }
         Self {
             path,
             config: Mutex::new(config),
@@ -60,6 +63,7 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
         keyboard.set_config(config.clone());
     }
     tray::refresh(app, &config);
+    crate::tools::configure(app, &config);
     app.set_theme(window_theme(config.general.theme));
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.set_title(i18n::strings(&config).title);
@@ -100,7 +104,7 @@ pub fn open(app: &AppHandle) {
             .title(i18n::strings(&config).title)
             .theme(window_theme(config.general.theme))
             .inner_size(780.0, 680.0)
-            .min_inner_size(520.0, 460.0)
+            .min_inner_size(380.0, 420.0)
             .center()
             .build();
         if let Err(error) = built {
@@ -118,14 +122,18 @@ pub struct SettingsState {
     accent_languages: Vec<&'static str>,
     autostart: bool,
     sounds: Vec<&'static str>,
+    custom_sound: bool,
     version: &'static str,
     error: Option<String>,
+    /// Raccourcis que Windows a refusés.
+    refused: Vec<&'static str>,
 }
 
 #[derive(Serialize)]
 pub struct Saved {
     config: Config,
     language: &'static str,
+    refused: Vec<&'static str>,
 }
 
 #[tauri::command]
@@ -137,8 +145,10 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
         accent_languages: LANGUAGES.iter().map(|l| l.id).collect(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         sounds: lb_core::sounds::ids().collect(),
+        custom_sound: config_store::load_sound(&state.path).is_some(),
         version: VERSION_LABEL,
         error: state.keyboard.as_ref().err().cloned(),
+        refused: crate::tools::refused(&app),
     }
 }
 
@@ -148,6 +158,7 @@ pub fn save_config(app: AppHandle, config: Config) -> Result<Saved, String> {
     Ok(Saved {
         language: i18n::language(&config),
         config,
+        refused: crate::tools::refused(&app),
     })
 }
 
@@ -202,6 +213,19 @@ pub fn preview_sound(state: State<'_, AppState>, sound: String, volume: u32) {
     if let Ok(keyboard) = &state.keyboard {
         keyboard.preview_sound(&sound, volume);
     }
+}
+
+/// Enregistre le son importé, déjà découpé et converti par la page.
+#[tauri::command]
+pub fn save_custom_sound(state: State<'_, AppState>, samples: Vec<i16>) -> Result<(), String> {
+    if samples.is_empty() || samples.len() > lb_core::sounds::MAX_CUSTOM_SAMPLES {
+        return Err("invalid length".into());
+    }
+    config_store::save_sound(&state.path, &samples).map_err(|error| error.to_string())?;
+    if let Ok(keyboard) = &state.keyboard {
+        keyboard.set_custom_sound(samples);
+    }
+    Ok(())
 }
 
 #[tauri::command]

@@ -4,8 +4,10 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { soundName, t } from "../i18n";
 import { element, renderers, save, state } from "../state";
+import { initImportSound } from "./import-sound";
 
 export function initSounds() {
+  initImportSound();
   const enabled = element<HTMLInputElement>("sound-enabled");
   const list = element<HTMLUListElement>("sound-list");
   const volume = element<HTMLInputElement>("volume");
@@ -18,7 +20,7 @@ export function initSounds() {
 
   function renderList() {
     list.replaceChildren(
-      ...state.sounds.map((id) => {
+      ...[...state.sounds, ...(state.customSound ? ["custom"] : [])].map((id) => {
         const radio = document.createElement("input");
         radio.type = "radio";
         radio.name = "sound";

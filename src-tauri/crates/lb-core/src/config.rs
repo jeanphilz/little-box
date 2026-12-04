@@ -10,6 +10,10 @@ pub const DEFAULT_AUTO_HIDE_SECS: u32 = 5;
 pub const MIN_POPUP_SCALE: u32 = 75;
 pub const MAX_POPUP_SCALE: u32 = 200;
 pub const DEFAULT_VOLUME: u32 = 50;
+pub const STYLES: [&str; 2] = ["sketch", "simple"];
+pub const ACCENT_COLORS: [&str; 6] = ["ink", "blue", "green", "red", "violet", "orange"];
+pub const MIN_UI_SCALE: u32 = 80;
+pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
 
 /// Réglages de toute l'application : une section par module.
@@ -21,6 +25,51 @@ pub struct Config {
     pub accents: AccentsConfig,
     pub remap: RemapConfig,
     pub sound: SoundConfig,
+    pub clipboard: ClipboardConfig,
+    pub launcher: LauncherConfig,
+}
+
+/// Alt gauche + Maj gauche + V.
+const CLIPBOARD_HOTKEY: [u32; 3] = [0x38, 0x2A, 0x2F];
+/// Alt gauche + Espace.
+const LAUNCHER_HOTKEY: [u32; 2] = [0x38, 0x39];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ClipboardConfig {
+    pub enabled: bool,
+    pub hotkey: Vec<u32>,
+    /// Nombre d'éléments non épinglés conservés.
+    pub max_items: u32,
+}
+
+impl Default for ClipboardConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hotkey: CLIPBOARD_HOTKEY.into(),
+            max_items: 50,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LauncherConfig {
+    pub enabled: bool,
+    pub hotkey: Vec<u32>,
+    /// Dossiers parcourus ; vide : les dossiers personnels habituels.
+    pub folders: Vec<String>,
+}
+
+impl Default for LauncherConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hotkey: LAUNCHER_HOTKEY.into(),
+            folders: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +139,12 @@ pub struct GeneralConfig {
     /// `auto` (langue de l'appareil) ou un code de `locale::SUPPORTED`.
     pub language: String,
     pub theme: Theme,
+    /// `sketch` (trait à la main) ou `simple`.
+    pub style: String,
+    /// Couleur d'accent : une valeur de `ACCENT_COLORS`.
+    pub accent: String,
+    /// Taille du contenu des réglages, en pourcentage.
+    pub ui_scale: u32,
     /// Afficher la fenêtre au lancement ; sinon, seule l'icône apparaît.
     pub open_window_on_start: bool,
 }
@@ -99,6 +154,9 @@ impl Default for GeneralConfig {
         Self {
             language: crate::locale::AUTO.into(),
             theme: Theme::Auto,
+            style: STYLES[0].into(),
+            accent: ACCENT_COLORS[0].into(),
+            ui_scale: 100,
             open_window_on_start: false,
         }
     }
@@ -156,6 +214,15 @@ impl Config {
             *language = crate::locale::AUTO.into();
         }
 
+        let general = &mut self.general;
+        if !STYLES.contains(&general.style.as_str()) {
+            general.style = STYLES[0].into();
+        }
+        if !ACCENT_COLORS.contains(&general.accent.as_str()) {
+            general.accent = ACCENT_COLORS[0].into();
+        }
+        general.ui_scale = general.ui_scale.clamp(MIN_UI_SCALE, MAX_UI_SCALE);
+
         let accents = &mut self.accents;
         accents.hold_ms = accents.hold_ms.clamp(MIN_HOLD_MS, MAX_HOLD_MS);
         accents.auto_hide_secs = accents
@@ -179,6 +246,17 @@ impl Config {
             sound.sound = crate::sounds::DEFAULT_SOUND.into();
         }
         sound.excluded_apps = clean_apps(&sound.excluded_apps);
+
+        if !crate::keys::is_hotkey(&self.clipboard.hotkey) {
+            self.clipboard.hotkey = CLIPBOARD_HOTKEY.into();
+        }
+        self.clipboard.max_items = self.clipboard.max_items.clamp(5, 200);
+        if !crate::keys::is_hotkey(&self.launcher.hotkey) {
+            self.launcher.hotkey = LAUNCHER_HOTKEY.into();
+        }
+        self.launcher
+            .folders
+            .retain(|folder| !folder.trim().is_empty());
 
         let mut rules: Vec<RemapRule> = Vec::new();
         for rule in self.remap.rules.drain(..) {

@@ -7,11 +7,16 @@
 
 mod audio;
 mod caret;
+mod desktop;
 mod foreground;
 mod hook;
 mod inject;
 mod layout;
 mod popup;
 
+pub use desktop::{
+    Desktop, DesktopEvent, DesktopListener, DesktopSettings, Shortcut, cursor_area, open_target,
+    paste_into, reveal,
+};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use layout::key_chars;

@@ -30,6 +30,8 @@ enum Command {
         release: bool,
     },
     Preview(String, u32),
+    /// Échantillons du son importé.
+    Custom(Vec<i16>),
 }
 
 /// Poignée du thread audio. La dernière copie détruite l'arrête.
@@ -50,6 +52,10 @@ impl Player {
         let _ = self.0.send(Command::Select(sound.into(), volume));
     }
 
+    pub fn custom(&self, samples: Vec<i16>) {
+        let _ = self.0.send(Command::Custom(samples));
+    }
+
     pub fn key(&self, release: bool) {
         let _ = self.0.send(Command::Key { release });
     }
@@ -68,6 +74,19 @@ struct Bank {
 }
 
 impl Bank {
+    /// Le son importé : tel quel à l'appui, atténué au relâchement.
+    fn custom(samples: Vec<i16>) -> Option<Self> {
+        if samples.is_empty() {
+            return None;
+        }
+        let soft = samples.iter().map(|&s| s / 2).collect();
+        Some(Self {
+            sound: sounds::CUSTOM.into(),
+            press: vec![samples],
+            release: vec![soft],
+        })
+    }
+
     fn new(sound: &str) -> Option<Self> {
         let render = |release| {
             (0..VARIANTS)
@@ -191,12 +210,14 @@ struct State {
     // L'ordre compte : la sortie est détruite avant les échantillons qu'elle lit.
     output: Option<Output>,
     banks: Vec<Bank>,
+    custom: Option<Bank>,
     count: usize,
 }
 
 impl State {
     fn play(&mut self, sound: &str, volume: u32, release: bool) {
         let index = match self.banks.iter().position(|bank| bank.sound == sound) {
+            _ if sound == sounds::CUSTOM => usize::MAX,
             Some(index) => index,
             None => {
                 let Some(bank) = Bank::new(sound) else {
@@ -219,7 +240,9 @@ impl State {
         let Some(output) = &mut self.output else {
             return;
         };
-        let bank = &self.banks[index];
+        let Some(bank) = self.banks.get(index).or(self.custom.as_ref()) else {
+            return;
+        };
         let list = if release { &bank.release } else { &bank.press };
         self.count = self.count.wrapping_add(1);
         if let Err(error) = output.play(&list[self.count % list.len()], volume) {
@@ -239,6 +262,7 @@ fn run(commands: Receiver<Command>) {
         volume: 0,
         output: None,
         banks: Vec::new(),
+        custom: None,
         count: 0,
     };
     let mut last = Instant::now();
@@ -265,6 +289,12 @@ fn run(commands: Receiver<Command>) {
                 state.play(&sound, state.volume, release);
             }
             Ok(Command::Preview(sound, volume)) => state.play(&sound, volume, false),
+            Ok(Command::Custom(samples)) => {
+                // La sortie lit peut-être l'ancien son : on la ferme d'abord.
+                state.output = None;
+                state.custom = Bank::custom(samples);
+                continue;
+            }
             Err(RecvTimeoutError::Timeout) => {
                 match &mut state.output {
                     Some(output) if !output.paused => output.pause(),

@@ -2,7 +2,7 @@
 
 **Version 0.1.0.031226** · Licence [MIT](LICENSE) · Windows 11
 
-Une boîte à outils clavier légère et open source, pour remplacer les parties utiles
+Une boîte à outils légère et open source, pour remplacer les parties utiles
 de PowerToys sans leur consommation.
 
 > *A lightweight, open-source keyboard toolbox. First module: macOS-style
@@ -12,7 +12,15 @@ de PowerToys sans leur consommation.
 
 Au repos, little-box tient dans **moins de 10 Mo de mémoire privée**, sans activité
 processeur notable : aucune fenêtre ni WebView n'est chargée tant que vous n'ouvrez
-pas les réglages.
+pas les réglages. La première ouverture du lanceur construit un index qui reste en
+mémoire (environ 30 Mo au total sur la machine d'essai).
+
+## Accueil
+
+Les modules sont rangés en deux familles, « Clavier » et « Outils ». Sous chaque tuile :
+l'interrupteur du module et son raccourci ou son réglage principal. Un ⚠ signale un
+raccourci refusé par Windows. Chaque page suit le même ordre : activation,
+comportement, apparence, exclusions, essai.
 
 ## Module « Accents »
 
@@ -51,11 +59,45 @@ Dix sons de clavier mécanique joués à chaque frappe, avec volume, son au
 relâchement et applications silencieuses. Les sons sont calculés par le code : aucun
 fichier audio n'est distribué. Désactivé par défaut.
 
+Vous pouvez aussi importer votre propre fichier audio : choisissez le début et la fin
+sur la forme d'onde (deux secondes au plus), écoutez, puis appliquez.
+
 ## Module « Remappage »
 
 Une touche peut en envoyer une autre, un raccourci (quatre touches au plus), ou rien.
 Le menu de l'icône permet de suspendre toutes les règles. Sans effet dans les
 fenêtres lancées en administrateur.
+
+## Module « Presse-papiers »
+
+`Alt+Maj+V` ouvre l'historique près du pointeur (raccourci modifiable).
+
+| Action | Effet |
+|---|---|
+| `↑` `↓` puis `Entrée`, ou un clic | Colle l'élément dans la fenêtre précédente |
+| `Ctrl+P` ou 📌 | Épingle ou désépingle |
+| `Suppr` ou ✕ | Supprime |
+| « Effacer tout » | Vide l'historique, sauf les éléments épinglés |
+| `Échap` | Ferme |
+
+Textes et fichiers sont gardés, pas encore les images. L'historique reste en mémoire ;
+seuls les éléments épinglés sont écrits sur le disque. Les contenus que les
+gestionnaires de mots de passe marquent comme exclus sont ignorés.
+
+## Module « Lanceur »
+
+`Alt+Espace` ouvre un champ unique (raccourci modifiable) : applications du menu
+Démarrer, fichiers et dossiers, calculatrice, recherche Google.
+
+| Action | Effet |
+|---|---|
+| `Entrée` | Ouvre, ou copie le résultat d'un calcul |
+| `Maj+Entrée` | Montre le fichier dans l'Explorateur |
+| `Échap` | Ferme |
+
+La recherche porte sur les noms, dans Bureau, Documents, Téléchargements, Images,
+Musique et Vidéos, ou dans les dossiers que vous indiquez. Ce n'est pas tout le disque
+comme Everything.
 
 ## Paramètres de l'application
 
@@ -64,6 +106,8 @@ Bouton en bas de la fenêtre.
 - Langue de l'interface : celle de l'appareil, ou français, anglais, espagnol,
   portugais, arabe (de droite à gauche).
 - Thème : automatique, clair ou sombre.
+- Apparence : style « croquis » ou « simple », couleur d'accent, taille de l'interface
+  (80 à 140 %). La fenêtre peut être réduite : la barre latérale passe alors en haut.
 - À l'ouverture : afficher la fenêtre, ou rester dans les icônes de la zone de
   notification (par défaut ; le premier lancement affiche toujours la fenêtre).
 - Démarrage avec l'ordinateur.
@@ -78,6 +122,10 @@ dans `%APPDATA%\com.little-box.app\config.json`.
 - Les « suggestions de texte sur le clavier physique » de Windows peuvent recouvrir
   la fenêtre ; elles se désactivent dans les paramètres de saisie.
 - Désactivez « Quick Accent » de PowerToys pour éviter les doublons.
+- `Win+V` et les raccourcis déjà pris par un autre programme sont refusés ; la page
+  du module le signale.
+- Les applications du Microsoft Store sans raccourci dans le menu Démarrer
+  n'apparaissent pas dans le lanceur.
 - Windows uniquement pour l'instant. Linux (GNOME Wayland) est prévu.
 
 ## Installation depuis les sources
@@ -107,10 +155,10 @@ depuis la version installée, pas depuis `pnpm tauri dev`.
 
 | Dossier | Contenu |
 |---|---|
-| `src-tauri/crates/lb-core` | Accents, remappage, sons et configuration (sans dépendance au système) |
-| `src-tauri/crates/lb-win` | Hook clavier, injection, audio XAudio2, fenêtre Direct2D, position du curseur |
-| `src-tauri/src` | Application Tauri : icône, réglages, menu traduit |
-| `src`, `index.html` | Page des réglages (TypeScript sans framework) |
+| `src-tauri/crates/lb-core` | Accents, remappage, sons, historique, calcul, recherche et configuration (sans dépendance au système) |
+| `src-tauri/crates/lb-win` | Hook clavier, injection, audio XAudio2, presse-papiers, raccourcis globaux, fenêtre Direct2D |
+| `src-tauri/src` | Application Tauri : icône, réglages, fenêtres flottantes, index des fichiers, menu traduit |
+| `src`, `index.html`, `popup.html` | Réglages et fenêtres flottantes (TypeScript sans framework) |
 | `src/design-system.css` | Design system : monochrome « papier et encre » |
 
 Tests, depuis `src-tauri` :
@@ -134,11 +182,12 @@ espagnole, portugaise et arabe gagneraient à être relues par des locuteurs nat
 **Ajouter une langue d'accents** : une entrée dans
 `crates/lb-core/src/accents/tables.rs`.
 
-**Ajouter un module** : une tuile et une section dans `index.html`, un fichier dans
-`src/modules`, une section dans la configuration.
+**Ajouter un module** : une tuile (dans sa famille) et une section dans `index.html`,
+un fichier dans `src/modules`, sa carte dans `src/modules/dashboard.ts`, une section dans
+la configuration.
 
 ## Feuille de route
 
-Historique du presse-papiers, lanceur (fichiers, calculatrice, recherche web),
-optimisation de la barre des tâches, portage Linux. Détails dans
+Images dans le presse-papiers, optimisation de la barre des tâches, portage Linux.
+Détails dans
 [docs/plan-modules.md](docs/plan-modules.md).

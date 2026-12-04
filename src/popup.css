@@ -1,0 +1,131 @@
+/* Fenêtres flottantes : presse-papiers et lanceur. */
+
+body.popup {
+  height: 100vh;
+  overflow: hidden;
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+}
+
+.popup section {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px;
+  gap: 10px;
+}
+
+.popup header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.popup h1 {
+  font-size: 1.15rem;
+}
+
+.popup .hint {
+  margin: 0;
+}
+
+.results {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 5px 5px 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 9px 11px;
+  cursor: pointer;
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid color-mix(in srgb, var(--lb-ink-primary) 28%, transparent);
+  border-radius: 10px 13px 11px 12px;
+}
+
+.result.is-selected {
+  border-color: var(--lb-ink-primary);
+}
+
+.result .text {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip-text {
+  display: -webkit-box;
+  min-height: 2.9em;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  opacity: 0.65;
+}
+
+.icon:hover,
+.icon[aria-pressed="true"] {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+#query {
+  width: 100%;
+  font-size: 1.2rem;
+}
+
+/* Seul champ de la fenêtre, toujours actif : le curseur suffit. */
+#query:focus-visible {
+  outline: none;
+}
+
+.result strong,
+.result small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.result small {
+  opacity: 0.65;
+}
+
+.badge {
+  width: 28px;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+#found .result {
+  margin-bottom: 4px;
+  padding: 6px 10px;
+}
+
+.popup .keys {
+  font-size: 0.75rem;
+}

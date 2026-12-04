@@ -177,6 +177,161 @@ h2 {
   margin: 0 auto;
 }
 
+/* ---------- Modules par famille : accueil et rail ---------- */
+
+.group,
+.group-items {
+  display: flex;
+}
+
+.group {
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.group-title {
+  margin: 0;
+  color: var(--lb-ink-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* Les lettres arabes ne doivent pas être espacées. */
+.group-title:lang(ar) {
+  letter-spacing: 0;
+}
+
+.group-items {
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.module {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 118px;
+}
+
+.module-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.module-meta small {
+  color: var(--lb-ink-secondary);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.module-meta small.is-refused {
+  color: var(--lb-ink-primary);
+  font-weight: 700;
+}
+
+.module.is-off .tile:not(.is-active) > * {
+  opacity: 0.4;
+}
+
+.switch,
+.switch-gap {
+  display: block;
+  width: 34px;
+  height: 20px;
+}
+
+.switch {
+  position: relative;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  background: var(--lb-bg-surface);
+  border: 1.5px solid var(--lb-ink-primary);
+  border-radius: 999px;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  top: 2.5px;
+  inset-inline-start: 3px;
+  width: 12px;
+  height: 12px;
+  background: var(--lb-ink-primary);
+  border-radius: 50%;
+}
+
+.switch:checked {
+  background: var(--lb-accent);
+  border-color: var(--lb-accent);
+}
+
+.switch:checked::before {
+  inset-inline-start: 17px;
+  background: var(--lb-on-accent);
+}
+
+/* Chaque tuile est seule dans sa boîte : l'alternance du trait se fait ici. */
+.module:nth-child(3n + 2) .tile {
+  border-radius: var(--lb-radius-sketch-b);
+}
+
+.module:nth-child(3n + 3) .tile {
+  border-radius: var(--lb-radius-sketch-c);
+}
+
+:root:not([data-style="simple"]) .module:nth-child(3n + 2) .tile:not(:hover, :active) {
+  transform: rotate(-0.4deg);
+}
+
+:root:not([data-style="simple"]) .module:nth-child(3n + 3) .tile:not(:hover, :active) {
+  transform: rotate(0.35deg);
+}
+
+.shell:not(.lb-rail-mode) .rail {
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+}
+
+.lb-rail-mode .module-meta {
+  display: none;
+}
+
+.lb-rail-mode .group,
+.lb-rail-mode .group-items {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: inherit;
+}
+
+.lb-rail-mode .group {
+  align-self: stretch;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--lb-ink-primary) 22%, transparent);
+}
+
+.lb-rail-mode .module {
+  flex-shrink: 0;
+  width: auto;
+}
+
+.lb-rail-mode .group-title {
+  font-size: 0.6rem;
+  letter-spacing: 0;
+}
+
 /* ---------- Panneaux : le trait du design system, sans effet au survol ---------- */
 
 .panel {
@@ -479,4 +634,254 @@ select.lb-input {
 
 #view-remap .line + .line {
   margin-top: 8px;
+}
+
+#waveform {
+  display: block;
+  width: 100%;
+  height: 72px;
+  margin-top: 12px;
+  color: var(--lb-ink-primary);
+}
+
+#sound-editor .segmented {
+  margin-top: 12px;
+}
+
+/* ---------- Personnalisation : couleur d'accent ---------- */
+
+:root,
+:root.dark {
+  --lb-accent: var(--lb-ink-primary);
+  --lb-on-accent: var(--lb-ink-inverse);
+}
+
+:root[data-accent="blue"] { --lb-accent: #2f6fed; --lb-on-accent: #ffffff; }
+:root[data-accent="green"] { --lb-accent: #1f8a5b; --lb-on-accent: #ffffff; }
+:root[data-accent="red"] { --lb-accent: #d3453d; --lb-on-accent: #ffffff; }
+:root[data-accent="violet"] { --lb-accent: #7a52d1; --lb-on-accent: #ffffff; }
+:root[data-accent="orange"] { --lb-accent: #e07b12; --lb-on-accent: #141414; }
+
+input {
+  accent-color: var(--lb-accent);
+}
+
+.lb-app .lb-btn-solid,
+.lb-app .lb-odoo-tile.is-active,
+.lb-app .keycap.is-pressed,
+.lb-app .result.is-selected {
+  background: var(--lb-accent);
+  color: var(--lb-on-accent);
+}
+
+.swatch {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  cursor: pointer;
+  background: var(--swatch);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: 50%;
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--lb-ink-primary);
+  outline-offset: 3px;
+}
+
+/* ---------- Personnalisation : style simple, sans effet croquis ---------- */
+
+:root[data-style="simple"] {
+  --lb-stroke-width: 1px;
+  --lb-shadow-hard: none;
+  --lb-shadow-hover: none;
+  --lb-radius-sketch-a: 8px;
+  --lb-radius-sketch-b: 8px;
+  --lb-radius-sketch-c: 8px;
+}
+
+:root[data-style="simple"] .lb-app *,
+:root[data-style="simple"] .lb-app *:hover,
+:root[data-style="simple"] .lb-app *:focus {
+  filter: none;
+  box-shadow: none;
+}
+
+:root[data-style="simple"] .lb-sketch-box,
+:root[data-style="simple"] .lb-sketch-box:hover,
+:root[data-style="simple"] .lb-btn,
+:root[data-style="simple"] .lb-btn:hover,
+:root[data-style="simple"] .lb-input,
+:root[data-style="simple"] .keycap:not(.is-pressed) {
+  transform: none;
+  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--lb-ink-primary) 22%, transparent);
+}
+
+:root[data-style="simple"] .panel {
+  border-color: color-mix(in srgb, var(--lb-ink-primary) 14%, transparent);
+}
+
+:root[data-style="simple"] .lb-sketch-box:hover {
+  background-color: var(--lb-bg-hover);
+}
+
+:root[data-style="simple"] .lb-rail-mode .rail {
+  border-inline-end-color: color-mix(in srgb, var(--lb-ink-primary) 14%, transparent);
+}
+
+/* ---------- Petites fenêtres ---------- */
+
+.shell:not(.lb-rail-mode) {
+  padding-bottom: 84px;
+}
+
+.lb-rail-mode .rail {
+  overflow: hidden auto;
+}
+
+.lb-rail-mode .tile {
+  flex-shrink: 0;
+}
+
+.line {
+  flex-wrap: wrap;
+}
+
+select.lb-input,
+input[type="file"] {
+  max-width: 100%;
+}
+
+@media (max-height: 620px) {
+  .lb-rail-mode .rail {
+    gap: 9px;
+    padding: 10px 0;
+  }
+
+  .lb-rail-mode .lb-odoo-tile,
+  .tile.app-settings {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+/* Peu de place : sur l'accueil, la roue suit les modules au lieu de les couvrir. */
+@media (max-width: 640px), (max-height: 620px) {
+  .shell:not(.lb-rail-mode) {
+    padding-top: 28px;
+    padding-bottom: 24px;
+  }
+
+  .shell:not(.lb-rail-mode) .tile.app-settings {
+    position: static;
+    flex-shrink: 0;
+    align-self: flex-start;
+  }
+}
+
+/* Fenêtre très basse : le rail latéral se resserre pour éviter de défiler. */
+@media (min-width: 641px) and (max-height: 520px) {
+  .lb-rail-mode .rail {
+    gap: 6px;
+    padding: 8px 0;
+  }
+
+  .lb-rail-mode .lb-odoo-tile,
+  .lb-rail-mode .tile.app-settings {
+    width: 36px;
+    height: 36px;
+  }
+
+  .lb-rail-mode .group {
+    padding-top: 6px;
+  }
+
+  .lb-rail-mode .group-title {
+    display: none;
+  }
+}
+
+/* Fenêtre étroite : le rail passe en haut. */
+@media (max-width: 640px) {
+  .shell.lb-rail-mode {
+    flex-direction: column;
+  }
+
+  .lb-rail-mode .rail {
+    flex-direction: row;
+    justify-content: flex-start;
+    width: auto;
+    padding: 10px 12px;
+    gap: 7px;
+    overflow: auto hidden;
+    border-inline-end: 0;
+    border-bottom: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  }
+
+  .lb-rail-mode .lb-odoo-tile,
+  .lb-rail-mode .tile.app-settings {
+    width: 40px;
+    height: 40px;
+  }
+
+  .lb-rail-mode .tile.app-settings {
+    margin-block-start: 0;
+    margin-inline-start: auto;
+  }
+
+  .lb-rail-mode .content {
+    padding: 16px 14px;
+    min-height: 0;
+  }
+
+  .shell:not(.lb-rail-mode) {
+    padding-inline: 14px;
+  }
+
+  .shell:not(.lb-rail-mode) .rail,
+  .group-items {
+    gap: 14px;
+  }
+
+  /* En haut : les familles sont séparées par un trait, sans titre. */
+  .lb-rail-mode .group,
+  .lb-rail-mode .group-items {
+    flex-direction: row;
+  }
+
+  .lb-rail-mode .group {
+    padding: 0;
+    padding-inline-start: 7px;
+    border-top: 0;
+    border-inline-start: 1px solid color-mix(in srgb, var(--lb-ink-primary) 22%, transparent);
+  }
+
+  .lb-rail-mode .group-title {
+    display: none;
+  }
+
+  .panel {
+    padding: 12px;
+  }
+
+  /* Le clavier garde des touches lisibles et défile. */
+  .keyboard-box {
+    overflow-x: auto;
+    container-type: normal;
+  }
+
+  .keyboard {
+    --u: 28px;
+    width: calc(var(--columns) * var(--u));
+  }
+
+  .history li {
+    grid-template-columns: 1fr 5em;
+  }
+
+  .history li span:nth-child(2),
+  .history li span:nth-child(4) {
+    display: none;
+  }
 }

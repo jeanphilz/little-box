@@ -1,114 +1,99 @@
 //! Dix sons de clavier mécanique, calculés par le code : aucun fichier audio à
-//! distribuer ni licence à vérifier. Chaque son est un bruit bref filtré (le
-//! choc) et quelques résonances amorties (le boîtier).
+//! distribuer ni licence à vérifier. Un appui est une suite de chocs (bruit très
+//! bref) qui font vibrer quelques résonateurs étroits, comme le boîtier et la
+//! plaque d'un clavier. Un son importé par l'utilisateur porte l'identifiant
+//! `CUSTOM`.
 
 use std::f32::consts::TAU;
 
 pub const SAMPLE_RATE: u32 = 44_100;
 /// Légères variantes d'une même touche, pour éviter l'effet mitraillette.
 pub const VARIANTS: usize = 4;
+pub const CUSTOM: &str = "custom";
+/// Durée maximale d'un son importé : deux secondes.
+pub const MAX_CUSTOM_SAMPLES: usize = SAMPLE_RATE as usize * 2;
 
 struct Profile {
     id: &'static str,
     /// Durée totale en millisecondes.
     ms: f32,
-    /// Bruit du choc : fréquence centrale, finesse, volume, extinction (ms).
-    noise: (f32, f32, f32, f32),
-    /// Résonances : fréquence (Hz), volume, extinction (ms).
+    /// Chocs : instant (ms), force, extinction (ms).
+    hits: &'static [(f32, f32, f32)],
+    /// Résonateurs : fréquence (Hz), finesse, volume.
     modes: &'static [(f32, f32, f32)],
-    /// Second choc après ce délai (ms) : les interrupteurs « clic ».
-    click: Option<f32>,
 }
 
 const PROFILES: [Profile; 10] = [
     Profile {
         id: "linear",
-        ms: 55.0,
-        noise: (1800.0, 0.8, 0.55, 5.0),
-        modes: &[(210.0, 0.45, 11.0), (480.0, 0.2, 8.0)],
-        click: None,
+        ms: 45.0,
+        hits: &[(0.0, 0.25, 0.6), (7.0, 1.0, 1.4)],
+        modes: &[(320.0, 2.5, 1.0), (1150.0, 2.0, 0.55), (3200.0, 1.2, 0.2)],
     },
     Profile {
         id: "tactile",
-        ms: 65.0,
-        noise: (2600.0, 1.2, 0.7, 6.0),
-        modes: &[(310.0, 0.45, 12.0), (1100.0, 0.18, 6.0)],
-        click: None,
+        ms: 50.0,
+        hits: &[(0.0, 0.6, 0.5), (9.0, 1.0, 1.2)],
+        modes: &[(420.0, 3.0, 0.8), (1800.0, 2.5, 0.7), (4200.0, 1.5, 0.25)],
     },
     Profile {
         id: "clicky",
-        ms: 75.0,
-        noise: (4800.0, 2.5, 0.9, 3.5),
-        modes: &[(2350.0, 0.35, 5.0), (380.0, 0.25, 10.0)],
-        click: Some(11.0),
+        ms: 55.0,
+        hits: &[(0.0, 0.9, 0.2), (3.0, 0.7, 0.2), (14.0, 0.8, 1.0)],
+        modes: &[(550.0, 3.0, 0.5), (3600.0, 7.0, 1.0), (6200.0, 5.0, 0.6)],
     },
     Profile {
         id: "thock",
-        ms: 90.0,
-        noise: (700.0, 0.9, 0.5, 7.0),
-        modes: &[(115.0, 0.85, 22.0), (255.0, 0.35, 14.0)],
-        click: None,
+        ms: 75.0,
+        hits: &[(0.0, 0.15, 0.8), (8.0, 1.0, 2.8)],
+        modes: &[(160.0, 4.0, 1.2), (390.0, 3.5, 0.8), (900.0, 1.5, 0.25)],
     },
     Profile {
         id: "clack",
-        ms: 60.0,
-        noise: (3400.0, 1.4, 0.85, 5.0),
-        modes: &[(720.0, 0.4, 9.0), (1650.0, 0.28, 7.0)],
-        click: None,
+        ms: 45.0,
+        hits: &[(0.0, 0.3, 0.3), (6.0, 1.0, 0.7)],
+        modes: &[(900.0, 3.0, 0.7), (2400.0, 3.5, 1.0), (5200.0, 2.0, 0.4)],
     },
     Profile {
         id: "creamy",
-        ms: 70.0,
-        noise: (1100.0, 0.7, 0.45, 9.0),
-        modes: &[(175.0, 0.55, 16.0), (395.0, 0.3, 12.0)],
-        click: None,
+        ms: 60.0,
+        hits: &[(0.0, 0.2, 1.5), (10.0, 0.9, 3.5)],
+        modes: &[(260.0, 2.0, 1.0), (720.0, 1.6, 0.7), (1600.0, 1.0, 0.2)],
     },
     Profile {
         id: "typewriter",
-        ms: 110.0,
-        noise: (3000.0, 0.9, 1.0, 9.0),
-        modes: &[
-            (520.0, 0.35, 18.0),
-            (1830.0, 0.3, 28.0),
-            (2740.0, 0.18, 35.0),
-        ],
-        click: Some(18.0),
+        ms: 130.0,
+        hits: &[(0.0, 0.6, 0.6), (16.0, 1.0, 2.0), (34.0, 0.3, 0.8)],
+        modes: &[(700.0, 6.0, 0.8), (2100.0, 25.0, 0.9), (3900.0, 30.0, 0.5)],
     },
     Profile {
         id: "spring",
         ms: 120.0,
-        noise: (3900.0, 1.8, 0.75, 4.0),
-        modes: &[
-            (1480.0, 0.32, 38.0),
-            (2230.0, 0.2, 30.0),
-            (260.0, 0.3, 12.0),
-        ],
-        click: Some(9.0),
+        hits: &[(0.0, 0.8, 0.3), (11.0, 1.0, 1.0)],
+        modes: &[(480.0, 4.0, 0.6), (1550.0, 45.0, 1.0), (2900.0, 40.0, 0.6)],
     },
     Profile {
         id: "bubble",
-        ms: 80.0,
-        noise: (900.0, 1.0, 0.1, 3.0),
-        modes: &[(430.0, 0.8, 18.0), (860.0, 0.2, 10.0)],
-        click: None,
+        ms: 60.0,
+        hits: &[(0.0, 1.0, 0.8)],
+        modes: &[(520.0, 18.0, 1.0), (1040.0, 14.0, 0.25)],
     },
     Profile {
         id: "wood",
-        ms: 75.0,
-        noise: (1500.0, 2.0, 0.4, 3.0),
-        modes: &[(640.0, 0.7, 13.0), (1390.0, 0.35, 8.0), (2210.0, 0.15, 5.0)],
-        click: None,
+        ms: 55.0,
+        hits: &[(0.0, 0.2, 0.3), (5.0, 1.0, 0.8)],
+        modes: &[(680.0, 11.0, 1.0), (1750.0, 9.0, 0.5), (3100.0, 6.0, 0.2)],
     },
 ];
 
-pub const DEFAULT_SOUND: &str = "linear";
+pub const DEFAULT_SOUND: &str = "thock";
 
 pub fn ids() -> impl Iterator<Item = &'static str> {
     PROFILES.iter().map(|profile| profile.id)
 }
 
 pub fn exists(id: &str) -> bool {
-    ids().any(|known| known == id)
+    id == CUSTOM || ids().any(|known| known == id)
 }
 
 /// Générateur pseudo-aléatoire minimal, pour un résultat reproductible.
@@ -120,50 +105,48 @@ fn random(state: &mut u32) -> f32 {
 }
 
 /// Échantillons mono 16 bits à `SAMPLE_RATE`. `release` : le son, plus léger et
-/// plus aigu, d'une touche qui remonte. `None` si le son est inconnu.
+/// plus aigu, d'une touche qui remonte. `None` si le son n'est pas synthétisé.
 pub fn render(id: &str, variant: usize, release: bool) -> Option<Vec<i16>> {
     let index = PROFILES.iter().position(|profile| profile.id == id)?;
     let profile = &PROFILES[index];
 
-    let pitch = [1.0, 0.965, 1.035, 0.985][variant % VARIANTS] * if release { 1.3 } else { 1.0 };
+    let pitch = [1.0, 0.96, 1.04, 0.985][variant % VARIANTS] * if release { 1.35 } else { 1.0 };
     let level = if release { 0.45 } else { 1.0 };
-    let length =
-        (profile.ms * if release { 0.7 } else { 1.0 } / 1000.0 * SAMPLE_RATE as f32) as usize;
+    let to_samples = |ms: f32| (ms / 1000.0 * SAMPLE_RATE as f32) as usize;
+    let length = to_samples(profile.ms * if release { 0.7 } else { 1.0 });
 
     let mut seed = 0x9E37_79B9_u32 ^ ((index * VARIANTS + variant % VARIANTS) as u32 + 1);
-    let (frequency, quality, noise_level, noise_ms) = profile.noise;
-    let filter = Bandpass::new(frequency * pitch, quality);
+    let mut excitation = vec![0.0_f32; length];
+    // Au relâchement, un seul choc.
+    let hits = if release {
+        &profile.hits[..1]
+    } else {
+        profile.hits
+    };
+    for &(at, force, decay_ms) in hits {
+        for (i, sample) in excitation.iter_mut().enumerate().skip(to_samples(at)) {
+            let ms = (i - to_samples(at)) as f32 * 1000.0 / SAMPLE_RATE as f32;
+            let envelope = (-ms / decay_ms).exp();
+            if envelope < 0.001 {
+                break;
+            }
+            *sample += random(&mut seed) * envelope * force;
+        }
+    }
+
     let mut samples = vec![0.0_f32; length];
-
-    // Le choc, puis le clic éventuel.
-    let delay = profile
-        .click
-        .filter(|_| !release)
-        .map(|ms| (ms / 1000.0 * SAMPLE_RATE as f32) as usize);
-    for (start, gain) in std::iter::once((0, 1.0)).chain(delay.map(|start| (start, 0.7))) {
-        let mut filter = filter;
-        for (i, sample) in samples.iter_mut().enumerate().skip(start) {
-            let seconds = (i - start) as f32 / SAMPLE_RATE as f32;
-            let envelope = (-seconds * 1000.0 / noise_ms).exp();
-            *sample += filter.next(random(&mut seed)) * envelope * noise_level * gain * 2.0;
+    for &(frequency, quality, volume) in profile.modes {
+        let mut filter = Bandpass::new(frequency * pitch, quality);
+        // Les résonateurs étroits laissent passer moins d'énergie.
+        let gain = volume * quality.sqrt();
+        for (sample, &input) in samples.iter_mut().zip(&excitation) {
+            *sample += filter.next(input) * gain;
         }
     }
 
-    for &(frequency, volume, decay_ms) in profile.modes {
-        for (i, sample) in samples.iter_mut().enumerate() {
-            let seconds = i as f32 / SAMPLE_RATE as f32;
-            let envelope = (-seconds * 1000.0 / decay_ms).exp();
-            *sample += (TAU * frequency * pitch * seconds).sin() * envelope * volume;
-        }
-    }
-
-    // Attaque d'une milliseconde et fin à zéro : pas de craquement parasite.
-    let attack = SAMPLE_RATE as usize / 1000;
-    let fade = length.min(attack * 6);
+    // Fin à zéro : pas de craquement parasite.
+    let fade = length.min(to_samples(8.0));
     for (i, sample) in samples.iter_mut().enumerate() {
-        if i < attack / 2 {
-            *sample *= i as f32 / (attack / 2) as f32;
-        }
         let remaining = length - 1 - i;
         if remaining < fade {
             *sample *= remaining as f32 / fade as f32;

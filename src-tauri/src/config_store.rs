@@ -30,3 +30,24 @@ pub fn save(path: &Path, config: &Config) -> io::Result<()> {
     fs::write(&temporary, serde_json::to_vec_pretty(config)?)?;
     fs::rename(temporary, path)
 }
+
+/// Son importé : échantillons bruts à côté de `config.json`.
+pub fn load_sound(config: &Path) -> Option<Vec<i16>> {
+    let bytes = fs::read(config.with_file_name("custom-sound.pcm")).ok()?;
+    let samples: Vec<i16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .take(lb_core::sounds::MAX_CUSTOM_SAMPLES)
+        .map(|pair| i16::from_le_bytes(*pair))
+        .collect();
+    (!samples.is_empty()).then_some(samples)
+}
+
+pub fn save_sound(config: &Path, samples: &[i16]) -> io::Result<()> {
+    if let Some(folder) = config.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    fs::write(config.with_file_name("custom-sound.pcm"), bytes)
+}

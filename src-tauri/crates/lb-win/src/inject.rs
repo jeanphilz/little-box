@@ -5,7 +5,7 @@ use lb_core::remap::Stroke;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MapVirtualKeyW,
-    SendInput, VIRTUAL_KEY, VK_BACK, VK_NUMLOCK, VK_PAUSE,
+    SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_NUMLOCK, VK_PAUSE, VK_V,
 };
 
 /// Marque nos remplacements de lettre pour que le hook les ignore.
@@ -89,4 +89,16 @@ fn stroke_input(stroke: Stroke) -> INPUT {
 pub fn send_strokes(strokes: &[Stroke]) {
     let inputs: Vec<INPUT> = strokes.iter().copied().map(stroke_input).collect();
     send(&inputs);
+}
+
+/// Ctrl+V, pour coller un élément de l'historique.
+pub fn paste() {
+    let scan = |vk: VIRTUAL_KEY| unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) } as u16;
+    let none = KEYBD_EVENT_FLAGS(0);
+    send(&[
+        key(VK_CONTROL, scan(VK_CONTROL), none, MAGIC),
+        key(VK_V, scan(VK_V), none, MAGIC),
+        key(VK_V, scan(VK_V), KEYEVENTF_KEYUP, MAGIC),
+        key(VK_CONTROL, scan(VK_CONTROL), KEYEVENTF_KEYUP, MAGIC),
+    ]);
 }

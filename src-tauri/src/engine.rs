@@ -27,6 +27,10 @@ mod platform {
         pub fn preview_sound(&self, sound: &str, volume: u32) {
             self.0.preview_sound(sound, volume);
         }
+
+        pub fn set_custom_sound(&self, samples: Vec<i16>) {
+            self.0.set_custom_sound(samples);
+        }
     }
 }
 
@@ -59,6 +63,8 @@ mod platform {
         pub fn set_capture(&self, _listener: Option<Listener>) {}
 
         pub fn preview_sound(&self, _sound: &str, _volume: u32) {}
+
+        pub fn set_custom_sound(&self, _samples: Vec<i16>) {}
     }
 }
 
