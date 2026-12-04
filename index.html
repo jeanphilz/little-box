@@ -10,422 +10,511 @@
   </head>
 
   <body class="lb-app">
-    <!-- Trait « crayon qui bave » utilisé par le design system. -->
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <!-- Trait « crayon qui bave » utilisé par le design system. -->
       <filter id="lb-pencil-bleed" x="-8%" y="-8%" width="116%" height="116%">
         <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" result="noise" />
         <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
       </filter>
+      <!-- Icônes communes au menu et à l'accueil. -->
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></symbol>
+      <symbol id="i-keytest" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8" /></symbol>
+      <symbol id="i-sounds" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></symbol>
+      <symbol id="i-remap" viewBox="0 0 24 24"><path d="M4 8h13M14 4.5 17.5 8 14 11.5M20 16H7M10 12.5 6.5 16 10 19.5" /></symbol>
+      <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" /></symbol>
+      <symbol id="i-launcher" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></symbol>
+      <symbol id="i-general" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="6.5" />
+        <circle cx="12" cy="12" r="2.2" />
+        <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
+      </symbol>
     </svg>
 
     <div id="shell" class="shell">
-      <header class="home-header">
-        <h1>little-box</h1>
-        <p class="hint" data-i18n="home.hint"></p>
-      </header>
-
-      <nav id="rail" class="rail">
-        <button type="button" class="lb-sketch-box lb-odoo-tile tile home-tile" data-module="" data-i18n-label="nav.home">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
-          </svg>
+      <nav class="menu">
+        <div class="brand">
+          <strong>little-box</strong>
+          <small class="app-version" dir="ltr"></small>
+        </div>
+        <button type="button" class="nav-item is-active" aria-current="page" data-module="" data-i18n-label="nav.home">
+          <svg class="line-icon" aria-hidden="true"><use href="#i-home" /></svg>
+          <span data-i18n="nav.home"></span>
         </button>
-        <div class="group" role="group" aria-labelledby="group-keyboard">
-          <p class="group-title" id="group-keyboard" data-i18n="group.keyboard"></p>
-          <div class="group-items">
-            <div class="module" data-for="accents">
-              <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="accents" data-i18n-label="accents.title">
-                <span class="glyph" aria-hidden="true">é</span>
-                <span data-i18n="accents.title"></span>
-              </button>
-            </div>
-            <div class="module" data-for="keytest">
-              <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="keytest" data-i18n-label="keytest.title">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 6h18v12H3zM6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8" />
-                </svg>
-                <span data-i18n="keytest.title"></span>
-              </button>
-            </div>
-            <div class="module" data-for="sounds">
-              <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="sounds" data-i18n-label="sound.title">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />
-                </svg>
-                <span data-i18n="sound.title"></span>
-              </button>
-            </div>
-            <div class="module" data-for="remap">
-              <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="remap" data-i18n-label="remap.title">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 8h13M14 4.5 17.5 8 14 11.5M20 16H7M10 12.5 6.5 16 10 19.5" />
-                </svg>
-                <span data-i18n="remap.title"></span>
-              </button>
-            </div>
-          </div>
+
+        <div class="nav-group" role="group" aria-labelledby="group-keyboard">
+          <p class="nav-title" id="group-keyboard" data-i18n="group.keyboard"></p>
+          <button type="button" class="nav-item" data-module="accents" data-i18n-label="accents.title">
+            <span class="glyph" aria-hidden="true">é</span>
+            <span data-i18n="accents.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="keytest" data-i18n-label="keytest.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
+            <span data-i18n="keytest.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="sounds" data-i18n-label="sound.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
+            <span data-i18n="sound.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="remap" data-i18n-label="remap.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
+            <span data-i18n="remap.title"></span>
+          </button>
         </div>
-        <div class="group" role="group" aria-labelledby="group-tools">
-          <p class="group-title" id="group-tools" data-i18n="group.tools"></p>
-          <div class="group-items">
-            <div class="module" data-for="clipboard">
-              <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="clipboard" data-i18n-label="clipboard.title">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" />
-                </svg>
-                <span data-i18n="clipboard.title"></span>
-              </button>
-            </div>
-            <div class="module" data-for="launcher">
-              <button type="button" class="lb-sketch-box lb-odoo-tile tile" data-module="launcher" data-i18n-label="launcher.title">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" />
-                </svg>
-                <span data-i18n="launcher.title"></span>
-              </button>
-            </div>
-          </div>
+
+        <div class="nav-group" role="group" aria-labelledby="group-tools">
+          <p class="nav-title" id="group-tools" data-i18n="group.tools"></p>
+          <button type="button" class="nav-item" data-module="clipboard" data-i18n-label="clipboard.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
+            <span data-i18n="clipboard.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="launcher" data-i18n-label="launcher.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
+            <span data-i18n="launcher.title"></span>
+          </button>
         </div>
-        <!-- Pas un module : les paramètres de l'application, dans un coin. -->
-        <button type="button" class="lb-sketch-box lb-odoo-tile tile app-settings" data-module="general" data-i18n-label="general.title">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="6.5" />
-            <circle cx="12" cy="12" r="2.2" />
-            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
-          </svg>
+
+        <!-- Pas un module : les paramètres de l'application, en bas. -->
+        <button type="button" class="nav-item app-settings" data-module="general" data-i18n-label="general.title">
+          <svg class="line-icon" aria-hidden="true"><use href="#i-general" /></svg>
+          <span data-i18n="general.title"></span>
         </button>
       </nav>
 
       <main class="content" id="content">
         <div data-scaled>
-        <section class="view" id="view-accents" hidden>
-          <h1 data-i18n="accents.title"></h1>
-          <p class="hint" data-i18n="accents.hint"></p>
+          <section class="view" id="view-home">
+            <header class="view-header">
+              <div class="view-title">
+                <h1>little-box</h1>
+                <span class="app-version badge-version" dir="ltr"></span>
+              </div>
+              <p class="hint" data-i18n="home.hint"></p>
+            </header>
 
-          <div class="panel">
-            <h2 data-i18n="section.activation"></h2>
-            <label class="line">
-              <span data-i18n="accents.enabled"></span>
-              <input id="enabled" type="checkbox" />
-            </label>
-            <label class="field" for="hold" data-i18n="accents.hold"></label>
-            <div class="slider">
-              <input id="hold" type="range" min="200" max="1000" step="50" />
-              <output id="hold-value" for="hold" dir="ltr"></output>
-            </div>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="section.behavior"></h2>
-            <label class="line">
-              <span data-i18n="accents.autoHide"></span>
-              <input id="auto-hide" type="checkbox" />
-            </label>
-            <div id="auto-hide-options">
-              <label class="field" for="auto-hide-secs" data-i18n="accents.autoHideAfter"></label>
-              <div class="slider">
-                <input id="auto-hide-secs" type="range" min="1" max="30" step="1" />
-                <output id="auto-hide-value" for="auto-hide-secs" dir="ltr"></output>
+            <h2 class="cards-title" data-i18n="group.keyboard"></h2>
+            <div class="cards">
+              <div class="module" data-for="accents">
+                <button type="button" class="card-open" data-module="accents">
+                  <span class="glyph" aria-hidden="true">é</span>
+                  <strong data-i18n="accents.title"></strong>
+                  <span data-i18n="accents.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="keytest">
+                <button type="button" class="card-open" data-module="keytest">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
+                  <strong data-i18n="keytest.title"></strong>
+                  <span data-i18n="keytest.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="sounds">
+                <button type="button" class="card-open" data-module="sounds">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
+                  <strong data-i18n="sound.title"></strong>
+                  <span data-i18n="sound.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="remap">
+                <button type="button" class="card-open" data-module="remap">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
+                  <strong data-i18n="remap.title"></strong>
+                  <span data-i18n="remap.about"></span>
+                </button>
               </div>
             </div>
-          </div>
 
-          <div class="panel">
-            <h2 data-i18n="section.appearance"></h2>
-            <label class="field" for="scale" data-i18n="accents.size"></label>
-            <div class="slider">
-              <input id="scale" type="range" min="75" max="200" step="5" />
-              <output id="scale-value" for="scale" dir="ltr"></output>
-            </div>
-            <label class="line">
-              <span data-i18n="accents.previewLetter"></span>
-              <input id="preview-letter" class="lb-input letter-input" maxlength="1" value="e" spellcheck="false" />
-            </label>
-            <div class="preview" dir="ltr">
-              <div id="popup-preview" class="popup-preview"></div>
-            </div>
-            <p id="preview-empty" class="hint" data-i18n="accents.noVariants" hidden></p>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="accents.languages"></h2>
-            <p class="hint" data-i18n="accents.languagesHint"></p>
-            <ul id="languages" class="languages"></ul>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="section.exclusions"></h2>
-            <label class="line">
-              <span data-i18n="accents.fullscreen"></span>
-              <input id="fullscreen" type="checkbox" />
-            </label>
-            <label class="field" for="excluded" data-i18n="accents.excluded"></label>
-            <textarea id="excluded" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
-          </div>
-
-          <div class="panel">
-            <h2><label for="try" data-i18n="accents.try"></label></h2>
-            <textarea id="try" class="lb-input" rows="2" data-i18n-placeholder="accents.tryPlaceholder"></textarea>
-          </div>
-        </section>
-
-        <section class="view view-wide" id="view-keytest" hidden>
-          <h1 data-i18n="keytest.title"></h1>
-          <p class="hint" data-i18n="keytest.hint"></p>
-
-          <div class="panel">
-            <div class="line">
-              <div class="segmented" role="group" data-i18n-label="keytest.shape">
-                <button type="button" class="lb-btn" data-shape="ansi">ANSI</button>
-                <button type="button" class="lb-btn" data-shape="iso">ISO</button>
+            <h2 class="cards-title" data-i18n="group.tools"></h2>
+            <div class="cards">
+              <div class="module" data-for="clipboard">
+                <button type="button" class="card-open" data-module="clipboard">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
+                  <strong data-i18n="clipboard.title"></strong>
+                  <span data-i18n="clipboard.about"></span>
+                </button>
               </div>
-              <label class="check"><input id="numpad" type="checkbox" /><span data-i18n="keytest.numpad"></span></label>
-            </div>
-            <div class="keyboard-box" dir="ltr">
-              <div id="keyboard" class="keyboard"></div>
-            </div>
-            <div id="other-keys-box" hidden>
-              <p class="field" data-i18n="keytest.others"></p>
-              <div id="other-keys" class="other-keys" dir="ltr"></div>
-            </div>
-            <div class="legend">
-              <span><i class="keycap"></i><span data-i18n="keytest.idle"></span></span>
-              <span><i class="keycap is-pressed"></i><span data-i18n="keytest.pressed"></span></span>
-              <span><i class="keycap is-tested"></i><span data-i18n="keytest.done"></span></span>
-            </div>
-            <div class="line">
-              <span><span data-i18n="keytest.tested"></span> : <output id="tested-count" dir="ltr"></output></span>
-              <button type="button" id="keytest-reset" class="lb-btn" data-i18n="keytest.reset"></button>
-            </div>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="keytest.history"></h2>
-            <p class="hint" data-i18n="keytest.historyHint"></p>
-            <p id="history-empty" class="hint" data-i18n="keytest.empty"></p>
-            <ol id="history" class="history"></ol>
-          </div>
-        </section>
-
-        <section class="view" id="view-sounds" hidden>
-          <h1 data-i18n="sound.title"></h1>
-          <p class="hint" data-i18n="sound.hint"></p>
-
-          <div class="panel">
-            <h2 data-i18n="section.activation"></h2>
-            <label class="line">
-              <span data-i18n="sound.enabled"></span>
-              <input id="sound-enabled" type="checkbox" />
-            </label>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="section.behavior"></h2>
-            <label class="field" for="volume" data-i18n="sound.volume"></label>
-            <div class="slider">
-              <input id="volume" type="range" min="0" max="100" step="5" />
-              <output id="volume-value" for="volume" dir="ltr"></output>
-            </div>
-            <label class="line">
-              <span data-i18n="sound.release"></span>
-              <input id="sound-release" type="checkbox" />
-            </label>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="sound.choose"></h2>
-            <ul id="sound-list" class="languages"></ul>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="sound.import"></h2>
-            <p class="hint" data-i18n="sound.importHint"></p>
-            <input id="sound-file" type="file" accept="audio/*" />
-            <div id="sound-editor" hidden>
-              <canvas id="waveform" width="560" height="72" dir="ltr"></canvas>
-              <label class="field" for="clip-start" data-i18n="sound.start"></label>
-              <div class="slider">
-                <input id="clip-start" type="range" min="0" step="1" />
-                <output id="clip-start-value" dir="ltr"></output>
-              </div>
-              <label class="field" for="clip-end" data-i18n="sound.end"></label>
-              <div class="slider">
-                <input id="clip-end" type="range" min="0" step="1" />
-                <output id="clip-end-value" dir="ltr"></output>
-              </div>
-              <div class="segmented">
-                <button type="button" id="clip-play" class="lb-btn" data-i18n="sound.try"></button>
-                <button type="button" id="clip-save" class="lb-btn lb-btn-solid" data-i18n="sound.use"></button>
+              <div class="module" data-for="launcher">
+                <button type="button" class="card-open" data-module="launcher">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
+                  <strong data-i18n="launcher.title"></strong>
+                  <span data-i18n="launcher.about"></span>
+                </button>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="panel">
-            <h2 data-i18n="section.exclusions"></h2>
-            <label class="field" for="sound-excluded" data-i18n="sound.excluded"></label>
-            <textarea id="sound-excluded" class="lb-input" rows="3" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
-          </div>
-        </section>
+          <section class="view" id="view-accents" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="accents.title"></h1>
+                <input id="enabled" type="checkbox" class="switch" role="switch" data-i18n-label="accents.enabled" />
+              </div>
+              <p data-i18n="accents.about"></p>
+              <p class="hint" data-i18n="accents.hint"></p>
+            </header>
 
-        <section class="view" id="view-remap" hidden>
-          <h1 data-i18n="remap.title"></h1>
-          <p class="hint" data-i18n="remap.hint"></p>
+            <div class="columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="accents.sec.timing"></h2></summary>
+                  <label class="field" for="hold" data-i18n="accents.hold"></label>
+                  <div class="slider">
+                    <input id="hold" type="range" min="200" max="1000" step="50" />
+                    <output id="hold-value" for="hold" dir="ltr"></output>
+                  </div>
+                  <label class="line">
+                    <span data-i18n="accents.autoHide"></span>
+                    <input id="auto-hide" type="checkbox" />
+                  </label>
+                  <div id="auto-hide-options">
+                    <label class="field" for="auto-hide-secs" data-i18n="accents.autoHideAfter"></label>
+                    <div class="slider">
+                      <input id="auto-hide-secs" type="range" min="1" max="30" step="1" />
+                      <output id="auto-hide-value" for="auto-hide-secs" dir="ltr"></output>
+                    </div>
+                  </div>
+                </details>
 
-          <div class="panel">
-            <h2 data-i18n="section.activation"></h2>
-            <label class="line">
-              <span data-i18n="remap.enabled"></span>
-              <input id="remap-enabled" type="checkbox" />
-            </label>
-            <p class="hint" data-i18n="remap.safety"></p>
-          </div>
+                <details class="panel">
+                  <summary><h2 data-i18n="accents.sec.size"></h2></summary>
+                  <label class="field" for="scale" data-i18n="accents.size"></label>
+                  <div class="slider">
+                    <input id="scale" type="range" min="75" max="200" step="5" />
+                    <output id="scale-value" for="scale" dir="ltr"></output>
+                  </div>
+                  <label class="line">
+                    <span data-i18n="accents.previewLetter"></span>
+                    <input id="preview-letter" class="lb-input letter-input" maxlength="1" value="e" spellcheck="false" />
+                  </label>
+                  <div class="preview" dir="ltr">
+                    <div id="popup-preview" class="popup-preview"></div>
+                  </div>
+                  <p id="preview-empty" class="hint" data-i18n="accents.noVariants" hidden></p>
+                </details>
 
-          <div class="panel">
-            <h2 data-i18n="remap.rules"></h2>
-            <p id="remap-empty" class="hint" data-i18n="remap.empty"></p>
-            <ul id="remap-rules" class="languages rules"></ul>
-          </div>
+                <details class="panel">
+                  <summary><h2 data-i18n="accents.try"></h2></summary>
+                  <textarea id="try" class="lb-input" rows="3" data-i18n-label="accents.try" data-i18n-placeholder="accents.tryPlaceholder"></textarea>
+                </details>
+              </div>
 
-          <div class="panel">
-            <h2 data-i18n="remap.new"></h2>
-            <div class="line">
-              <span data-i18n="remap.from"></span>
-              <button type="button" id="remap-from" class="lb-btn"></button>
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="accents.languages"></h2></summary>
+                  <p class="hint" data-i18n="accents.languagesHint"></p>
+                  <ul id="languages" class="languages"></ul>
+                </details>
+
+                <details class="panel">
+                  <summary><h2 data-i18n="accents.sec.excluded"></h2></summary>
+                  <label class="line">
+                    <span data-i18n="accents.fullscreen"></span>
+                    <input id="fullscreen" type="checkbox" />
+                  </label>
+                  <label class="field" for="excluded" data-i18n="accents.excluded"></label>
+                  <textarea id="excluded" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
+                </details>
+              </div>
             </div>
-            <div class="line">
-              <span data-i18n="remap.to"></span>
-              <button type="button" id="remap-to" class="lb-btn"></button>
+          </section>
+
+          <section class="view" id="view-keytest" hidden>
+            <header class="view-header">
+              <div class="view-title"><h1 data-i18n="keytest.title"></h1></div>
+              <p data-i18n="keytest.about"></p>
+              <p class="hint" data-i18n="keytest.hint"></p>
+            </header>
+
+            <div class="panel">
+              <div class="line">
+                <div class="segmented" role="group" data-i18n-label="keytest.shape">
+                  <button type="button" class="lb-btn" data-shape="ansi">ANSI</button>
+                  <button type="button" class="lb-btn" data-shape="iso">ISO</button>
+                </div>
+                <label class="check"><input id="numpad" type="checkbox" /><span data-i18n="keytest.numpad"></span></label>
+              </div>
+              <div class="keyboard-box" dir="ltr">
+                <div id="keyboard" class="keyboard"></div>
+              </div>
+              <div id="other-keys-box" hidden>
+                <p class="field" data-i18n="keytest.others"></p>
+                <div id="other-keys" class="other-keys" dir="ltr"></div>
+              </div>
+              <div class="legend">
+                <span><i class="keycap"></i><span data-i18n="keytest.idle"></span></span>
+                <span><i class="keycap is-pressed"></i><span data-i18n="keytest.pressed"></span></span>
+                <span><i class="keycap is-tested"></i><span data-i18n="keytest.done"></span></span>
+              </div>
+              <div class="line">
+                <span><span data-i18n="keytest.tested"></span> : <output id="tested-count" dir="ltr"></output></span>
+                <button type="button" id="keytest-reset" class="lb-btn" data-i18n="keytest.reset"></button>
+              </div>
             </div>
-            <div class="line">
-              <label class="check"><input id="remap-disable" type="checkbox" /><span data-i18n="remap.disable"></span></label>
-              <select id="remap-pick" class="lb-input" data-i18n-label="remap.to"></select>
+
+            <details class="panel">
+              <summary><h2 data-i18n="keytest.history"></h2></summary>
+              <p class="hint" data-i18n="keytest.historyHint"></p>
+              <p id="history-empty" class="hint" data-i18n="keytest.empty"></p>
+              <ol id="history" class="history"></ol>
+            </details>
+          </section>
+
+          <section class="view" id="view-sounds" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="sound.title"></h1>
+                <input id="sound-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="sound.enabled" />
+              </div>
+              <p data-i18n="sound.about"></p>
+              <p class="hint" data-i18n="sound.hint"></p>
+            </header>
+
+            <div class="columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="sound.choose"></h2></summary>
+                  <ul id="sound-list" class="languages"></ul>
+                </details>
+
+                <details class="panel">
+                  <summary><h2 data-i18n="sound.sec.volume"></h2></summary>
+                  <label class="field" for="volume" data-i18n="sound.volume"></label>
+                  <div class="slider">
+                    <input id="volume" type="range" min="0" max="100" step="5" />
+                    <output id="volume-value" for="volume" dir="ltr"></output>
+                  </div>
+                  <label class="line">
+                    <span data-i18n="sound.release"></span>
+                    <input id="sound-release" type="checkbox" />
+                  </label>
+                </details>
+              </div>
+
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="sound.import"></h2></summary>
+                  <p class="hint" data-i18n="sound.importHint"></p>
+                  <input id="sound-file" type="file" accept="audio/*" />
+                  <div id="sound-editor" hidden>
+                    <canvas id="waveform" width="560" height="72" dir="ltr"></canvas>
+                    <label class="field" for="clip-start" data-i18n="sound.start"></label>
+                    <div class="slider">
+                      <input id="clip-start" type="range" min="0" step="1" />
+                      <output id="clip-start-value" dir="ltr"></output>
+                    </div>
+                    <label class="field" for="clip-end" data-i18n="sound.end"></label>
+                    <div class="slider">
+                      <input id="clip-end" type="range" min="0" step="1" />
+                      <output id="clip-end-value" dir="ltr"></output>
+                    </div>
+                    <div class="segmented">
+                      <button type="button" id="clip-play" class="lb-btn" data-i18n="sound.try"></button>
+                      <button type="button" id="clip-save" class="lb-btn lb-btn-solid" data-i18n="sound.use"></button>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="panel">
+                  <summary><h2 data-i18n="sound.sec.excluded"></h2></summary>
+                  <label class="field" for="sound-excluded" data-i18n="sound.excluded"></label>
+                  <textarea id="sound-excluded" class="lb-input" rows="3" spellcheck="false" dir="ltr" placeholder="game.exe"></textarea>
+                </details>
+              </div>
             </div>
-            <button type="button" id="remap-add" class="lb-btn lb-btn-solid" data-i18n="remap.add"></button>
-          </div>
-        </section>
+          </section>
 
-        <section class="view" id="view-clipboard" hidden>
-          <h1 data-i18n="clipboard.title"></h1>
-          <p class="hint" data-i18n="clipboard.hint"></p>
+          <section class="view" id="view-remap" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="remap.title"></h1>
+                <input id="remap-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="remap.enabled" />
+              </div>
+              <p data-i18n="remap.about"></p>
+              <p class="hint" data-i18n="remap.hint"></p>
+              <p class="hint" data-i18n="remap.safety"></p>
+            </header>
 
-          <div class="panel">
-            <h2 data-i18n="section.activation"></h2>
-            <label class="line">
-              <span data-i18n="tool.enabled"></span>
-              <input id="clipboard-enabled" type="checkbox" />
-            </label>
-            <div class="line">
-              <span data-i18n="tool.hotkey"></span>
-              <button type="button" id="clipboard-hotkey" class="lb-btn"></button>
+            <div class="columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="remap.new"></h2></summary>
+                  <div class="line">
+                    <span data-i18n="remap.from"></span>
+                    <button type="button" id="remap-from" class="lb-btn"></button>
+                  </div>
+                  <div class="line">
+                    <span data-i18n="remap.to"></span>
+                    <button type="button" id="remap-to" class="lb-btn"></button>
+                  </div>
+                  <div class="line">
+                    <label class="check"><input id="remap-disable" type="checkbox" /><span data-i18n="remap.disable"></span></label>
+                    <select id="remap-pick" class="lb-input" data-i18n-label="remap.to"></select>
+                  </div>
+                  <button type="button" id="remap-add" class="lb-btn lb-btn-solid" data-i18n="remap.add"></button>
+                </details>
+              </div>
+
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="remap.rules"></h2></summary>
+                  <p id="remap-empty" class="hint" data-i18n="remap.empty"></p>
+                  <ul id="remap-rules" class="languages rules"></ul>
+                </details>
+              </div>
             </div>
-            <p class="hint" data-i18n="tool.hotkeyHint"></p>
-            <p id="clipboard-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
-          </div>
+          </section>
 
-          <div class="panel">
-            <h2 data-i18n="section.behavior"></h2>
-            <label class="field" for="clipboard-max" data-i18n="clipboard.max"></label>
-            <div class="slider">
-              <input id="clipboard-max" type="range" min="5" max="200" step="5" />
-              <output id="clipboard-max-value" for="clipboard-max" dir="ltr"></output>
+          <section class="view" id="view-clipboard" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="clipboard.title"></h1>
+                <input id="clipboard-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
+              </div>
+              <p data-i18n="clipboard.about"></p>
+              <p class="hint" data-i18n="clipboard.hint"></p>
+              <p id="clipboard-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
+            </header>
+
+            <div class="columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="clipboard.sec.hotkey"></h2></summary>
+                  <div class="line">
+                    <span data-i18n="tool.hotkey"></span>
+                    <button type="button" id="clipboard-hotkey" class="lb-btn"></button>
+                  </div>
+                  <p class="hint" data-i18n="tool.hotkeyHint"></p>
+                </details>
+              </div>
+
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="clipboard.sec.history"></h2></summary>
+                  <label class="field" for="clipboard-max" data-i18n="clipboard.max"></label>
+                  <div class="slider">
+                    <input id="clipboard-max" type="range" min="5" max="200" step="5" />
+                    <output id="clipboard-max-value" for="clipboard-max" dir="ltr"></output>
+                  </div>
+                  <p class="hint" data-i18n="clipboard.privacy"></p>
+                  <button type="button" id="clipboard-forget" class="lb-btn" data-i18n="clipboard.clear"></button>
+                </details>
+              </div>
             </div>
-            <p class="hint" data-i18n="clipboard.privacy"></p>
-            <button type="button" id="clipboard-forget" class="lb-btn" data-i18n="clipboard.clear"></button>
-          </div>
-        </section>
+          </section>
 
-        <section class="view" id="view-launcher" hidden>
-          <h1 data-i18n="launcher.title"></h1>
-          <p class="hint" data-i18n="launcher.hint"></p>
+          <section class="view" id="view-launcher" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="launcher.title"></h1>
+                <input id="launcher-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
+              </div>
+              <p data-i18n="launcher.about"></p>
+              <p class="hint" data-i18n="launcher.hint"></p>
+              <p id="launcher-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
+            </header>
 
-          <div class="panel">
-            <h2 data-i18n="section.activation"></h2>
-            <label class="line">
-              <span data-i18n="tool.enabled"></span>
-              <input id="launcher-enabled" type="checkbox" />
-            </label>
-            <div class="line">
-              <span data-i18n="tool.hotkey"></span>
-              <button type="button" id="launcher-hotkey" class="lb-btn"></button>
+            <div class="columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="launcher.sec.hotkey"></h2></summary>
+                  <div class="line">
+                    <span data-i18n="tool.hotkey"></span>
+                    <button type="button" id="launcher-hotkey" class="lb-btn"></button>
+                  </div>
+                  <p class="hint" data-i18n="tool.hotkeyHint"></p>
+                </details>
+              </div>
+
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="launcher.sec.folders"></h2></summary>
+                  <label class="field" for="launcher-folders" data-i18n="launcher.folders"></label>
+                  <textarea id="launcher-folders" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="D:\Projets"></textarea>
+                </details>
+              </div>
             </div>
-            <p class="hint" data-i18n="tool.hotkeyHint"></p>
-            <p id="launcher-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
-          </div>
+          </section>
 
-          <div class="panel">
-            <h2 data-i18n="section.behavior"></h2>
-            <label class="field" for="launcher-folders" data-i18n="launcher.folders"></label>
-            <textarea id="launcher-folders" class="lb-input" rows="4" spellcheck="false" dir="ltr" placeholder="D:\Projets"></textarea>
-          </div>
-        </section>
+          <section class="view" id="view-general" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="general.title"></h1>
+                <span class="app-version badge-version" dir="ltr"></span>
+              </div>
+            </header>
 
-        <section class="view" id="view-general" hidden>
-          <h1 data-i18n="general.title"></h1>
+            <div class="columns">
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="general.language"></h2></summary>
+                  <select id="ui-language" class="lb-input" data-i18n-label="general.language">
+                    <option value="auto" data-i18n="general.languageAuto"></option>
+                    <option value="fr">Français</option>
+                    <option value="en">English</option>
+                    <option value="es">Español</option>
+                    <option value="ar">العربية</option>
+                    <option value="pt">Português</option>
+                  </select>
+                </details>
 
-          <div class="panel">
-            <label class="line">
-              <span data-i18n="general.language"></span>
-              <select id="ui-language" class="lb-input">
-                <option value="auto" data-i18n="general.languageAuto"></option>
-                <option value="fr">Français</option>
-                <option value="en">English</option>
-                <option value="es">Español</option>
-                <option value="ar">العربية</option>
-                <option value="pt">Português</option>
-              </select>
-            </label>
-          </div>
+                <details class="panel">
+                  <summary><h2 data-i18n="general.theme"></h2></summary>
+                  <div class="segmented" id="themes">
+                    <button type="button" class="lb-btn" data-theme-choice="auto" data-i18n="general.themeAuto"></button>
+                    <button type="button" class="lb-btn" data-theme-choice="light" data-i18n="general.themeLight"></button>
+                    <button type="button" class="lb-btn" data-theme-choice="dark" data-i18n="general.themeDark"></button>
+                  </div>
+                </details>
 
-          <div class="panel">
-            <h2 data-i18n="general.theme"></h2>
-            <div class="segmented" id="themes">
-              <button type="button" class="lb-btn" data-theme-choice="auto" data-i18n="general.themeAuto"></button>
-              <button type="button" class="lb-btn" data-theme-choice="light" data-i18n="general.themeLight"></button>
-              <button type="button" class="lb-btn" data-theme-choice="dark" data-i18n="general.themeDark"></button>
+                <details class="panel">
+                  <summary><h2 data-i18n="general.look"></h2></summary>
+                  <div class="segmented" id="styles">
+                    <button type="button" class="lb-btn" data-style-choice="sketch" data-i18n="general.styleSketch"></button>
+                    <button type="button" class="lb-btn" data-style-choice="simple" data-i18n="general.styleSimple"></button>
+                  </div>
+                  <p class="field" data-i18n="general.accent"></p>
+                  <div class="segmented">
+                    <button type="button" class="swatch" data-accent-choice="ink" style="--swatch: var(--lb-ink-primary)" aria-label="ink"></button>
+                    <button type="button" class="swatch" data-accent-choice="blue" style="--swatch: #2f6fed" aria-label="blue"></button>
+                    <button type="button" class="swatch" data-accent-choice="green" style="--swatch: #1f8a5b" aria-label="green"></button>
+                    <button type="button" class="swatch" data-accent-choice="red" style="--swatch: #d3453d" aria-label="red"></button>
+                    <button type="button" class="swatch" data-accent-choice="violet" style="--swatch: #7a52d1" aria-label="violet"></button>
+                    <button type="button" class="swatch" data-accent-choice="orange" style="--swatch: #e07b12" aria-label="orange"></button>
+                  </div>
+                  <label class="field" for="ui-scale" data-i18n="general.scale"></label>
+                  <div class="slider">
+                    <input id="ui-scale" type="range" min="80" max="140" step="5" />
+                    <output id="ui-scale-value" for="ui-scale" dir="ltr"></output>
+                  </div>
+                </details>
+              </div>
+
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="general.startup"></h2></summary>
+                  <p class="field" data-i18n="general.atStart"></p>
+                  <div class="segmented" id="startup">
+                    <button type="button" class="lb-btn" data-open-window="true" data-i18n="general.startupWindow"></button>
+                    <button type="button" class="lb-btn" data-open-window="false" data-i18n="general.startupTray"></button>
+                  </div>
+                  <p class="field" data-i18n="general.close"></p>
+                  <div class="segmented">
+                    <button type="button" class="lb-btn" data-quit-on-close="false" data-i18n="general.startupTray"></button>
+                    <button type="button" class="lb-btn" data-quit-on-close="true" data-i18n="general.closeQuit"></button>
+                  </div>
+                  <label class="line">
+                    <span data-i18n="general.autostart"></span>
+                    <input id="autostart" type="checkbox" />
+                  </label>
+                </details>
+
+                <details class="panel">
+                  <summary><h2 data-i18n="general.about"></h2></summary>
+                  <p>little-box <span class="app-version" dir="ltr"></span></p>
+                  <p class="hint" data-i18n="general.license"></p>
+                </details>
+              </div>
             </div>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="general.look"></h2>
-            <div class="segmented" id="styles">
-              <button type="button" class="lb-btn" data-style-choice="sketch" data-i18n="general.styleSketch"></button>
-              <button type="button" class="lb-btn" data-style-choice="simple" data-i18n="general.styleSimple"></button>
-            </div>
-            <p class="field" data-i18n="general.accent"></p>
-            <div class="segmented">
-              <button type="button" class="swatch" data-accent-choice="ink" style="--swatch: var(--lb-ink-primary)" aria-label="ink"></button>
-              <button type="button" class="swatch" data-accent-choice="blue" style="--swatch: #2f6fed" aria-label="blue"></button>
-              <button type="button" class="swatch" data-accent-choice="green" style="--swatch: #1f8a5b" aria-label="green"></button>
-              <button type="button" class="swatch" data-accent-choice="red" style="--swatch: #d3453d" aria-label="red"></button>
-              <button type="button" class="swatch" data-accent-choice="violet" style="--swatch: #7a52d1" aria-label="violet"></button>
-              <button type="button" class="swatch" data-accent-choice="orange" style="--swatch: #e07b12" aria-label="orange"></button>
-            </div>
-            <label class="field" for="ui-scale" data-i18n="general.scale"></label>
-            <div class="slider">
-              <input id="ui-scale" type="range" min="80" max="140" step="5" />
-              <output id="ui-scale-value" for="ui-scale" dir="ltr"></output>
-            </div>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="general.startup"></h2>
-            <div class="segmented" id="startup">
-              <button type="button" class="lb-btn" data-open-window="true" data-i18n="general.startupWindow"></button>
-              <button type="button" class="lb-btn" data-open-window="false" data-i18n="general.startupTray"></button>
-            </div>
-            <label class="line">
-              <span data-i18n="general.autostart"></span>
-              <input id="autostart" type="checkbox" />
-            </label>
-          </div>
-
-          <div class="panel">
-            <h2 data-i18n="general.about"></h2>
-            <p>little-box <span id="version" dir="ltr"></span></p>
-            <p class="hint" data-i18n="general.license"></p>
-          </div>
-        </section>
-
+          </section>
         </div>
         <p id="error" class="error" role="alert" hidden></p>
       </main>

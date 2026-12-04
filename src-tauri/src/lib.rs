@@ -15,6 +15,12 @@ use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Un build de développement a ses propres réglages et sa propre instance :
+    // les essais ne touchent pas à l'application installée.
+    if cfg!(debug_assertions) {
+        context.config_mut().identifier.push_str(".dev");
+    }
     let app = tauri::Builder::default()
         // Sans cela, tao s'abonne à l'entrée brute quand notre fenêtre a le
         // focus, et le hook clavier peut alors ne plus rien recevoir.
@@ -50,10 +56,25 @@ pub fn run() {
             tools::launcher_copy,
             tools::clear_history,
         ])
-        // Fenêtre fermée pendant un test du clavier : il s'arrête.
         .on_window_event(|window, event| {
-            if window.label() == settings::WINDOW && matches!(event, WindowEvent::Destroyed) {
-                settings::capture_keys(window.app_handle(), false);
+            if window.label() != settings::WINDOW {
+                return;
+            }
+            let app = window.app_handle();
+            match event {
+                // Selon le réglage, fermer la fenêtre quitte tout.
+                WindowEvent::CloseRequested { .. }
+                    if app
+                        .state::<settings::AppState>()
+                        .config()
+                        .general
+                        .quit_on_close =>
+                {
+                    app.exit(0);
+                }
+                // Fenêtre fermée pendant un test du clavier : il s'arrête.
+                WindowEvent::Destroyed => settings::capture_keys(app, false),
+                _ => {}
             }
         })
         .setup(|app| {
@@ -73,7 +94,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("impossible de démarrer little-box");
 
     app.run(|_app, event| {

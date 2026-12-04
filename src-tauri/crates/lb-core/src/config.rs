@@ -147,6 +147,9 @@ pub struct GeneralConfig {
     pub ui_scale: u32,
     /// Afficher la fenêtre au lancement ; sinon, seule l'icône apparaît.
     pub open_window_on_start: bool,
+    /// Fermer la fenêtre des réglages quitte l'application ; sinon, elle reste
+    /// dans les icônes cachées.
+    pub quit_on_close: bool,
 }
 
 impl Default for GeneralConfig {
@@ -158,6 +161,7 @@ impl Default for GeneralConfig {
             accent: ACCENT_COLORS[0].into(),
             ui_scale: 100,
             open_window_on_start: false,
+            quit_on_close: false,
         }
     }
 }

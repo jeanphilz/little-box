@@ -15,6 +15,7 @@ export interface Config {
     accent: string;
     uiScale: number;
     openWindowOnStart: boolean;
+    quitOnClose: boolean;
   };
   accents: {
     enabled: boolean;

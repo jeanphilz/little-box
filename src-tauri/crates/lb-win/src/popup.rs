@@ -49,7 +49,7 @@ use crate::caret::CaretFinder;
 
 // Dimensions en pixels indépendants de la résolution (96 DPI).
 const CELL_WIDTH: f32 = 40.0;
-const PADDING: f32 = 6.0;
+const PADDING: f32 = 8.0;
 const HEIGHT: f32 = 64.0;
 const GAP: f32 = 8.0;
 // Trait, ombre franche, et marge pour que le trait ne soit pas rogné.
@@ -456,8 +456,9 @@ impl Palette {
 /// Coins asymétriques « faits main », comme en CSS : rayons horizontaux puis
 /// verticaux, dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche.
 type Corners = ([f32; 4], [f32; 4]);
-const PANEL_CORNERS: Corners = ([14.0, 18.0, 13.0, 17.0], [17.0, 13.0, 18.0, 14.0]);
-const CELL_CORNERS: Corners = ([10.0, 8.0, 11.0, 9.0], [9.0, 11.0, 8.0, 10.0]);
+// Très arrondis : le conteneur a presque la forme d'une capsule.
+const PANEL_CORNERS: Corners = ([28.0, 30.0, 27.0, 29.0], [29.0, 27.0, 30.0, 28.0]);
+const CELL_CORNERS: Corners = ([18.0, 17.0, 18.0, 17.0], [18.0, 17.0, 18.0, 17.0]);
 
 impl Painter {
     fn new() -> Result<Self> {
@@ -624,6 +625,9 @@ impl Painter {
 
     /// Rectangle aux coins elliptiques inégaux.
     fn sketch(&self, r: D2D_RECT_F, (h, v): Corners) -> Result<ID2D1PathGeometry> {
+        // Deux coins voisins ne doivent pas se chevaucher (fenêtre étroite).
+        let h = h.map(|radius| radius.min((r.right - r.left) / 2.0));
+        let v = v.map(|radius| radius.min((r.bottom - r.top) / 2.0));
         let point = |x, y| Vector2 { X: x, Y: y };
         let arc = |x, y, width, height| D2D1_ARC_SEGMENT {
             point: point(x, y),

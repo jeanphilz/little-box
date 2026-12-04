@@ -9,7 +9,8 @@ export function initGeneral() {
   const themes = document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]");
   const startup = document.querySelectorAll<HTMLButtonElement>("[data-open-window]");
   const autostart = element<HTMLInputElement>("autostart");
-  const version = element("version");
+  const versions = document.querySelectorAll(".app-version");
+  const closing = document.querySelectorAll<HTMLButtonElement>("[data-quit-on-close]");
   const styles = document.querySelectorAll<HTMLButtonElement>("[data-style-choice]");
   const swatches = document.querySelectorAll<HTMLButtonElement>("[data-accent-choice]");
   const scale = element<HTMLInputElement>("ui-scale");
@@ -39,7 +40,10 @@ export function initGeneral() {
     scale.value = String(state.config.general.uiScale);
     scaleValue.textContent = `${scale.value} %`;
     autostart.checked = state.autostart;
-    version.textContent = state.version;
+    for (const version of versions) version.textContent = state.version;
+    for (const button of closing) {
+      mark(button, button.dataset.quitOnClose === String(state.config.general.quitOnClose));
+    }
   });
 
   language.addEventListener("change", () => {
@@ -57,6 +61,13 @@ export function initGeneral() {
   for (const button of startup) {
     button.addEventListener("click", () => {
       state.config.general.openWindowOnStart = button.dataset.openWindow === "true";
+      save();
+    });
+  }
+
+  for (const button of closing) {
+    button.addEventListener("click", () => {
+      state.config.general.quitOnClose = button.dataset.quitOnClose === "true";
       save();
     });
   }

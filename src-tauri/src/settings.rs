@@ -103,7 +103,7 @@ pub fn open(app: &AppHandle) {
         let built = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App("index.html".into()))
             .title(i18n::strings(&config).title)
             .theme(window_theme(config.general.theme))
-            .inner_size(780.0, 680.0)
+            .inner_size(1060.0, 720.0)
             .min_inner_size(380.0, 420.0)
             .center()
             .build();
