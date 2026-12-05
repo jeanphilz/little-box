@@ -16,6 +16,8 @@ struct Items {
     accents: CheckMenuItem<Wry>,
     /// Emergency switch if a rule gets in the way of typing.
     remap: CheckMenuItem<Wry>,
+    /// Quick switch before typing something private.
+    key_display: CheckMenuItem<Wry>,
     profile: CheckMenuItem<Wry>,
     resume: MenuItem<Wry>,
     quit: MenuItem<Wry>,
@@ -50,6 +52,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         config.remap.enabled,
         None::<&str>,
     )?;
+    let key_display = CheckMenuItem::with_id(
+        app,
+        "keydisplay",
+        text.key_display,
+        true,
+        config.key_display.enabled,
+        None::<&str>,
+    )?;
     let profile = CheckMenuItem::with_id(app, "profile", text.profile, false, false, None::<&str>)?;
     let resume = MenuItem::with_id(app, "resume", text.resume, false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
@@ -58,7 +68,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let mut entries: Vec<&dyn IsMenuItem<Wry>> = vec![&open];
     // The keyboard modules only exist on Windows.
     if cfg!(windows) {
-        entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap]);
+        entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap, &key_display]);
     }
     entries.push(&above);
     if knows_foreground() {
@@ -70,6 +80,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         settings: open,
         accents,
         remap,
+        key_display,
         profile,
         resume,
         quit,
@@ -84,6 +95,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "settings" => settings::open(app),
             "accents" => settings::change(app, |c| c.accents.enabled = !c.accents.enabled),
             "remap" => settings::change(app, |c| c.remap.enabled = !c.remap.enabled),
+            "keydisplay" => {
+                settings::change(app, |c| c.key_display.enabled = !c.key_display.enabled)
+            }
             "profile" => memory::toggle_profile(app),
             "resume" => memory::resume_from_menu(app),
             "quit" => app.exit(0),
@@ -116,6 +130,8 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.accents.set_checked(config.accents.enabled);
     let _ = items.remap.set_text(text.remap);
     let _ = items.remap.set_checked(config.remap.enabled);
+    let _ = items.key_display.set_text(text.key_display);
+    let _ = items.key_display.set_checked(config.key_display.enabled);
     let _ = items.quit.set_text(text.quit);
     refresh_memory(app);
 }

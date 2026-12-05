@@ -42,6 +42,16 @@ const cards: Record<string, Card> = {
     toggle: () => state.config.remap,
     detail: () => t("dashboard.rules", String(state.config.remap.rules.length)),
   },
+  keydisplay: {
+    title: "keydisplay.title",
+    toggle: () => state.config.keyDisplay,
+    detail: () => {
+      const { mode, chosen } = state.config.keyDisplay;
+      return mode === "all"
+        ? t("dashboard.modeAll")
+        : t("dashboard.modeChosen", String(chosen.length));
+    },
+  },
   clipboard: {
     title: "clipboard.title",
     toggle: () => state.config.clipboard,

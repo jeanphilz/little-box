@@ -2,7 +2,7 @@
 
 use lb_core::accents::{KeyEvent, KeyKind};
 use lb_core::config::AccentsConfig;
-use lb_core::keys;
+use lb_core::{keydisplay, keys};
 use windows::Win32::Globalization::LCIDToLocaleName;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
@@ -60,6 +60,29 @@ pub fn key_event(vk: u32, scan: u32, pressed: bool) -> KeyEvent {
         Translation::None => {}
     }
     event
+}
+
+/// Character typed by the pressed key, if it types one.
+pub(crate) fn typed_char(vk: u32, scan: u32, alt_gr: bool) -> Option<char> {
+    match translate(vk, scan, alt_gr) {
+        Translation::Char(ch) => Some(ch),
+        _ => None,
+    }
+}
+
+/// What is printed on a key, for the active window's layout.
+pub(crate) fn legend(key: u32, scan: u32) -> String {
+    if let Some(label) = keydisplay::legend(key) {
+        return label.to_string();
+    }
+    engraved(scan, foreground_layout()).map_or_else(
+        || "?".to_string(),
+        |ch| {
+            let upper: Vec<char> = ch.to_uppercase().collect();
+            // "ß" has no single capital.
+            if upper.len() == 1 { upper[0] } else { ch }.to_string()
+        },
+    )
 }
 
 enum Translation {

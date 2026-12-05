@@ -10,5 +10,12 @@ serde = { version = "1", features = ["derive"] }
 # Clipboard images (Tauri already uses this crate).
 png = "0.18"
 
+[target.'cfg(windows)'.dependencies]
+# Disk space: what each file takes on the disk.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 serde_json = "1"
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_System_IO", "Win32_System_Ioctl"] }

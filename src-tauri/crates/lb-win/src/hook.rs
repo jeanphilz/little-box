@@ -1,5 +1,6 @@
 //! Hook thread: receives keyboard and mouse input and dispatches each key, in
-//! this order: sounds, keyboard test, remapping, shortcuts, accents.
+//! this order: sounds, keyboard test, remapping, key display, shortcuts,
+//! accents.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -9,7 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use lb_core::accents::{AccentMachine, Effect, Output, VariantTable};
-use lb_core::config::{AccentsConfig, Config};
+use lb_core::config::{AccentsConfig, Config, KeyDisplayMode};
+use lb_core::keydisplay::{KeyDisplay, Press};
 use lb_core::keys;
 use lb_core::remap::{Remapper, Stroke};
 use lb_core::shortcut::{Combo, Match, Matcher, Modifiers};
@@ -28,6 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::Result;
 
 use crate::audio::Player;
+use crate::overlay::{Look, OverlayHandle};
 use crate::popup::{self, PopupEvent, PopupHandle, Style};
 use crate::{foreground, inject, layout};
 
@@ -169,6 +172,11 @@ struct Context {
     shortcut_window: isize,
     /// AltGr held down: Windows presents it as Ctrl + Alt.
     altgr: bool,
+    display: KeyDisplay,
+    /// Key display enabled for the foreground window.
+    display_on: bool,
+    /// Exists only while the key display is enabled.
+    overlay: Option<OverlayHandle>,
     popup: PopupHandle,
     keyboard_hook: Option<HHOOK>,
     /// Installed only while waiting and while the popup is shown.
@@ -237,6 +245,9 @@ fn run(
             shortcuts: Matcher::default(),
             shortcut_window: 0,
             altgr: false,
+            display: KeyDisplay::default(),
+            display_on: false,
+            overlay: None,
             config,
             popup,
             keyboard_hook: None,
@@ -245,6 +256,7 @@ fn run(
             queued: Vec::new(),
         }));
 
+        with_context(Context::configure_display);
         if let Err(error) = with_context(Context::refresh_hook).unwrap_or(Ok(())) {
             CONTEXT.take();
             let _ = ready.send(Err(error));
@@ -334,7 +346,12 @@ fn reconfigure(config: Config) {
         // Keys already held down keep their planned release.
         c.remapper.set_rules(remap_rules(&config));
         c.player.select(&config.sound.sound, config.sound.volume);
+        let display_changed = c.config.key_display != config.key_display
+            || c.config.general.theme != config.general.theme;
         c.config = config;
+        if display_changed {
+            c.configure_display();
+        }
         let _ = c.refresh_hook();
     });
 }
@@ -366,8 +383,17 @@ impl Context {
         self.sound_on = sound.enabled && !foreground::is_blocked(&sound.excluded_apps);
         // Releases that happened without us must not leave keys silent.
         self.sounding.clear();
+        let display = &self.config.key_display;
+        let was_on = self.display_on;
+        self.display_on = self.overlay.is_some() && !foreground::is_blocked(&display.excluded_apps);
+        self.display.release_all();
+        // Nothing of what was typed elsewhere stays over an excluded program.
+        if was_on && !self.display_on {
+            self.hide_display();
+        }
         let needed = self.accents_on
             || self.sound_on
+            || self.display_on
             || self.capture
             || !self.remapper.is_empty()
             || !self.captured.is_empty()
@@ -380,6 +406,70 @@ impl Context {
             SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), Some(instance), 0)?
         });
         Ok(())
+    }
+
+    /// Applies the key display settings, creating or removing its window.
+    fn configure_display(&mut self) {
+        let display = &self.config.key_display;
+        let chosen = (display.mode == KeyDisplayMode::Chosen).then_some(&display.chosen[..]);
+        self.display.configure(chosen, display.duration_secs * 1000);
+        if !display.enabled {
+            self.overlay = None;
+        } else if self.overlay.is_none() {
+            // Without a window, the feature stays off.
+            self.overlay = OverlayHandle::spawn().ok();
+        } else {
+            self.hide_display();
+        }
+    }
+
+    fn hide_display(&mut self) {
+        self.display.clear();
+        if let Some(overlay) = &self.overlay {
+            overlay.hide();
+        }
+    }
+
+    /// Key display: observes the keys, never swallows them.
+    fn show_key(&mut self, data: &KBDLLHOOKSTRUCT, message: u32) {
+        if !self.display_on {
+            return;
+        }
+        let key = key_id(data);
+        let changed = if matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN) {
+            let altgr = self.altgr && layout::is_down(VK_RMENU);
+            let modifiers = held_modifiers(self.altgr);
+            let typed = if keys::is_modifier(key) || modifiers.ctrl || modifiers.win {
+                None
+            } else {
+                layout::typed_char(data.vkCode, data.scanCode, altgr)
+            };
+            let legend = layout::legend(key, data.scanCode);
+            self.display.press(
+                Press {
+                    key,
+                    modifiers,
+                    altgr,
+                    typed,
+                    legend: &legend,
+                },
+                data.time,
+            )
+        } else {
+            self.display.release(key, data.time)
+        };
+        if changed && let Some(overlay) = &self.overlay {
+            let display = &self.config.key_display;
+            overlay.show(
+                self.display.groups().to_vec(),
+                Look {
+                    zoom: display.scale as f32 / 100.0,
+                    theme: self.config.general.theme,
+                    position: display.position.clone(),
+                    hide_after_ms: display.duration_secs * 1000,
+                },
+            );
+        }
     }
 
     fn remove_keyboard_hook(&mut self) {
@@ -503,8 +593,11 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         let message = wparam.0 as u32;
         let swallow = match data.dwExtraInfo {
             inject::MAGIC => false,
-            // Our remapped key: shortcuts and accents see it.
-            inject::REMAP_MAGIC => handle_shortcut(data, message) || handle_accents(data, message),
+            // Our remapped key: the key display, shortcuts and accents see it.
+            inject::REMAP_MAGIC => {
+                with_context(|c| c.show_key(data, message));
+                handle_shortcut(data, message) || handle_accents(data, message)
+            }
             _ => handle_key(data, message),
         };
         if swallow {
@@ -541,7 +634,10 @@ fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         }
         match c.remapper.key(key, pressed) {
             Some(strokes) => Decision::Replace(strokes),
-            None => Decision::Accents,
+            None => {
+                c.show_key(data, message);
+                Decision::Accents
+            }
         }
     });
     match decision {

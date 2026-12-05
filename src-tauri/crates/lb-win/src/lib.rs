@@ -1,8 +1,8 @@
 //! Keyboard features on Windows: accents, remapping, sounds and keyboard test.
 //!
-//! Three threads: the hook thread (keyboard, mouse, timer, injection), whose
-//! callback must stay minimal, the accent popup thread (position and drawing)
-//! and the sound thread.
+//! The hook thread (keyboard, mouse, timer, injection) has a callback that must
+//! stay minimal; the accent popup, the key display (only while it is enabled)
+//! and the sounds each have their own thread.
 #![cfg(windows)]
 
 mod audio;
@@ -14,6 +14,7 @@ mod hook;
 mod inject;
 mod layout;
 mod memory;
+mod overlay;
 mod popup;
 mod process;
 mod winsettings;

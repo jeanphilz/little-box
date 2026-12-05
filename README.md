@@ -70,6 +70,25 @@ A key can send another key, a shortcut (four keys at most), or nothing. A drawn
 keyboard shows the remapped keys and their destination; a click picks the key. The
 icon menu can suspend all rules. No effect in windows running as administrator.
 
+## "Key display" module
+
+The keys you press are drawn on the screen as keycaps, for demos, tutorials and screen
+sharing. Off by default; Windows only. The icon menu switches it on and off.
+
+- **Everything I type**: typed characters follow one another; the keys of a shortcut are
+  joined by a `+`, drawn without a keycap behind it.
+- **Only my combinations**: nothing appears but the keys and combinations you record
+  (for example `Ctrl+C`, `F5` or `Win` alone). Left and right modifiers are the same.
+- Six positions on the screen, size from 75 to 200%, 1 to 10 seconds on screen, and
+  programs where nothing is shown.
+
+The mouse goes through the display. No effect in windows running as administrator.
+
+**Anyone watching can read what is shown, passwords included.** Password managers are
+excluded from the start, but little-box cannot tell a password field in a browser or any
+other program: switch the module off from the icon menu before typing a secret. Nothing
+is written to disk.
+
 ## "Clipboard" module
 
 `Alt+Shift+V` opens the history near the pointer (the shortcut can be changed).
@@ -110,7 +129,11 @@ with progress and cancellation. Contents sorted by size, proportional map, file 
 and largest files. You can show an item in File Explorer or **move it to the Recycle
 Bin** after confirmation; drive roots and system folders are refused.
 
-Links are not followed and cloud files that have not been downloaded are not counted.
+Sizes are the space taken on disk, not the length of the files: a virtual machine
+image announced at 512 GB counts for the few gigabytes it really uses, compressed files
+count for their compressed size, and a file with several names (hard links) is counted
+once. Links are not followed and cloud files that have not been downloaded count for
+nothing.
 Without administrator rights, protected folders are missing and a large drive takes a
 few minutes.
 
@@ -211,8 +234,8 @@ docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh 
 
 | Folder | Contents |
 |---|---|
-| `src-tauri/crates/lb-core` | Accents, remapping, sounds, history, calculation, search, disk, memory and configuration (no system dependency) |
-| `src-tauri/crates/lb-win` | Windows: keyboard hook, injection, XAudio2 audio, clipboard, shortcuts, Direct2D window, Recycle Bin, processes, services |
+| `src-tauri/crates/lb-core` | Accents, remapping, key display, sounds, history, calculation, search, disk, memory and configuration (no system dependency) |
+| `src-tauri/crates/lb-win` | Windows: keyboard hook, injection, XAudio2 audio, clipboard, shortcuts, Direct2D windows, Recycle Bin, processes, services |
 | `src-tauri/crates/lb-linux` | Linux: clipboard, X11 shortcuts, applications, trash, processes, services |
 | `src-tauri/src` | Tauri application: icon, settings, floating windows, file index, translated menu |
 | `src`, `index.html`, `popup.html` | Settings and floating windows (TypeScript without a framework) |

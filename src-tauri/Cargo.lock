@@ -2001,6 +2001,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "windows",
 ]
 
 [[package]]

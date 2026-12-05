@@ -423,16 +423,16 @@ struct Painter {
 }
 
 /// "Paper and ink" colors of the design system.
-struct Palette {
-    surface: D2D1_COLOR_F,
-    ink: D2D1_COLOR_F,
+pub(crate) struct Palette {
+    pub(crate) surface: D2D1_COLOR_F,
+    pub(crate) ink: D2D1_COLOR_F,
     secondary: D2D1_COLOR_F,
     inverse: D2D1_COLOR_F,
-    shadow: D2D1_COLOR_F,
+    pub(crate) shadow: D2D1_COLOR_F,
 }
 
 impl Palette {
-    fn new(dark: bool) -> Self {
+    pub(crate) fn new(dark: bool) -> Self {
         if dark {
             Self {
                 surface: rgb(0x1F1F1F),
@@ -455,7 +455,7 @@ impl Palette {
 
 /// Asymmetric "hand-made" corners, as in CSS: horizontal then vertical radii,
 /// in top-left, top-right, bottom-right, bottom-left order.
-type Corners = ([f32; 4], [f32; 4]);
+pub(crate) type Corners = ([f32; 4], [f32; 4]);
 // Very rounded: the container is almost capsule-shaped.
 const PANEL_CORNERS: Corners = ([28.0, 30.0, 27.0, 29.0], [29.0, 27.0, 30.0, 28.0]);
 const CELL_CORNERS: Corners = ([18.0, 17.0, 18.0, 17.0], [18.0, 17.0, 18.0, 17.0]);
@@ -463,16 +463,7 @@ const CELL_CORNERS: Corners = ([18.0, 17.0, 18.0, 17.0], [18.0, 17.0, 18.0, 17.0
 impl Painter {
     fn new() -> Result<Self> {
         unsafe {
-            let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-            // Software rendering: avoids loading the graphics driver.
-            let target = factory.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
-                r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-                pixelFormat: D2D1_PIXEL_FORMAT {
-                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                },
-                ..Default::default()
-            })?;
+            let (factory, target) = renderer()?;
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             Ok(Self {
                 factory,
@@ -485,56 +476,10 @@ impl Painter {
 
     /// Draws into a 32-bit image then hands it to the compositor.
     fn present(&self, popup: &Popup) -> Result<()> {
-        unsafe {
-            let dc = CreateCompatibleDC(None);
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: popup.size.cx,
-                    // Negative height: first row at the top.
-                    biHeight: -popup.size.cy,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let mut bits: *mut c_void = std::ptr::null_mut();
-            let bitmap = match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)
-            {
-                Ok(bitmap) => bitmap,
-                Err(error) => {
-                    let _ = DeleteDC(dc);
-                    return Err(error);
-                }
-            };
-            let previous = SelectObject(dc, bitmap.into());
-
-            let result = self.draw(dc, popup).and_then(|()| {
-                UpdateLayeredWindow(
-                    popup.window,
-                    None,
-                    Some(&popup.position),
-                    Some(&popup.size),
-                    Some(dc),
-                    Some(&POINT::default()),
-                    COLORREF(0),
-                    Some(&BLENDFUNCTION {
-                        BlendOp: AC_SRC_OVER as u8,
-                        BlendFlags: 0,
-                        SourceConstantAlpha: 255,
-                        AlphaFormat: AC_SRC_ALPHA as u8,
-                    }),
-                    ULW_ALPHA,
-                )
-            });
-
-            SelectObject(dc, previous);
-            let _ = DeleteObject(bitmap.into());
-            let _ = DeleteDC(dc);
-            result
-        }
+        on_bitmap(popup.size, |dc, _| {
+            self.draw(dc, popup)?;
+            update_layered(popup.window, popup.position, popup.size, dc)
+        })
     }
 
     fn draw(&self, dc: HDC, popup: &Popup) -> Result<()> {
@@ -623,39 +568,123 @@ impl Painter {
         }
     }
 
-    /// Rectangle with unequal elliptical corners.
-    fn sketch(&self, r: D2D_RECT_F, (h, v): Corners) -> Result<ID2D1PathGeometry> {
-        // Two neighboring corners must not overlap (narrow window).
-        let h = h.map(|radius| radius.min((r.right - r.left) / 2.0));
-        let v = v.map(|radius| radius.min((r.bottom - r.top) / 2.0));
-        let point = |x, y| Vector2 { X: x, Y: y };
-        let arc = |x, y, width, height| D2D1_ARC_SEGMENT {
-            point: point(x, y),
-            size: D2D_SIZE_F { width, height },
-            rotationAngle: 0.0,
-            sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE,
-            arcSize: D2D1_ARC_SIZE_SMALL,
-        };
-        unsafe {
-            let geometry = self.factory.CreatePathGeometry()?;
-            let sink = geometry.Open()?;
-            sink.BeginFigure(point(r.left + h[0], r.top), D2D1_FIGURE_BEGIN_FILLED);
-            sink.AddLine(point(r.right - h[1], r.top));
-            sink.AddArc(&arc(r.right, r.top + v[1], h[1], v[1]));
-            sink.AddLine(point(r.right, r.bottom - v[2]));
-            sink.AddArc(&arc(r.right - h[2], r.bottom, h[2], v[2]));
-            sink.AddLine(point(r.left + h[3], r.bottom));
-            sink.AddArc(&arc(r.left, r.bottom - v[3], h[3], v[3]));
-            sink.AddLine(point(r.left, r.top + v[0]));
-            sink.AddArc(&arc(r.left + h[0], r.top, h[0], v[0]));
-            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-            sink.Close()?;
-            Ok(geometry)
-        }
+    fn sketch(&self, r: D2D_RECT_F, corners: Corners) -> Result<ID2D1PathGeometry> {
+        sketch(&self.factory, r, corners)
     }
 }
 
-fn text_format(
+/// Direct2D factory and render target into a device context.
+pub(crate) fn renderer() -> Result<(ID2D1Factory, ID2D1DCRenderTarget)> {
+    unsafe {
+        let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        // Software rendering: avoids loading the graphics driver.
+        let target = factory.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
+            r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            ..Default::default()
+        })?;
+        Ok((factory, target))
+    }
+}
+
+/// Runs `draw` with a blank 32-bit image selected in a device context; the
+/// pointer gives its pixels, top row first.
+pub(crate) fn on_bitmap(size: SIZE, draw: impl FnOnce(HDC, *const u8) -> Result<()>) -> Result<()> {
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: size.cx,
+                // Negative height: first row at the top.
+                biHeight: -size.cy,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let bitmap = match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            Ok(bitmap) => bitmap,
+            Err(error) => {
+                let _ = DeleteDC(dc);
+                return Err(error);
+            }
+        };
+        let previous = SelectObject(dc, bitmap.into());
+
+        let result = draw(dc, bits.cast());
+
+        SelectObject(dc, previous);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(dc);
+        result
+    }
+}
+
+/// Shows the image of `dc` as the content of a layered window.
+pub(crate) fn update_layered(window: HWND, position: POINT, size: SIZE, dc: HDC) -> Result<()> {
+    unsafe {
+        UpdateLayeredWindow(
+            window,
+            None,
+            Some(&position),
+            Some(&size),
+            Some(dc),
+            Some(&POINT::default()),
+            COLORREF(0),
+            Some(&BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            }),
+            ULW_ALPHA,
+        )
+    }
+}
+
+/// Rectangle with unequal elliptical corners.
+pub(crate) fn sketch(
+    factory: &ID2D1Factory,
+    r: D2D_RECT_F,
+    (h, v): Corners,
+) -> Result<ID2D1PathGeometry> {
+    // Two neighboring corners must not overlap (narrow window).
+    let h = h.map(|radius| radius.min((r.right - r.left) / 2.0));
+    let v = v.map(|radius| radius.min((r.bottom - r.top) / 2.0));
+    let point = |x, y| Vector2 { X: x, Y: y };
+    let arc = |x, y, width, height| D2D1_ARC_SEGMENT {
+        point: point(x, y),
+        size: D2D_SIZE_F { width, height },
+        rotationAngle: 0.0,
+        sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE,
+        arcSize: D2D1_ARC_SIZE_SMALL,
+    };
+    unsafe {
+        let geometry = factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        sink.BeginFigure(point(r.left + h[0], r.top), D2D1_FIGURE_BEGIN_FILLED);
+        sink.AddLine(point(r.right - h[1], r.top));
+        sink.AddArc(&arc(r.right, r.top + v[1], h[1], v[1]));
+        sink.AddLine(point(r.right, r.bottom - v[2]));
+        sink.AddArc(&arc(r.right - h[2], r.bottom, h[2], v[2]));
+        sink.AddLine(point(r.left + h[3], r.bottom));
+        sink.AddArc(&arc(r.left, r.bottom - v[3], h[3], v[3]));
+        sink.AddLine(point(r.left, r.top + v[0]));
+        sink.AddArc(&arc(r.left + h[0], r.top, h[0], v[0]));
+        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink.Close()?;
+        Ok(geometry)
+    }
+}
+
+pub(crate) fn text_format(
     factory: &IDWriteFactory,
     size: f32,
     weight: DWRITE_FONT_WEIGHT,
@@ -676,7 +705,7 @@ fn text_format(
     }
 }
 
-fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
+pub(crate) fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
     D2D_RECT_F {
         left,
         top,
@@ -696,7 +725,7 @@ fn rgb(value: u32) -> D2D1_COLOR_F {
 }
 
 /// App theme chosen in Windows.
-fn system_uses_dark_theme() -> bool {
+pub(crate) fn system_uses_dark_theme() -> bool {
     let mut light: u32 = 1;
     let mut size = size_of::<u32>() as u32;
     let read = unsafe {

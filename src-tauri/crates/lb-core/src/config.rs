@@ -18,6 +18,17 @@ pub const MAX_REMAP_KEYS: usize = 4;
 /// Most characters that can be added to a key.
 pub const MAX_CUSTOM_CHARS: usize = 12;
 const MAX_CUSTOM_KEYS: usize = 200;
+/// Places of the key display on screen; the first one is the default.
+pub const DISPLAY_POSITIONS: [&str; 6] = [
+    "bottom-center",
+    "bottom-left",
+    "bottom-right",
+    "top-center",
+    "top-left",
+    "top-right",
+];
+pub const MIN_DISPLAY_SECS: u32 = 1;
+pub const MAX_DISPLAY_SECS: u32 = 10;
 
 /// Settings of the whole application: one section per module.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -31,6 +42,54 @@ pub struct Config {
     pub clipboard: ClipboardConfig,
     pub launcher: LauncherConfig,
     pub memory: MemoryConfig,
+    pub key_display: KeyDisplayConfig,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyDisplayMode {
+    /// Everything that is typed.
+    #[default]
+    All,
+    /// Only the chosen keys and combinations.
+    Chosen,
+}
+
+/// Keys shown on screen as they are typed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeyDisplayConfig {
+    pub enabled: bool,
+    pub mode: KeyDisplayMode,
+    /// Combinations shown in `Chosen` mode: modifiers first (see `crate::keys`).
+    pub chosen: Vec<Vec<u32>>,
+    /// A value of `DISPLAY_POSITIONS`.
+    pub position: String,
+    /// Size, as a percentage of the normal size.
+    pub scale: u32,
+    /// Seconds without a keystroke before the display disappears.
+    pub duration_secs: u32,
+    pub excluded_apps: Vec<String>,
+}
+
+impl Default for KeyDisplayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            mode: KeyDisplayMode::All,
+            chosen: Vec::new(),
+            position: DISPLAY_POSITIONS[0].into(),
+            scale: 100,
+            duration_secs: 2,
+            // Password managers: what is typed there is secret.
+            excluded_apps: vec![
+                "1password.exe".into(),
+                "bitwarden.exe".into(),
+                "keepass.exe".into(),
+                "keepassxc.exe".into(),
+            ],
+        }
+    }
 }
 
 /// "Low-end PC" profile: what a single button pauses or stops.
@@ -328,6 +387,17 @@ impl Config {
         }
         self.remap.rules = rules;
 
+        let display = &mut self.key_display;
+        display.chosen = crate::keydisplay::clean_rules(&display.chosen);
+        if !DISPLAY_POSITIONS.contains(&display.position.as_str()) {
+            display.position = DISPLAY_POSITIONS[0].into();
+        }
+        display.scale = display.scale.clamp(MIN_POPUP_SCALE, MAX_POPUP_SCALE);
+        display.duration_secs = display
+            .duration_secs
+            .clamp(MIN_DISPLAY_SECS, MAX_DISPLAY_SECS);
+        display.excluded_apps = clean_apps(&display.excluded_apps);
+
         self.memory.apps = clean_apps(&self.memory.apps);
         let chosen = std::mem::take(&mut self.memory.services);
         self.memory.services = crate::memory::WINDOWS_SERVICES
@@ -422,6 +492,23 @@ mod tests {
         let from: Vec<u32> = config.remap.rules.iter().map(|rule| rule.from).collect();
         assert_eq!(from, [58, 31]);
         assert_eq!(config.remap.rules[0].to, [29]);
+    }
+
+    #[test]
+    fn key_display_settings_are_bounded() {
+        let json = r#"{"keyDisplay":{"mode":"chosen","position":"middle","scale":5,
+            "durationSecs":99,"chosen":[[285,46],[29,46],[0]],"excludedApps":[" A.exe "]}}"#;
+        let display = serde_json::from_str::<Config>(json)
+            .unwrap()
+            .sanitized()
+            .key_display;
+        assert!(!display.enabled);
+        assert_eq!(display.mode, KeyDisplayMode::Chosen);
+        assert_eq!(display.position, DISPLAY_POSITIONS[0]);
+        assert_eq!(display.scale, MIN_POPUP_SCALE);
+        assert_eq!(display.duration_secs, MAX_DISPLAY_SECS);
+        assert_eq!(display.chosen, [vec![29, 46]]);
+        assert_eq!(display.excluded_apps, ["a.exe"]);
     }
 
     #[test]
