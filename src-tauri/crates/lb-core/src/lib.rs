@@ -6,6 +6,7 @@ pub mod calc;
 pub mod clipboard;
 pub mod config;
 pub mod disk;
+pub mod keydisplay;
 pub mod keys;
 pub mod locale;
 pub mod memory;

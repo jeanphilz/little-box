@@ -21,6 +21,7 @@
       <symbol id="i-keytest" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8" /></symbol>
       <symbol id="i-sounds" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></symbol>
       <symbol id="i-remap" viewBox="0 0 24 24"><path d="M4 8h13M14 4.5 17.5 8 14 11.5M20 16H7M10 12.5 6.5 16 10 19.5" /></symbol>
+      <symbol id="i-keydisplay" viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8.5 20.5h7M6 8.5h4v4H6zM12.5 10.5h4M14.5 8.5v4" /></symbol>
       <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" /></symbol>
       <symbol id="i-launcher" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></symbol>
       <symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 13h16M13 5v8M17.5 16h.01M14.5 16h.01" /></symbol>
@@ -63,6 +64,10 @@
           <button type="button" class="nav-item" data-module="remap" data-i18n-label="remap.title">
             <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
             <span data-i18n="remap.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="keydisplay" data-i18n-label="keydisplay.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-keydisplay" /></svg>
+            <span data-i18n="keydisplay.title"></span>
           </button>
         </div>
 
@@ -137,6 +142,13 @@
                   <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
                   <strong data-i18n="remap.title"></strong>
                   <span data-i18n="remap.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="keydisplay">
+                <button type="button" class="card-open" data-module="keydisplay">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-keydisplay" /></svg>
+                  <strong data-i18n="keydisplay.title"></strong>
+                  <span data-i18n="keydisplay.about"></span>
                 </button>
               </div>
             </div>
@@ -414,6 +426,72 @@
                   <summary><h2 data-i18n="remap.rules"></h2></summary>
                   <p id="remap-empty" class="hint" data-i18n="remap.empty"></p>
                   <ul id="remap-rules" class="languages rules"></ul>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          <section class="view" id="view-keydisplay" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <h1 data-i18n="keydisplay.title"></h1>
+                <input id="keydisplay-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="keydisplay.enabled" />
+              </div>
+              <p data-i18n="keydisplay.about"></p>
+              <p class="hint" data-i18n="keydisplay.hint"></p>
+              <p class="hint" data-i18n="keydisplay.privacy"></p>
+            </header>
+
+            <div class="panel">
+              <div class="segmented" id="keydisplay-modes" role="group" data-i18n-label="keydisplay.mode">
+                <button type="button" class="lb-btn" data-display-mode="all" data-i18n="keydisplay.all"></button>
+                <button type="button" class="lb-btn" data-display-mode="chosen" data-i18n="keydisplay.chosen"></button>
+              </div>
+              <p id="keydisplay-mode-hint" class="hint keys-mode-hint"></p>
+              <div class="preview keys-preview" dir="ltr">
+                <div id="keydisplay-preview" class="shown-keys"></div>
+              </div>
+            </div>
+
+            <div class="columns remap-columns">
+              <div class="column">
+                <details class="panel" id="keydisplay-rules-panel">
+                  <summary><h2 data-i18n="keydisplay.sec.chosen"></h2></summary>
+                  <p class="hint" data-i18n="keydisplay.recordHint"></p>
+                  <button type="button" id="keydisplay-record" class="lb-btn lb-btn-solid"></button>
+                  <p id="keydisplay-empty" class="hint" data-i18n="keydisplay.none"></p>
+                  <ul id="keydisplay-rules" class="languages rules"></ul>
+                </details>
+
+                <details class="panel">
+                  <summary><h2 data-i18n="keydisplay.sec.excluded"></h2></summary>
+                  <p class="field" data-i18n="keydisplay.excluded"></p>
+                  <div id="keydisplay-excluded-apps"></div>
+                </details>
+              </div>
+
+              <div class="column">
+                <details class="panel">
+                  <summary><h2 data-i18n="keydisplay.sec.look"></h2></summary>
+                  <p class="field" data-i18n="keydisplay.position"></p>
+                  <div id="keydisplay-positions" class="screen-positions" dir="ltr">
+                    <button type="button" class="lb-btn" data-position="top-left" data-i18n-label="keydisplay.topLeft"></button>
+                    <button type="button" class="lb-btn" data-position="top-center" data-i18n-label="keydisplay.topCenter"></button>
+                    <button type="button" class="lb-btn" data-position="top-right" data-i18n-label="keydisplay.topRight"></button>
+                    <button type="button" class="lb-btn" data-position="bottom-left" data-i18n-label="keydisplay.bottomLeft"></button>
+                    <button type="button" class="lb-btn" data-position="bottom-center" data-i18n-label="keydisplay.bottomCenter"></button>
+                    <button type="button" class="lb-btn" data-position="bottom-right" data-i18n-label="keydisplay.bottomRight"></button>
+                  </div>
+                  <label class="field" for="keydisplay-scale" data-i18n="keydisplay.size"></label>
+                  <div class="slider">
+                    <input id="keydisplay-scale" type="range" min="75" max="200" step="5" />
+                    <output id="keydisplay-scale-value" for="keydisplay-scale" dir="ltr"></output>
+                  </div>
+                  <label class="field" for="keydisplay-duration" data-i18n="keydisplay.duration"></label>
+                  <div class="slider">
+                    <input id="keydisplay-duration" type="range" min="1" max="10" step="1" />
+                    <output id="keydisplay-duration-value" for="keydisplay-duration" dir="ltr"></output>
+                  </div>
                 </details>
               </div>
             </div>

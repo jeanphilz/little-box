@@ -32,6 +32,16 @@ export interface Config {
     enabled: boolean;
     rules: { from: number; to: number[] }[];
   };
+  keyDisplay: {
+    enabled: boolean;
+    mode: "all" | "chosen";
+    /** Combinations shown in "chosen" mode, modifiers first. */
+    chosen: number[][];
+    position: string;
+    scale: number;
+    durationSecs: number;
+    excludedApps: string[];
+  };
   sound: {
     enabled: boolean;
     sound: string;

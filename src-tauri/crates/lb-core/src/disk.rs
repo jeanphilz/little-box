@@ -1,7 +1,10 @@
-//! Disk space analysis: parallel traversal, without following links or
-//! counting files that only exist in the cloud.
+//! Disk space analysis: parallel traversal, without following links. Sizes are
+//! the space taken on disk, which the size of a file may not tell: sparse and
+//! compressed files take less, and files that only exist in the cloud nothing.
 
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+mod listing;
+
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs::Metadata;
 use std::path::{Component, Path, PathBuf};
@@ -172,31 +175,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Space actually taken on disk.
-#[cfg(windows)]
-fn on_disk(metadata: &Metadata) -> u64 {
-    use std::os::windows::fs::MetadataExt;
-    // "Online-only" files: nothing on disk.
-    const OFFLINE: u32 = 0x1000;
-    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
-    if metadata.file_attributes() & (OFFLINE | RECALL_ON_DATA_ACCESS) != 0 {
-        0
-    } else {
-        metadata.len()
-    }
-}
-
-#[cfg(unix)]
-fn on_disk(metadata: &Metadata) -> u64 {
-    use std::os::unix::fs::MetadataExt;
-    metadata.blocks() * 512
-}
-
-#[cfg(not(any(windows, unix)))]
-fn on_disk(metadata: &Metadata) -> u64 {
-    metadata.len()
-}
-
 /// On Linux, do not leave the scanned file system (`/proc`, mounted disks).
 #[cfg(unix)]
 fn device(metadata: &Metadata) -> u64 {
@@ -262,6 +240,8 @@ struct Shared<'a> {
     ready: Condvar,
     folders: Mutex<Vec<Folder>>,
     types: Mutex<HashMap<String, (u64, u64)>>,
+    /// Files with several names already counted.
+    seen: Mutex<HashSet<u64>>,
     errors: AtomicU64,
     device: u64,
     cancel: &'a AtomicBool,
@@ -295,27 +275,25 @@ impl Shared<'_> {
         let mut files = Vec::new();
         let mut folders = Vec::new();
         let mut families = [0; FAMILIES];
-        match std::fs::read_dir(path) {
-            Ok(entries) => {
-                for entry in entries.flatten() {
-                    let Ok(kind) = entry.file_type() else {
-                        continue;
-                    };
-                    // Links and junctions: their target is counted elsewhere.
-                    if kind.is_symlink() {
-                        continue;
-                    }
-                    let Ok(metadata) = entry.metadata() else {
-                        continue;
-                    };
-                    let name = entry.file_name();
-                    if kind.is_dir() {
-                        if device(&metadata) == self.device {
-                            folders.push(name);
+        match listing::read(path, self.device) {
+            Ok(mut items) => {
+                {
+                    // Its space goes to the first name met.
+                    let mut seen = lock(&self.seen);
+                    for item in &mut items {
+                        if item.identity.is_some_and(|number| !seen.insert(number)) {
+                            item.size = 0;
                         }
+                    }
+                }
+                for item in items {
+                    let listing::Item {
+                        name, folder, size, ..
+                    } = item;
+                    if folder {
+                        folders.push(name);
                         continue;
                     }
-                    let size = on_disk(&metadata);
                     let extension = extension_of(&name);
                     families[family(&extension)] += size;
                     let total = types.entry(extension).or_default();
@@ -397,6 +375,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool, progress: &Progress) -> io::Result
         ready: Condvar::new(),
         folders: Mutex::new(vec![Folder::default()]),
         types: Mutex::default(),
+        seen: Mutex::default(),
         errors: AtomicU64::new(0),
         device: device(&metadata),
         cancel,
@@ -721,6 +700,66 @@ mod tests {
             [("a.txt", Kind::File, 1)]
         );
         assert_eq!(tree.summary().largest.len(), 1);
+    }
+
+    /// Makes a file `length` long without writing anything in it.
+    fn empty_file(path: &Path, length: u64) {
+        let file = fs::File::create(path).unwrap();
+        // Elsewhere, extending a file leaves a hole; Windows must be asked.
+        #[cfg(windows)]
+        // SAFETY: the handle is open, and no buffer is involved.
+        unsafe {
+            use std::os::windows::io::AsRawHandle;
+            use windows::Win32::Foundation::HANDLE;
+            use windows::Win32::System::IO::DeviceIoControl;
+            use windows::Win32::System::Ioctl::FSCTL_SET_SPARSE;
+            let handle = HANDLE(file.as_raw_handle());
+            let mut returned = 0;
+            DeviceIoControl(
+                handle,
+                FSCTL_SET_SPARSE,
+                None,
+                0,
+                None,
+                0,
+                Some(&mut returned),
+                None,
+            )
+            .unwrap();
+        }
+        file.set_len(length).unwrap();
+    }
+
+    #[test]
+    fn sizes_are_what_is_taken_on_disk() {
+        let temp = Temp::new("real");
+        temp.file("data/film.bin", 1_000_000);
+        // A second name for the same content.
+        fs::hard_link(temp.0.join("data/film.bin"), temp.0.join("again.bin")).unwrap();
+        // 100 MB long, nothing stored.
+        empty_file(&temp.0.join("machine.img"), 100_000_000);
+        let view = analyse(&temp).view(0).unwrap();
+        assert_eq!(view.count, 3);
+        assert!((1_000_000..1_100_000).contains(&view.size), "{}", view.size);
+    }
+
+    /// The directory reports nothing for these files.
+    #[cfg(windows)]
+    #[test]
+    fn files_compressed_by_windows_count_for_what_they_take() {
+        let temp = Temp::new("compact");
+        temp.file("system.bin", 1_000_000);
+        let compressed = std::process::Command::new("compact")
+            .args(["/c", "/exe:xpress4k"])
+            .arg(temp.0.join("system.bin"))
+            .output()
+            .is_ok_and(|output| output.status.success());
+        let size = analyse(&temp).view(0).unwrap().size;
+        assert!(size > 0 && size <= 1_100_000, "{size}");
+        // Not every file system can compress.
+        if compressed {
+            assert!(size < 500_000, "{size}");
+        }
     }
 
     #[test]
