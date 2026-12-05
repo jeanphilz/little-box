@@ -5,6 +5,8 @@
 A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
 without their resource use.
 
+<img width="1858" height="1314" alt="image" src="https://github.com/user-attachments/assets/777f9812-0e62-4f06-8287-8e2375db86b3" />
+
 ## Why
 
 At rest, little-box fits in **less than 10 MB of private memory**, with no noticeable
