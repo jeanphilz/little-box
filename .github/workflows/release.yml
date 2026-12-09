@@ -139,7 +139,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node -e "const n=require('./notes/release-notes.json'); console.log([...n.features,...n.fixes].map(l=>'- '+l).join('\n'))" > /tmp/notes.md
-          gh release create "$TAG" windows/* linux/* --title "$TAG" --notes-file /tmp/notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists"
+          else
+            gh release create "$TAG" windows/* linux/* --title "$TAG" --notes-file /tmp/notes.md
+          fi
       - name: Tell the status service
         env:
           TAG: ${{ github.ref_name }}
