@@ -15,7 +15,7 @@ use crate::{config_store, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date (ddmmyy).
-const VERSION_LABEL: &str = "0.2.6.061226";
+const VERSION_LABEL: &str = "0.2.7.091226";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {

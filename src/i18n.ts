@@ -315,6 +315,7 @@ const en = {
   "status.available": "An update is available.",
   "status.later": "Later",
   "status.failed": "The update did not install.",
+  "status.beta": "Beta",
 };
 
 export type Key = keyof typeof en;
@@ -632,6 +633,7 @@ const fr: Dictionary = {
   "status.available": "Une mise à jour est disponible.",
   "status.later": "Plus tard",
   "status.failed": "La mise à jour ne s'est pas installée.",
+  "status.beta": "Bêta",
 };
 
 const es: Dictionary = {
@@ -946,6 +948,7 @@ const es: Dictionary = {
   "status.available": "Hay una actualización disponible.",
   "status.later": "Más tarde",
   "status.failed": "La actualización no se instaló.",
+  "status.beta": "Beta",
 };
 
 const pt: Dictionary = {
@@ -1260,6 +1263,7 @@ const pt: Dictionary = {
   "status.available": "Há uma atualização disponível.",
   "status.later": "Mais tarde",
   "status.failed": "A atualização não foi instalada.",
+  "status.beta": "Beta",
 };
 
 const ar: Dictionary = {
@@ -1574,6 +1578,7 @@ const ar: Dictionary = {
   "status.available": "يتوفر تحديث.",
   "status.later": "لاحقًا",
   "status.failed": "لم يُثبَّت التحديث.",
+  "status.beta": "تجريبي",
 };
 
 const dictionaries: Record<string, Dictionary> = { fr, en, es, pt, ar };

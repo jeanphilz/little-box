@@ -73,6 +73,9 @@ struct Store {
     /// The one-time install report was accepted by the service.
     #[serde(default)]
     install_sent: bool,
+    /// The installed version is marked beta by the status service.
+    #[serde(default)]
+    beta: bool,
 }
 
 pub struct StatusState {
@@ -194,6 +197,7 @@ pub struct StatusView {
     pub message: String,
     pub features: Vec<String>,
     pub fixes: Vec<String>,
+    pub beta: bool,
 }
 
 fn view_of(app: &AppHandle, store: &Store) -> StatusView {
@@ -221,6 +225,7 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
         message: store.message.clone(),
         features: store.features.clone(),
         fixes: store.fixes.clone(),
+        beta: active() && store.beta,
     }
 }
 
@@ -318,6 +323,8 @@ struct RemoteStatus {
     features: Vec<String>,
     #[serde(default)]
     fixes: Vec<String>,
+    #[serde(default)]
+    beta: bool,
 }
 
 #[derive(Deserialize)]
@@ -402,6 +409,7 @@ fn tick(app: &AppHandle) {
                 store.message = clip(remote.message, 2000);
                 store.features = clip_lines(remote.features);
                 store.fixes = clip_lines(remote.fixes);
+                store.beta = remote.beta;
                 store.offline_while_required = false;
             }
             Err(error) => {

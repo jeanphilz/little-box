@@ -37,10 +37,12 @@ number is in `package.json`, `src-tauri/tauri.conf.json` and every `Cargo.toml`.
 the next lines tells the status service whether the update is required:
 
 ```html
-<!-- status force="false" min="0.0.0" message="" -->
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
 ```
 
-`message` must not contain a double quote. The workflow builds the Windows
+`message` must not contain a double quote. `beta="true"` asks official builds of
+this version to show a Beta badge. The badge can later be hidden from the
+status service without a new installer. The workflow builds the Windows
 installer and the Linux packages, signs them, publishes the GitHub release, then
 sends the notes to the status service.
 

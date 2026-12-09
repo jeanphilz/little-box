@@ -1,5 +1,5 @@
 // Prints the changelog section for one version as JSON:
-// { version, force, minVersion, message, features, fixes }
+// { version, force, minVersion, message, beta, features, fixes }
 import { readFileSync } from "node:fs";
 
 const version = process.argv[2];
@@ -20,7 +20,7 @@ const next = rest.search(/^## /m);
 const section = next < 0 ? rest : rest.slice(0, next);
 
 const status = section.match(
-  /<!--\s*status\s+force="(true|false)"\s+min="(\d+\.\d+\.\d+)"\s+message="([^"]*)"\s*-->/,
+  /<!--\s*status\s+force="(true|false)"\s+min="(\d+\.\d+\.\d+)"\s+message="([^"]*)"(?:\s+beta="(true|false)")?\s*-->/,
 );
 
 function list(title) {
@@ -39,6 +39,7 @@ process.stdout.write(
     force: status?.[1] === "true",
     minVersion: status?.[2] ?? "0.0.0",
     message: status?.[3] ?? "",
+    beta: status?.[4] === "true",
     features: list("Features"),
     fixes: list("Fixes"),
   }),

@@ -19,6 +19,7 @@ export interface StatusView {
   message: string;
   features: string[];
   fixes: string[];
+  beta: boolean;
 }
 
 let latest: StatusView | null = null;
@@ -35,6 +36,20 @@ function lines(list: HTMLElement, items: string[]) {
   const heading = list.previousElementSibling;
   if (heading instanceof HTMLElement) heading.hidden = items.length === 0;
   list.hidden = items.length === 0;
+}
+
+function drawBeta() {
+  const show = Boolean(latest?.active && latest.beta);
+  for (const badge of document.querySelectorAll<HTMLElement>(".badge-beta")) {
+    badge.hidden = !show;
+    badge.textContent = t("status.beta");
+  }
+}
+
+function draw() {
+  drawBanner();
+  drawTerms();
+  drawBeta();
 }
 
 function drawBanner() {
@@ -63,8 +78,7 @@ function drawTerms() {
 
 async function refresh() {
   latest = await invoke<StatusView>("status_view");
-  drawBanner();
-  drawTerms();
+  draw();
 }
 
 async function install(error: HTMLElement, button: HTMLButtonElement) {
@@ -91,15 +105,14 @@ export function initStatus() {
   });
   element("status-later").addEventListener("click", () => {
     dismissed = true;
-    drawBanner();
+    draw();
   });
   element("terms-accept").addEventListener("click", () => {
     const version = latest?.termsVersion ?? 0;
     invoke<StatusView>("accept_terms", { version })
       .then((view) => {
         latest = view;
-        drawBanner();
-        drawTerms();
+        draw();
       })
       .catch(() => {});
   });
@@ -108,7 +121,7 @@ export function initStatus() {
     invoke<StatusView>("decline_terms", { version })
       .then((view) => {
         latest = view;
-        drawTerms();
+        draw();
       })
       .catch(() => {});
   });

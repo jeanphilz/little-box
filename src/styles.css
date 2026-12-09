@@ -228,12 +228,18 @@ code.command {
   margin: 10px 0 0;
 }
 
-.badge-version {
+.badge-version,
+.badge-beta {
   padding: 1px 10px;
   font-size: 0.8rem;
   font-weight: 700;
   border: var(--lb-stroke-width) solid var(--lb-ink-primary);
   border-radius: 999px;
+}
+
+.badge-beta {
+  color: var(--lb-bg-canvas);
+  background: var(--lb-ink-primary);
 }
 
 /* ---------- Two columns, a single one when space is short ---------- */

@@ -1,6 +1,6 @@
 [package]
 name = "little-box"
-version = "0.2.6"
+version = "0.2.7"
 description = "Lightweight keyboard toolbox"
 authors = ["jp"]
 license = "MIT"
