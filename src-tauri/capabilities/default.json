@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Settings, clipboard and launcher",
-  "windows": ["settings", "clipboard", "launcher"],
-  "permissions": ["core:default"]
+  "windows": ["settings", "clipboard", "launcher", "update"],
+  "permissions": ["core:default", "updater:default"]
 }

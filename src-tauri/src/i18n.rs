@@ -12,6 +12,7 @@ pub struct Strings {
     pub resume: &'static str,
     pub quit: &'static str,
     pub title: &'static str,
+    pub update: &'static str,
 }
 
 /// Interface language: the chosen one, otherwise the device's.
@@ -33,6 +34,7 @@ pub fn strings(config: &Config) -> Strings {
             resume: "Reprendre les applications",
             quit: "Quitter",
             title: "little-box — Réglages",
+            update: "Mise à jour",
         },
         "es" => Strings {
             settings: "Ajustes…",
@@ -43,6 +45,7 @@ pub fn strings(config: &Config) -> Strings {
             resume: "Reanudar las aplicaciones",
             quit: "Salir",
             title: "little-box — Ajustes",
+            update: "Actualización",
         },
         "pt" => Strings {
             settings: "Configurações…",
@@ -53,6 +56,7 @@ pub fn strings(config: &Config) -> Strings {
             resume: "Retomar as aplicações",
             quit: "Sair",
             title: "little-box — Configurações",
+            update: "Atualização",
         },
         "ar" => Strings {
             settings: "الإعدادات…",
@@ -63,6 +67,7 @@ pub fn strings(config: &Config) -> Strings {
             resume: "استئناف التطبيقات",
             quit: "إنهاء",
             title: "little-box — الإعدادات",
+            update: "تحديث",
         },
         _ => Strings {
             settings: "Settings…",
@@ -73,6 +78,7 @@ pub fn strings(config: &Config) -> Strings {
             resume: "Resume applications",
             quit: "Quit",
             title: "little-box — Settings",
+            update: "Update",
         },
     }
 }

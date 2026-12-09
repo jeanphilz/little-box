@@ -1,0 +1,77 @@
+# Contributing
+
+## Branches and commits
+
+Work happens on a branch named `feat/…` or `fix/…`. `main` only moves through a
+pull request. The pull request title is the squash commit, and it follows
+[Conventional Commits](https://www.conventionalcommits.org/):
+
+`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`
+
+An optional scope in parentheses is allowed (`fix(clipboard): …`). The check
+named **PR title** rejects anything else. A local hook is not used: it can be
+skipped, and the check cannot.
+
+A user-visible fix or feature updates [CHANGELOG.md](CHANGELOG.md) in the same
+pull request, under `## Unreleased`.
+
+## What CI runs
+
+On every pull request and on `main`:
+
+- `pnpm exec tsc --noEmit` and `pnpm build`
+- `cargo test --workspace` on Ubuntu (the Linux shell and the shared crates)
+- `cargo test --workspace` on Windows (the Windows shell and the shared crates)
+
+Both jobs are in [.github/workflows/ci.yml](.github/workflows/ci.yml). A pull
+request from a fork does not receive repository secrets.
+
+## Merging and tags
+
+Squash-merge. The squash message is the pull request title.
+
+A release is a tag `vX.Y.Z` on a commit that is already in `main`. The same
+number is in `package.json`, `src-tauri/tauri.conf.json` and every `Cargo.toml`.
+[scripts/check-version.mjs](scripts/check-version.mjs) enforces that.
+[CHANGELOG.md](CHANGELOG.md) has a `## X.Y.Z` section. An optional comment on
+the next lines tells the status service whether the update is required:
+
+```html
+<!-- status force="false" min="0.0.0" message="" -->
+```
+
+`message` must not contain a double quote. The workflow builds the Windows
+installer and the Linux packages, signs them, publishes the GitHub release, then
+sends the notes to the status service.
+
+## Secrets that stay out of this repository
+
+The status service is a separate project. This repository never contains its
+admin token or the Supabase service role key.
+
+Official installers are signed with minisign. The public key is in
+`src-tauri/tauri.conf.json`. The private key is a GitHub Actions secret,
+`TAURI_SIGNING_PRIVATE_KEY`. The matching key file is kept outside both
+repositories. Its first line says `rsign encrypted secret key`; that is the
+usual label, and this key has no password, so
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays empty. Fork pull requests cannot
+read the secret, so they cannot publish an update that official builds will
+install.
+
+Two more secrets are used only by the release workflow: `STATUS_API_URL` (https
+origin, no trailing slash) and `ADMIN_TOKEN`.
+
+## Branch protection
+
+These switches are in the GitHub repository settings. The workflow files cannot
+turn them on.
+
+On `main`:
+
+- require a pull request before merging
+- require the checks **CI / ubuntu**, **CI / windows** and **PR title / conventional**
+- block force pushes
+
+Restrict who can push tags matching `v*` to the maintainers. A tag from another
+branch fails the release workflow, because the tagged commit must be contained
+in `main`.

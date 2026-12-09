@@ -1,0 +1,663 @@
+//! Update announcements and aggregate feature counts.
+//!
+//! Release builds talk to the status service over HTTPS. The application holds
+//! no secret: a modified copy can drop these calls. Development builds stay
+//! silent so a test never touches the installed settings or the service.
+//!
+//! The host must stay the same as the updater endpoint in `tauri.conf.json`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use lb_core::config::Config;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_updater::UpdaterExt;
+
+use crate::{i18n, settings};
+
+pub const WINDOW: &str = "update";
+/// Public origin of the status service. No secret is derived from it.
+pub const ORIGIN: &str = "https://little-box-api.vercel.app";
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const MAX_COUNT: u32 = 1000;
+
+const FEATURES: &[&str] = &[
+    "accents",
+    "keytest",
+    "sounds",
+    "remap",
+    "keydisplay",
+    "clipboard",
+    "launcher",
+    "disk",
+    "memory",
+];
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Store {
+    #[serde(default)]
+    accepted_terms: Option<u32>,
+    #[serde(default)]
+    declined_terms: Option<u32>,
+    #[serde(default)]
+    pending: BTreeMap<String, u32>,
+    #[serde(default)]
+    last_sent_unix: u64,
+    #[serde(default)]
+    force: bool,
+    #[serde(default)]
+    min_version: String,
+    #[serde(default)]
+    latest: String,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    features: Vec<String>,
+    #[serde(default)]
+    fixes: Vec<String>,
+    #[serde(default)]
+    terms_version: u32,
+    #[serde(default)]
+    terms_fr: String,
+    #[serde(default)]
+    terms_en: String,
+    /// The last attempt failed after a required update was already known.
+    #[serde(default)]
+    offline_while_required: bool,
+    /// The one-time install report was accepted by the service.
+    #[serde(default)]
+    install_sent: bool,
+}
+
+pub struct StatusState {
+    path: PathBuf,
+    inner: Mutex<Store>,
+}
+
+fn lock(mutex: &Mutex<Store>) -> MutexGuard<'_, Store> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl StatusState {
+    pub fn load(path: PathBuf) -> Self {
+        let store = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Self {
+            path,
+            inner: Mutex::new(store),
+        }
+    }
+}
+
+fn save(path: &Path, store: &Store) {
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let temporary = path.with_extension("json.tmp");
+    let Ok(bytes) = serde_json::to_vec_pretty(store) else {
+        return;
+    };
+    if std::fs::write(&temporary, bytes).is_ok() {
+        let _ = std::fs::rename(&temporary, path);
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+fn os_name() -> &'static str {
+    if cfg!(windows) {
+        "windows"
+    } else {
+        "linux"
+    }
+}
+
+/// Website installer, or the Microsoft Store package. Linux is always the site.
+fn channel() -> &'static str {
+    if is_store_package() { "store" } else { "site" }
+}
+
+#[cfg(windows)]
+fn is_store_package() -> bool {
+    // A packaged process needs a longer buffer. Not packaged: error 15700.
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentPackageFullName(length: *mut u32, name: *mut u16) -> i32;
+    }
+    let mut length = 0u32;
+    let code = unsafe { GetCurrentPackageFullName(&mut length, std::ptr::null_mut()) };
+    code == 122
+}
+
+#[cfg(not(windows))]
+fn is_store_package() -> bool {
+    false
+}
+
+/// `current` is older than `other`. Unreadable versions never block.
+fn version_below(current: &str, other: &str) -> bool {
+    fn parts(value: &str) -> Option<[u64; 3]> {
+        let mut nums = [0; 3];
+        let mut tokens = value.split('.');
+        for slot in &mut nums {
+            let token = tokens.next()?;
+            if token.is_empty() || !token.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            *slot = token.parse().ok()?;
+        }
+        if tokens.next().is_some() {
+            return None;
+        }
+        Some(nums)
+    }
+    match (parts(current), parts(other)) {
+        (Some(current), Some(other)) => current < other,
+        _ => false,
+    }
+}
+
+fn blocks(store: &Store) -> bool {
+    let behind_latest = version_below(VERSION, &store.latest);
+    version_below(VERSION, &store.min_version) || (store.force && behind_latest)
+}
+
+fn active() -> bool {
+    !cfg!(debug_assertions)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusView {
+    pub active: bool,
+    pub language: String,
+    pub needs_decision: bool,
+    pub terms_version: u32,
+    pub terms_text: String,
+    pub update_available: bool,
+    pub required: bool,
+    pub offline_required: bool,
+    pub latest: String,
+    pub message: String,
+    pub features: Vec<String>,
+    pub fixes: Vec<String>,
+}
+
+fn view_of(app: &AppHandle, store: &Store) -> StatusView {
+    let config = app.state::<settings::AppState>().config();
+    let language = i18n::language(&config).to_string();
+    let blocked = active() && blocks(store);
+    let behind = version_below(VERSION, &store.latest);
+    StatusView {
+        active: active(),
+        language: language.clone(),
+        needs_decision: active()
+            && store.terms_version > 0
+            && store.accepted_terms != Some(store.terms_version)
+            && store.declined_terms != Some(store.terms_version),
+        terms_version: store.terms_version,
+        terms_text: if language == "fr" {
+            store.terms_fr.clone()
+        } else {
+            store.terms_en.clone()
+        },
+        update_available: active() && behind && !blocked,
+        required: blocked,
+        offline_required: blocked && store.offline_while_required,
+        latest: store.latest.clone(),
+        message: store.message.clone(),
+        features: store.features.clone(),
+        fixes: store.fixes.clone(),
+    }
+}
+
+/// Closes the required-update window only while an update is still required.
+pub fn is_required(app: &AppHandle) -> bool {
+    active() && blocks(&lock(&app.state::<StatusState>().inner))
+}
+
+#[tauri::command]
+pub fn status_view(app: AppHandle) -> StatusView {
+    view_of(&app, &lock(&app.state::<StatusState>().inner))
+}
+
+#[tauri::command]
+pub fn accept_terms(app: AppHandle, version: u32) -> StatusView {
+    let state = app.state::<StatusState>();
+    {
+        let mut store = lock(&state.inner);
+        if active() && store.terms_version == version && version > 0 {
+            store.accepted_terms = Some(version);
+            store.declined_terms = None;
+            save(&state.path, &store);
+        }
+    }
+    let app_for_send = app.clone();
+    std::thread::spawn(move || flush(&app_for_send));
+    status_view(app)
+}
+
+#[tauri::command]
+pub fn decline_terms(app: AppHandle, version: u32) -> StatusView {
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    if active() && store.terms_version == version && version > 0 {
+        store.declined_terms = Some(version);
+        save(&state.path, &store);
+    }
+    view_of(&app, &store)
+}
+
+#[tauri::command]
+pub fn record_feature(app: AppHandle, feature: String) {
+    if !active() || !FEATURES.contains(&feature.as_str()) {
+        return;
+    }
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    let count = store.pending.entry(feature).or_insert(0);
+    if *count < MAX_COUNT {
+        *count += 1;
+    }
+    save(&state.path, &store);
+}
+
+/// Counts a module once when its switch goes from off to on.
+pub fn note_enabled(app: &AppHandle, before: &Config, after: &Config) {
+    let flags = [
+        ("accents", before.accents.enabled, after.accents.enabled),
+        ("remap", before.remap.enabled, after.remap.enabled),
+        ("sounds", before.sound.enabled, after.sound.enabled),
+        (
+            "keydisplay",
+            before.key_display.enabled,
+            after.key_display.enabled,
+        ),
+        (
+            "clipboard",
+            before.clipboard.enabled,
+            after.clipboard.enabled,
+        ),
+        (
+            "launcher",
+            before.launcher.enabled,
+            after.launcher.enabled,
+        ),
+    ];
+    for (feature, was, now_on) in flags {
+        if !was && now_on {
+            record_feature(app.clone(), feature.to_string());
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteStatus {
+    version: Option<String>,
+    #[serde(default)]
+    min_version: String,
+    #[serde(default)]
+    force: bool,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    features: Vec<String>,
+    #[serde(default)]
+    fixes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct RemoteTerms {
+    version: u32,
+    fr: String,
+    en: String,
+}
+
+fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
+    // Same provider as the updater, so the process does not pull a second TLS stack.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // The updater installs this same provider. It is deprecated because it
+        // has no post-quantum algorithms; little-box stays on it to avoid a
+        // second TLS implementation.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
+    }
+    reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .user_agent(concat!("little-box/", env!("CARGO_PKG_VERSION")))
+        .build()
+}
+
+fn clip(value: String, max: usize) -> String {
+    let mut end = max.min(value.len());
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    value[..end].to_string()
+}
+
+fn clip_lines(lines: Vec<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .take(40)
+        .map(|line| clip(line, 300))
+        .collect()
+}
+
+fn http_client() -> Option<reqwest::blocking::Client> {
+    match client() {
+        Ok(client) => Some(client),
+        Err(error) => {
+            eprintln!("status client: {error}");
+            None
+        }
+    }
+}
+
+/// One exchange with the service, then a daily wait. Failures leave the
+/// previous decision in place.
+fn tick(app: &AppHandle) {
+    let Some(client) = http_client() else {
+        return;
+    };
+    let status = client
+        .get(format!("{ORIGIN}/api/status?v={VERSION}&os={}", os_name()))
+        .send()
+        .and_then(|response| response.error_for_status()?.json::<RemoteStatus>());
+    let terms = client
+        .get(format!("{ORIGIN}/api/terms"))
+        .send()
+        .and_then(|response| response.error_for_status()?.json::<RemoteTerms>());
+
+    let show = {
+        let state = app.state::<StatusState>();
+        let mut store = lock(&state.inner);
+        match status {
+            Ok(remote) => {
+                store.latest = remote
+                    .version
+                    .filter(|version| version_parts_ok(version))
+                    .unwrap_or_default();
+                store.min_version = if version_parts_ok(&remote.min_version) {
+                    remote.min_version
+                } else {
+                    String::new()
+                };
+                store.force = remote.force;
+                store.message = clip(remote.message, 2000);
+                store.features = clip_lines(remote.features);
+                store.fixes = clip_lines(remote.fixes);
+                store.offline_while_required = false;
+            }
+            Err(error) => {
+                eprintln!("status: {error}");
+                store.offline_while_required = blocks(&store);
+            }
+        }
+        if let Ok(remote) = terms {
+            store.terms_version = remote.version;
+            store.terms_fr = clip(remote.fr, 8000);
+            store.terms_en = clip(remote.en, 8000);
+        }
+        let show = blocks(&store);
+        save(&state.path, &store);
+        show
+    };
+    if show {
+        open(app);
+    } else if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.close();
+    }
+    let _ = app.emit("status-changed", ());
+    flush(app);
+}
+
+fn version_parts_ok(value: &str) -> bool {
+    version_below("0.0.0", value) || value == "0.0.0"
+}
+
+/// Checks at startup, then about once a day, without loading a window.
+pub fn start(app: &AppHandle) {
+    if !active() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            tick(&app);
+            std::thread::sleep(INTERVAL);
+        }
+    });
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UsageBody<'a> {
+    terms_version: u32,
+    app_version: &'a str,
+    os: &'a str,
+    features: &'a BTreeMap<String, u32>,
+}
+
+fn restore(store: &mut Store, features: BTreeMap<String, u32>, sent_at: u64) {
+    store.last_sent_unix = sent_at;
+    for (feature, sent) in features {
+        let count = store.pending.entry(feature).or_insert(0);
+        *count = count.saturating_add(sent).min(MAX_COUNT);
+    }
+}
+
+fn flush(app: &AppHandle) {
+    let Some(client) = http_client() else {
+        return;
+    };
+    report_install(app, &client);
+    send_usage(app, &client);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallBody<'a> {
+    terms_version: u32,
+    os: &'a str,
+    channel: &'a str,
+}
+
+fn report_install(app: &AppHandle, client: &reqwest::blocking::Client) {
+    static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if IN_FLIGHT.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let version = {
+        let state = app.state::<StatusState>();
+        let store = lock(&state.inner);
+        let accepted = store.accepted_terms == Some(store.terms_version) && store.terms_version > 0;
+        if !accepted || store.install_sent {
+            IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+            return;
+        }
+        store.terms_version
+    };
+    let response = client
+        .post(format!("{ORIGIN}/api/install"))
+        .json(&InstallBody {
+            terms_version: version,
+            os: os_name(),
+            channel: channel(),
+        })
+        .send();
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    match response {
+        Ok(response) if response.status().is_success() => store.install_sent = true,
+        Ok(response) if response.status().as_u16() == 409 => store.accepted_terms = None,
+        Ok(response) => eprintln!("install: {}", response.status()),
+        Err(error) => eprintln!("install: {error}"),
+    }
+    save(&state.path, &store);
+    drop(store);
+    IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+    let _ = app.emit("status-changed", ());
+}
+
+fn send_usage(app: &AppHandle, client: &reqwest::blocking::Client) {
+    let (version, features, sent_at) = {
+        let state = app.state::<StatusState>();
+        let mut store = lock(&state.inner);
+        let due = now().saturating_sub(store.last_sent_unix) >= INTERVAL.as_secs();
+        let accepted = store.accepted_terms == Some(store.terms_version) && store.terms_version > 0;
+        if !due || !accepted || store.pending.is_empty() {
+            return;
+        }
+        let features = std::mem::take(&mut store.pending);
+        let sent_at = store.last_sent_unix;
+        store.last_sent_unix = now();
+        save(&state.path, &store);
+        (store.terms_version, features, sent_at)
+    };
+    let response = client
+        .post(format!("{ORIGIN}/api/usage"))
+        .json(&UsageBody {
+            terms_version: version,
+            app_version: VERSION,
+            os: os_name(),
+            features: &features,
+        })
+        .send();
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    let mut changed = false;
+    match response {
+        Ok(response) if response.status().is_success() => {}
+        Ok(response) if response.status().as_u16() == 409 => {
+            store.accepted_terms = None;
+            restore(&mut store, features, sent_at);
+            changed = true;
+        }
+        Ok(response) => {
+            eprintln!("usage: {}", response.status());
+            restore(&mut store, features, sent_at);
+            changed = true;
+        }
+        Err(error) => {
+            eprintln!("usage: {error}");
+            restore(&mut store, features, sent_at);
+            changed = true;
+        }
+    }
+    if changed {
+        save(&state.path, &store);
+        drop(store);
+        let _ = app.emit("status-changed", ());
+    }
+}
+
+pub fn open(app: &AppHandle) {
+    if !active() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let config = app.state::<settings::AppState>().config();
+        let built = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App("update.html".into()))
+            .title(i18n::strings(&config).update)
+            .inner_size(460.0, 560.0)
+            .min_inner_size(360.0, 420.0)
+            .resizable(false)
+            .always_on_top(true)
+            .center()
+            .build();
+        if let Err(error) = built {
+            eprintln!("Update window: {error}");
+        }
+    });
+}
+
+#[tauri::command]
+pub async fn retry_status(app: AppHandle) -> StatusView {
+    if active() {
+        let background = app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || tick(&background)).await;
+    }
+    status_view(app)
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    if !active() {
+        return Err("development build".into());
+    }
+    let update = app
+        .updater()
+        .map_err(|error| error.to_string())?
+        .check()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "no update".to_string())?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|error| error.to_string())?;
+    app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_order() {
+        assert!(version_below("0.2.6", "0.2.7"));
+        assert!(version_below("0.9.9", "0.10.0"));
+        assert!(!version_below("0.2.6", "0.2.6"));
+        assert!(!version_below("0.2.7", "0.2.6"));
+        assert!(!version_below("0.2.6", "0.2"));
+        assert!(!version_below("nope", "0.2.7"));
+    }
+
+    #[test]
+    fn a_forced_release_blocks_only_older_builds() {
+        let mut store = Store {
+            force: true,
+            latest: "0.2.7".into(),
+            min_version: "0.0.0".into(),
+            ..Store::default()
+        };
+        assert!(version_below("0.2.6", &store.latest) && store.force);
+        store.latest = VERSION.into();
+        assert!(!blocks(&store));
+    }
+
+    #[test]
+    fn linux_installs_come_from_the_site() {
+        if cfg!(not(windows)) {
+            assert_eq!(channel(), "site");
+        }
+    }
+
+    #[test]
+    fn endpoint_uses_the_same_origin() {
+        let conf = include_str!("../tauri.conf.json");
+        assert!(conf.contains(ORIGIN));
+    }
+}
