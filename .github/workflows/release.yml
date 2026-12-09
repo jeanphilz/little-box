@@ -47,10 +47,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.100.0
       - run: pnpm install --frozen-lockfile
       - name: Build the installer
+        shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri build --config "{\"bundle\":{\"createUpdaterArtifacts\":true}}"
+        run: |
+          $key = $env:TAURI_SIGNING_PRIVATE_KEY
+          if ($key -match 'untrusted comment') {
+            $env:TAURI_SIGNING_PRIVATE_KEY = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($key))
+          }
+          pnpm tauri build --config src-tauri/tauri.updater.json
       - name: Collect
         shell: pwsh
         run: |
@@ -89,8 +95,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          if printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | grep -q 'untrusted comment'; then
+            TAURI_SIGNING_PRIVATE_KEY="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | base64 -w 0)"
+            export TAURI_SIGNING_PRIVATE_KEY
+          fi
           pnpm tauri build --config src-tauri/tauri.linux.conf.json \
-            --config '{"bundle":{"createUpdaterArtifacts":true}}'
+            --config src-tauri/tauri.updater.json
       - name: Collect
         run: |
           mkdir -p dist-release
