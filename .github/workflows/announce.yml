@@ -1,0 +1,37 @@
+name: Announce
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        default: v0.2.7
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tell the status service
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          STATUS_API_URL: ${{ secrets.STATUS_API_URL }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          version="${TAG#v}"
+          node scripts/changelog.mjs "$version" > release-notes.json
+          mkdir -p dist
+          gh release download "$TAG" --pattern "*.sig" --dir dist
+          windows_exe=$(gh release view "$TAG" --json assets --jq '.assets[].name | select(endswith(".exe"))')
+          linux_image=$(gh release view "$TAG" --json assets --jq '.assets[].name | select(endswith(".AppImage"))')
+          node scripts/publish-status.mjs release-notes.json \
+            "$windows_exe" dist/*.exe.sig "$linux_image" dist/*.AppImage.sig
