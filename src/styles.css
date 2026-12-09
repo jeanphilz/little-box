@@ -228,12 +228,18 @@ code.command {
   margin: 10px 0 0;
 }
 
-.badge-version {
+.badge-version,
+.badge-beta {
   padding: 1px 10px;
   font-size: 0.8rem;
   font-weight: 700;
   border: var(--lb-stroke-width) solid var(--lb-ink-primary);
   border-radius: 999px;
+}
+
+.badge-beta {
+  color: var(--lb-bg-canvas);
+  background: var(--lb-ink-primary);
 }
 
 /* ---------- Two columns, a single one when space is short ---------- */
@@ -420,6 +426,42 @@ input[type="file"] {
   padding: 10px 14px;
   border: var(--lb-stroke-width) dashed var(--lb-ink-primary);
   border-radius: var(--lb-radius-sketch-c);
+}
+
+#status-banner ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-inline-start: 1.2rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#terms {
+  max-width: 36rem;
+  padding: 1.25rem;
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+  border-radius: var(--lb-radius-sketch-a);
+}
+
+#terms::backdrop {
+  background: color-mix(in srgb, var(--lb-ink-primary) 35%, transparent);
+}
+
+#terms-text {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.update-page {
+  max-width: 36rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem 1.5rem;
 }
 
 :focus-visible {

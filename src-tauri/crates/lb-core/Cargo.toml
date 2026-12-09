@@ -1,6 +1,6 @@
 [package]
 name = "lb-core"
-version = "0.1.0"
+version = "0.2.7"
 edition = "2024"
 license = "MIT"
 description = "little-box logic, independent of the operating system"

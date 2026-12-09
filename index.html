@@ -109,9 +109,24 @@
               <div class="view-title">
                 <h1>little-box</h1>
                 <span class="app-version badge-version" dir="ltr"></span>
+                <span class="badge-beta" hidden></span>
               </div>
               <p class="hint" data-i18n="home.hint"></p>
             </header>
+            <section id="status-banner" class="panel" hidden>
+              <h2 data-i18n="status.updateTitle"></h2>
+              <p data-i18n="status.available"></p>
+              <p id="status-message" hidden></p>
+              <h3 data-i18n="status.features"></h3>
+              <ul id="status-features"></ul>
+              <h3 data-i18n="status.fixes"></h3>
+              <ul id="status-fixes"></ul>
+              <p class="actions">
+                <button type="button" id="status-install" class="lb-btn lb-btn-solid" data-i18n="status.install"></button>
+                <button type="button" id="status-later" class="lb-btn" data-i18n="status.later"></button>
+              </p>
+              <p id="status-error" class="error" role="alert" hidden></p>
+            </section>
 
             <p class="panel" data-platform="linux" data-i18n="home.linux" hidden></p>
             <h2 class="cards-title" data-platform="windows" data-i18n="group.keyboard"></h2>
@@ -724,6 +739,7 @@
               <div class="view-title">
                 <h1 data-i18n="general.title"></h1>
                 <span class="app-version badge-version" dir="ltr"></span>
+                <span class="badge-beta" hidden></span>
               </div>
             </header>
 
@@ -810,7 +826,7 @@
 
                 <details class="panel">
                   <summary><h2 data-i18n="general.about"></h2></summary>
-                  <p>little-box <span class="app-version" dir="ltr"></span></p>
+                  <p>little-box <span class="app-version" dir="ltr"></span> <span class="badge-beta" hidden></span></p>
                   <p class="hint" data-i18n="general.license"></p>
                 </details>
               </div>
@@ -820,5 +836,14 @@
         <p id="error" class="error" role="alert" hidden></p>
       </main>
     </div>
+    <dialog id="terms">
+      <h2 data-i18n="status.termsTitle"></h2>
+      <p class="hint" data-i18n="status.termsHint"></p>
+      <div id="terms-text"></div>
+      <p class="actions">
+        <button type="button" id="terms-accept" class="lb-btn lb-btn-solid" data-i18n="status.accept"></button>
+        <button type="button" id="terms-decline" class="lb-btn" data-i18n="status.decline"></button>
+      </p>
+    </dialog>
   </body>
 </html>

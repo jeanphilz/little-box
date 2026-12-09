@@ -3,6 +3,7 @@
 // To add a module: an entry in the menu, a card and a section in index.html, a
 // file in modules/, its call below and its card in dashboard.ts.
 
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { initAccents } from "./modules/accents";
@@ -13,12 +14,24 @@ import { initGeneral } from "./modules/general";
 import { initKeyDisplay } from "./modules/keydisplay";
 import { initKeytest } from "./modules/keytest";
 import { initMemory } from "./modules/memory";
+import { initStatus } from "./modules/status";
 import { initRemap } from "./modules/remap";
 import { initSounds } from "./modules/sounds";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { element, load, showError } from "./state";
 
 const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-module]"));
+const tracked = new Set([
+  "accents",
+  "keytest",
+  "sounds",
+  "remap",
+  "keydisplay",
+  "clipboard",
+  "launcher",
+  "disk",
+  "memory",
+]);
 
 /** Modules notified when their page opens and closes. The empty key is Home. */
 const pages: Record<string, { show(): void; hide(): void }> = {};
@@ -26,6 +39,9 @@ let current = "";
 
 function open(module: string) {
   if (module !== current) {
+    if (tracked.has(module)) {
+      invoke("record_feature", { feature: module }).catch(() => {});
+    }
     pages[current]?.hide();
     current = module;
     // After display: the keyboard drawing needs its width.
@@ -61,5 +77,6 @@ pages.clipboard = initClipboard();
 pages.launcher = initLauncher();
 pages.disk = initDisk();
 pages.memory = initMemory();
+initStatus();
 listen("config-changed", load);
 load().catch((error) => showError("error.engine", error));

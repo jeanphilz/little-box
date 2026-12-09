@@ -10,6 +10,7 @@ mod index;
 mod memory;
 mod pins;
 mod settings;
+mod status;
 mod tools;
 mod tray;
 
@@ -75,6 +76,7 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             settings::get_state,
             settings::save_config,
@@ -115,12 +117,26 @@ pub fn run() {
             memory::memory_resume_all,
             memory::memory_profile,
             memory::memory_restart_services,
+            status::status_view,
+            status::accept_terms,
+            status::decline_terms,
+            status::record_feature,
+            status::retry_status,
+            status::install_update,
         ])
         .on_window_event(|window, event| {
+            let app = window.app_handle();
+            if window.label() == status::WINDOW {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    if status::is_required(app) {
+                        api.prevent_close();
+                    }
+                }
+                return;
+            }
             if window.label() != settings::WINDOW {
                 return;
             }
-            let app = window.app_handle();
             match event {
                 // Depending on the setting, closing the window quits everything.
                 WindowEvent::CloseRequested { .. }
@@ -148,6 +164,7 @@ pub fn run() {
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);
+            app.manage(status::StatusState::load(folder.join("status.json")));
             app.manage(disk::DiskState::default());
             app.manage(memory::MemoryState::load(memory::journal_path(&folder)));
             tray::build(app.handle())?;
@@ -162,6 +179,7 @@ pub fn run() {
             if first_run || (open_window && popup.is_none()) {
                 settings::open(app.handle());
             }
+            status::start(app.handle());
             Ok(())
         });
     // Choosing a folder to scan.

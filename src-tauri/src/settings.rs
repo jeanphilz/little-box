@@ -15,7 +15,7 @@ use crate::{config_store, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date (ddmmyy).
-const VERSION_LABEL: &str = "0.1.0.031226";
+const VERSION_LABEL: &str = "0.2.7.091226";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -69,6 +69,7 @@ impl AppState {
 /// Applies then saves new settings.
 pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     let state = app.state::<AppState>();
+    let previous = state.config();
     let config = config.sanitized();
     *lock(&state.config) = config.clone();
     if let Ok(keyboard) = &state.keyboard {
@@ -81,6 +82,7 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
         let _ = window.set_title(i18n::strings(&config).title);
     }
     config_store::save(&state.path, &config).map_err(|error| error.to_string())?;
+    crate::status::note_enabled(app, &previous, &config);
     Ok(config)
 }
 

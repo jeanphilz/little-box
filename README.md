@@ -1,6 +1,6 @@
 # little-box
 
-**Version 0.1.0.031226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
+**Version 0.2.7.091226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
 
 A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
 without their resource use.
@@ -229,6 +229,19 @@ docker build -f docker/linux.Dockerfile -t little-box-linux docker
 ```powershell
 docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh -c "pnpm build && cd src-tauri && cargo test --workspace"
 ```
+
+## Updates and usage counts
+
+Official release builds ask `https://little-box-api.vercel.app` whether a newer
+signed build exists, and what it contains. A critical update can be marked
+required: the application then asks to install it and keeps asking if the
+service cannot be reached after that. Development builds do not call the service.
+
+The same service can receive how often each module is opened or switched on,
+and nothing else. The first time the settings open, and again when the terms
+change, the application shows those terms. Refusing leaves every module working
+and sends nothing. A modified copy of this repository can remove both calls;
+the signing key that official builds trust is not in this repository.
 
 ## Contributing
 
