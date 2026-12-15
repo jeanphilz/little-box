@@ -167,7 +167,7 @@ Button at the bottom of the menu.
 - Interface language: the device's, or French, English, Spanish, Portuguese, Arabic
   (right to left).
 - Theme: automatic, light or dark.
-- Appearance: "Sketch" or "Simple" style, accent color, interface size (80 to 140%).
+- Appearance: "Simple" (soft, default) or "Sketch" style, accent color (every accent checked for WCAG AA contrast in light and dark), interface size (80 to 140%).
 - On launch: show the window, or stay in the hidden icons (default; the first launch
   always shows the window).
 - When closing the window: stay in the hidden icons (default) or quit.
