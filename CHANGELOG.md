@@ -14,11 +14,14 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- None yet.
+- A softer, quieter design: hairline borders, layered shadows, rounded corners, system fonts. "Simple" is now the default style; "Sketch" stays available in Settings.
+- Each accent color is checked for contrast in light and dark, and selected states no longer rely on color alone (check marks, bars, rings).
+- Support for increased contrast and Windows high contrast.
 
 ### Fixes
 
-- None yet.
+- Contrast: green and red accents, and the disk map's media, programs and documents colors, now reach 4.5:1 for their text.
+- A single solid focus ring replaces the dashed one; screen readers read the accent color names in the chosen language.
 
 ## 0.2.7
 

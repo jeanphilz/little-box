@@ -10,7 +10,7 @@ pub const DEFAULT_AUTO_HIDE_SECS: u32 = 5;
 pub const MIN_POPUP_SCALE: u32 = 75;
 pub const MAX_POPUP_SCALE: u32 = 200;
 pub const DEFAULT_VOLUME: u32 = 50;
-pub const STYLES: [&str; 2] = ["sketch", "simple"];
+pub const STYLES: [&str; 2] = ["simple", "sketch"];
 pub const ACCENT_COLORS: [&str; 6] = ["ink", "blue", "green", "red", "violet", "orange"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
@@ -222,7 +222,7 @@ pub struct GeneralConfig {
     /// `auto` (device language) or a code from `locale::SUPPORTED`.
     pub language: String,
     pub theme: Theme,
-    /// `sketch` (hand-drawn lines) or `simple`.
+    /// `simple` (soft, the default) or `sketch` (hand-drawn lines).
     pub style: String,
     /// Accent colour: a value of `ACCENT_COLORS`.
     pub accent: String,
