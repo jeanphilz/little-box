@@ -68,4 +68,4 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --manifest-path src-tauri/Cargo.toml check
-      - run: pnpm audit --prod --audit-level=high
+      - run: pnpm audit --audit-level=high

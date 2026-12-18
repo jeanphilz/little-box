@@ -23,8 +23,8 @@ runs always verify the full matrix:
 
 - **frontend**: `pnpm lint` (Biome), `pnpm typecheck`, `pnpm test` (Vitest),
   `pnpm test:scripts`, `pnpm verify:invariants`, and `pnpm build:bundle`
-- **audit**: `cargo deny check`, `cargo machete`, `pnpm audit --prod`,
-  `actionlint`, `zizmor`, `gitleaks`, and PR dependency review
+- **audit**: `cargo deny check`, `cargo machete`, `pnpm audit --audit-level=high`,
+  `actionlint`, `zizmor`, and `gitleaks`
 - **rust-core**: `cargo fmt --check`, `cargo clippy`, and `cargo nextest`
   (unit + property tests) for `lb-core`
 - **rust-linux**: cached Linux deps + `mold` linker, `cargo fmt --check`,
