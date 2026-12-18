@@ -6,7 +6,6 @@
      1. Tokens        colors, radii, shadows, type, motion (light and dark)
      2. Accents       seven accents, each checked for contrast in both themes
      3. Primitives    base, buttons, inputs
-     4. Sketch        the optional hand-drawn look (data-style="sketch")
 
    Contrast (WCAG 2.2 AA): text 4.5:1, controls and focus ring 3:1.
    Verified pairs are noted next to the tokens.
@@ -43,9 +42,9 @@
   --lb-radius-md: 12px;
   --lb-radius-lg: 16px;
   --lb-radius-pill: 999px;
-  --lb-radius-sketch-a: var(--lb-radius-lg);
-  --lb-radius-sketch-b: var(--lb-radius-lg);
-  --lb-radius-sketch-c: var(--lb-radius-md);
+  --lb-radius-shape-a: var(--lb-radius-lg);
+  --lb-radius-shape-b: var(--lb-radius-lg);
+  --lb-radius-shape-c: var(--lb-radius-md);
 
   /* Elevation: layered, low and diffuse. */
   --lb-shadow-hard: 0 1px 2px rgb(20 20 20 / 5%), 0 4px 14px -6px rgb(20 20 20 / 8%);
@@ -231,96 +230,4 @@
 .lb-input::placeholder {
   color: var(--lb-ink-secondary);
   opacity: 0.85;
-}
-
-/* ==========================================================================
-   4. SKETCH: the optional hand-drawn look
-   Same tokens, other values: ink strokes, hard offset shadows, uneven
-   corners and a pencil filter. Everything else follows the tokens.
-   ========================================================================== */
-
-:root[data-style="sketch"] {
-  --lb-stroke-width: 2px;
-  --lb-border: var(--lb-ink-primary);
-  --lb-border-strong: var(--lb-ink-primary);
-  --lb-line-soft: color-mix(in srgb, var(--lb-ink-primary) 22%, transparent);
-  --lb-shadow-hard: 3px 3px 0 var(--lb-ink-primary);
-  --lb-shadow-hover: 5px 5px 0 var(--lb-ink-primary);
-  --lb-shadow-float: 6px 6px 0 var(--lb-ink-primary);
-  --lb-radius-sketch-a: 14px 18px 13px 17px / 17px 13px 18px 14px;
-  --lb-radius-sketch-b: 18px 13px 16px 14px / 14px 17px 13px 18px;
-  --lb-radius-sketch-c: 13px 16px 18px 13px / 16px 14px 17px 14px;
-}
-
-:root[data-style="sketch"].dark {
-  --lb-shadow-hard: 3px 3px 0 #000000;
-  --lb-shadow-hover: 5px 5px 0 #000000;
-  --lb-shadow-float: 6px 6px 0 #000000;
-}
-
-:root[data-style="sketch"] .lb-btn {
-  border-radius: 10px 14px 11px 13px / 13px 11px 14px 10px;
-  box-shadow: 2px 2px 0 var(--lb-ink-primary);
-  font-weight: 650;
-}
-
-:root[data-style="sketch"] .lb-btn:hover {
-  filter: url(#lb-pencil-bleed);
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--lb-ink-primary);
-}
-
-:root[data-style="sketch"] .lb-btn:active {
-  transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0 var(--lb-ink-primary);
-}
-
-:root[data-style="sketch"] .lb-btn-solid {
-  background: var(--lb-ink-primary);
-  border-color: var(--lb-ink-primary);
-  color: var(--lb-ink-inverse);
-}
-
-:root[data-style="sketch"] .lb-input {
-  border-radius: 11px 9px 13px 10px / 10px 13px 9px 11px;
-}
-
-:root[data-style="sketch"] .lb-input:focus {
-  box-shadow: 3px 3px 0 var(--lb-ink-primary);
-  filter: url(#lb-pencil-bleed);
-}
-
-:root[data-style="sketch"] .module:nth-child(3n + 2),
-:root[data-style="sketch"] .panel:nth-of-type(3n + 2) {
-  border-radius: var(--lb-radius-sketch-b);
-  transform: rotate(-0.4deg);
-}
-
-:root[data-style="sketch"] .module:nth-child(3n + 3),
-:root[data-style="sketch"] .panel:nth-of-type(3n + 3) {
-  border-radius: var(--lb-radius-sketch-c);
-  transform: rotate(0.35deg);
-}
-
-:root[data-style="sketch"] .module:hover {
-  transform: translate(-2px, -2px) rotate(0deg);
-  box-shadow: var(--lb-shadow-hover);
-  filter: url(#lb-pencil-bleed);
-}
-
-:root[data-style="sketch"] .nav-item.is-active {
-  color: var(--lb-on-accent);
-  background: var(--lb-accent);
-  border-color: var(--lb-ink-primary);
-}
-
-:root[data-style="sketch"] .nav-item.is-active::before {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-style="sketch"] .module:hover,
-  :root[data-style="sketch"] .lb-btn:hover {
-    filter: none;
-  }
 }

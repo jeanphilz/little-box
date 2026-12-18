@@ -6,7 +6,7 @@ use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
-use lb_core::config::Theme;
+use lb_core::config::{NativeColors, Theme};
 use lb_core::keydisplay::Group;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
@@ -31,7 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
 
 use crate::popup::{
-    Appearance, Corners, Palette, on_bitmap, rect, renderer, sketch, system_uses_dark_theme,
+    Appearance, Corners, Palette, on_bitmap, rect, renderer, rounded_rect, system_uses_dark_theme,
     text_format, update_layered,
 };
 
@@ -44,7 +44,7 @@ const PLUS_WIDTH: f32 = 28.0;
 /// Between two typed characters, and between two other groups.
 const TYPED_GAP: f32 = 6.0;
 const GROUP_GAP: f32 = 18.0;
-const STROKE: f32 = 1.75;
+/// Room kept around the drawing for the shadow.
 const SHADOW: f32 = 3.0;
 /// Around the drawing, so that strokes and halos are not clipped.
 const MARGIN: f32 = 4.0;
@@ -53,10 +53,9 @@ const SCREEN_MARGIN: f32 = 56.0;
 /// Thickness of the outline that keeps the "+" readable on any background.
 const HALO: f32 = 1.75;
 
-const CAP_CORNERS: Corners = ([11.0, 13.0, 10.0, 12.0], [12.0, 10.0, 13.0, 11.0]);
-/// Soft look: even corners and a faint shadow.
-const SOFT_CAP_CORNERS: Corners = ([14.0; 4], [14.0; 4]);
-const SOFT_SHADOW: f32 = 1.5;
+/// Even corners and a faint shadow.
+const CAP_CORNERS: Corners = ([14.0; 4], [14.0; 4]);
+const CAP_SHADOW: f32 = 1.5;
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const HIDE_TIMER: usize = 1;
@@ -67,13 +66,8 @@ pub struct Look {
     /// 1.0: normal size.
     pub zoom: f32,
     pub theme: Theme,
-    /// The soft look (default) rather than the hand-drawn one.
-    pub soft: bool,
-    /// The Codex look: its own neutrals, drawn with the soft shapes.
-    pub codex: bool,
-    /// Flat accent colour, `0xRRGGBB`; unused by the keycaps for now but kept with
-    /// the look so both native drawings are built the same way.
-    pub accent: u32,
+    /// Colours of the chosen theme and accent (the keycaps do not use the accent yet).
+    pub colors: NativeColors,
     /// A value of `lb_core::config::DISPLAY_POSITIONS`.
     pub position: String,
     pub hide_after_ms: u32,
@@ -406,9 +400,7 @@ impl Painter {
         on_bitmap(size, |dc, _| {
             let appearance = Appearance {
                 dark: is_dark(look.theme),
-                soft: look.soft,
-                codex: look.codex,
-                accent: look.accent,
+                colors: look.colors,
             };
             self.draw(dc, size, scale, &placed, appearance)?;
             update_layered(window, position, size, dc)
@@ -442,20 +434,15 @@ impl Painter {
             let ink = target.CreateSolidColorBrush(&palette.ink, None)?;
             let shadow = target.CreateSolidColorBrush(&palette.shadow, None)?;
             let line = target.CreateSolidColorBrush(&palette.line, None)?;
-            let soft = palette.soft;
-            let (corners, offset) = if soft {
-                (SOFT_CAP_CORNERS, SOFT_SHADOW)
-            } else {
-                (CAP_CORNERS, SHADOW)
-            };
+            let (corners, offset) = (CAP_CORNERS, CAP_SHADOW);
 
             for item in placed {
                 let left = MARGIN + item.left;
                 let area = rect(left, MARGIN, left + item.width, MARGIN + CAP_HEIGHT);
                 match &item.piece {
                     Piece::Cap(label) => {
-                        let outline = sketch(&self.factory, area, corners)?;
-                        let below = sketch(
+                        let outline = rounded_rect(&self.factory, area, corners)?;
+                        let below = rounded_rect(
                             &self.factory,
                             rect(
                                 area.left + offset,
@@ -467,11 +454,7 @@ impl Painter {
                         )?;
                         target.FillGeometry(&below, &shadow, None);
                         target.FillGeometry(&outline, &surface, None);
-                        if soft {
-                            target.DrawGeometry(&outline, &line, 1.0, None);
-                        } else {
-                            target.DrawGeometry(&outline, &ink, STROKE, None);
-                        }
+                        target.DrawGeometry(&outline, &line, 1.0, None);
                         self.text(label, &self.label, area, &ink);
                     }
                     // No keycap behind these two: only an outline around the
@@ -575,6 +558,8 @@ fn place(position: &str, work: RECT, size: SIZE, margin: i32) -> POINT {
 
 #[cfg(test)]
 mod tests {
+    use lb_core::config::GeneralConfig;
+
     use super::*;
 
     fn group(caps: &[&str], count: u32, typed: bool) -> Group {
@@ -668,9 +653,7 @@ mod tests {
                         &placed,
                         Appearance {
                             dark,
-                            soft: true,
-                            codex: false,
-                            accent: 0x1A1A1A,
+                            colors: GeneralConfig::default().native_colors(dark),
                         },
                     )?;
                     let length = (size.cx * size.cy * 4) as usize;

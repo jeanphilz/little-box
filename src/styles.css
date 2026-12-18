@@ -373,7 +373,7 @@ code.command {
   padding: 18px 20px;
   background: var(--lb-bg-surface);
   border: var(--lb-stroke-width) solid var(--lb-border);
-  border-radius: var(--lb-radius-sketch-a);
+  border-radius: var(--lb-radius-shape-a);
   box-shadow: var(--lb-shadow-hard);
 }
 
@@ -673,7 +673,7 @@ input[type="file"] {
   flex-direction: column;
   background: var(--lb-bg-surface);
   border: var(--lb-stroke-width) solid var(--lb-border);
-  border-radius: var(--lb-radius-sketch-a);
+  border-radius: var(--lb-radius-shape-a);
   box-shadow: var(--lb-shadow-hard);
   transition:
     box-shadow var(--lb-base) var(--lb-ease),
@@ -787,10 +787,6 @@ input[type="file"] {
   border-radius: 28px;
   box-shadow: var(--lb-shadow-hover);
   font-family: "Segoe UI", system-ui, sans-serif;
-}
-
-:root[data-style="sketch"] .popup-preview {
-  border-radius: 28px 30px 27px 29px / 29px 27px 30px 28px;
 }
 
 .popup-preview span {
@@ -1180,7 +1176,7 @@ i.family {
   cursor: pointer;
   background: var(--lb-bg-surface);
   border: var(--lb-stroke-width) solid var(--lb-border);
-  border-radius: var(--lb-radius-sketch-c);
+  border-radius: var(--lb-radius-shape-c);
   transition:
     background-color var(--lb-fast) var(--lb-ease),
     border-color var(--lb-fast) var(--lb-ease);
@@ -1601,12 +1597,6 @@ i.family {
   border: 1px solid var(--lb-border-strong);
   border-radius: 12px;
   box-shadow: 0 2px 0 var(--lb-border-strong), var(--lb-shadow-hard);
-}
-
-:root[data-style="sketch"] .shown-key {
-  border: 1.75px solid var(--lb-ink-primary);
-  border-radius: 11px 13px 10px 12px / 12px 10px 13px 11px;
-  box-shadow: 3px 3px 0 var(--lb-ink-primary);
 }
 
 /* No keycap behind the "+" nor behind the count. */

@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-style="flat">
   <head>
     <meta charset="UTF-8" />
     <link rel="stylesheet" href="/src/design-system.css" />
     <link rel="stylesheet" href="/src/styles.css" />
-    <link rel="stylesheet" href="/src/codex.css" />
+    <link rel="stylesheet" href="/src/flat.css" />
+    <link rel="stylesheet" href="/src/palettes.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>little-box</title>
     <script type="module" src="/src/main.ts"></script>
@@ -12,11 +13,6 @@
 
   <body class="lb-app">
     <svg width="0" height="0" aria-hidden="true" style="position: absolute">
-      <!-- "Bleeding pencil" stroke used by the design system. -->
-      <filter id="lb-pencil-bleed" x="-8%" y="-8%" width="116%" height="116%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" result="noise" />
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
       <!-- Icons shared by the menu and the home page. -->
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></symbol>
       <symbol id="i-keytest" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6.5 9.5h.01M10 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8" /></symbol>
@@ -59,10 +55,12 @@
             <svg class="line-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
             <span data-i18n="keytest.title"></span>
           </button>
+          <!-- Keyboard sounds: hidden for now. Remove these comment marks (and in main.ts) to bring the module back.
           <button type="button" class="nav-item" data-module="sounds" data-i18n-label="sound.title">
             <svg class="line-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
             <span data-i18n="sound.title"></span>
           </button>
+          -->
           <button type="button" class="nav-item" data-module="remap" data-i18n-label="remap.title">
             <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
             <span data-i18n="remap.title"></span>
@@ -151,6 +149,7 @@
                   <span data-i18n="keytest.about"></span>
                 </button>
               </div>
+              <!-- Keyboard sounds: hidden for now.
               <div class="module" data-for="sounds">
                 <button type="button" class="card-open" data-module="sounds">
                   <svg class="line-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
@@ -158,6 +157,7 @@
                   <span data-i18n="sound.about"></span>
                 </button>
               </div>
+              -->
               <div class="module" data-for="remap">
                 <button type="button" class="card-open" data-module="remap">
                   <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
@@ -351,6 +351,7 @@
             </details>
           </section>
 
+          <!-- Keyboard sounds: hidden for now.
           <section class="view" id="view-sounds" hidden>
             <header class="view-header">
               <div class="view-title">
@@ -415,6 +416,7 @@
               </div>
             </div>
           </section>
+          -->
 
           <section class="view" id="view-remap" hidden>
             <header class="view-header">
@@ -821,11 +823,14 @@
 
                 <details class="panel">
                   <summary><h2 data-i18n="general.look"></h2></summary>
-                  <div class="segmented" id="styles">
-                    <button type="button" class="lb-btn" data-style-choice="simple" data-i18n="general.styleSimple"></button>
-                    <button type="button" class="lb-btn" data-style-choice="sketch" data-i18n="general.styleSketch"></button>
-                    <button type="button" class="lb-btn" data-style-choice="codex" data-i18n="general.styleCodex"></button>
-                  </div>
+                  <label class="field" for="palette" data-i18n="general.palette"></label>
+                  <select id="palette" class="lb-input">
+                    <option value="default" data-i18n="general.paletteDefault"></option>
+                    <option value="absolutely">Absolutely</option>
+                    <option value="ayu">Ayu</option>
+                    <option value="catppuccin">Catppuccin</option>
+                    <option value="everforest">Everforest</option>
+                  </select>
                   <p class="field" data-i18n="general.accent"></p>
                   <div class="segmented">
                     <button type="button" class="swatch" data-accent-choice="ink" style="--swatch: var(--accent-ink)" data-i18n-label="general.accent.ink"></button>

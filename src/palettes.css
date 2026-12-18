@@ -1,0 +1,176 @@
+/* ==========================================================================
+   Colour themes
+   Each theme swaps the neutrals of the flat look and the "theme" accent
+   (the first swatch) in light and dark. The default theme has no block: its
+   values are in flat.css. Loaded after flat.css, same specificity, so it wins.
+   The same values are in lb-core/src/config.rs (`PALETTES`) for the native
+   drawings: change both together. Documented in DESIGN.md.
+   ========================================================================== */
+
+:root[data-palette="absolutely"] {
+  --lb-bg-canvas: #faf9f5;
+  --lb-bg-surface: #f0eee6;
+  --lb-bg-rail: #f0eee6;
+  --lb-bg-hover: #e8e6dc;
+  --lb-ink-primary: #141413;
+  --lb-ink-secondary: #6b6a64;
+  --lb-ink-tertiary: #9a988f;
+  --lb-ink-inverse: #ffffff;
+  --lb-line: #e5e3d8;
+  --lb-line-soft: #e5e3d8;
+  --lb-line-strong: #d6d3c6;
+  --lb-solid-bg: #141413;
+  --lb-solid-ink: #faf9f5;
+  --lb-solid-hover: #3d3d3c;
+  --lb-switch-off: #d6d3c6;
+  --lb-switch-knob: #ffffff;
+  --lb-switch-knob-on: #ffffff;
+  --accent-ink: #b5532f;
+}
+
+:root.dark[data-palette="absolutely"] {
+  --lb-bg-canvas: #262624;
+  --lb-bg-surface: #30302e;
+  --lb-bg-rail: #1f1e1d;
+  --lb-bg-hover: #3a3935;
+  --lb-ink-primary: #ece9e2;
+  --lb-ink-secondary: #a8a59b;
+  --lb-ink-tertiary: #7c7a72;
+  --lb-ink-inverse: #262624;
+  --lb-line: #3a3935;
+  --lb-line-soft: #3a3935;
+  --lb-line-strong: #4a4945;
+  --lb-solid-bg: #ece9e2;
+  --lb-solid-ink: #262624;
+  --lb-solid-hover: #c8c6c0;
+  --lb-switch-off: #4a4945;
+  --lb-switch-knob: #ece9e2;
+  --lb-switch-knob-on: #1f1e1d;
+  --accent-ink: #d97757;
+}
+
+:root[data-palette="ayu"] {
+  --lb-bg-canvas: #fcfcfc;
+  --lb-bg-surface: #f3f4f5;
+  --lb-bg-rail: #f3f4f5;
+  --lb-bg-hover: #e9ebee;
+  --lb-ink-primary: #5c6166;
+  --lb-ink-secondary: #6c6f74;
+  --lb-ink-tertiary: #8a9199;
+  --lb-ink-inverse: #ffffff;
+  --lb-line: #e7e8ea;
+  --lb-line-soft: #e7e8ea;
+  --lb-line-strong: #d5d8dc;
+  --lb-solid-bg: #5c6166;
+  --lb-solid-ink: #fcfcfc;
+  --lb-solid-hover: #797d81;
+  --lb-switch-off: #d5d8dc;
+  --lb-switch-knob: #ffffff;
+  --lb-switch-knob-on: #ffffff;
+  --accent-ink: #b85008;
+}
+
+:root.dark[data-palette="ayu"] {
+  --lb-bg-canvas: #0b0e14;
+  --lb-bg-surface: #131721;
+  --lb-bg-rail: #080a0f;
+  --lb-bg-hover: #1b1f29;
+  --lb-ink-primary: #bfbdb6;
+  --lb-ink-secondary: #8a9199;
+  --lb-ink-tertiary: #626a73;
+  --lb-ink-inverse: #0b0e14;
+  --lb-line: #1b1f29;
+  --lb-line-soft: #1b1f29;
+  --lb-line-strong: #2a303c;
+  --lb-solid-bg: #bfbdb6;
+  --lb-solid-ink: #0b0e14;
+  --lb-solid-hover: #9f9e99;
+  --lb-switch-off: #2a303c;
+  --lb-switch-knob: #bfbdb6;
+  --lb-switch-knob-on: #080a0f;
+  --accent-ink: #e6b450;
+}
+
+:root[data-palette="catppuccin"] {
+  --lb-bg-canvas: #eff1f5;
+  --lb-bg-surface: #e6e9ef;
+  --lb-bg-rail: #e6e9ef;
+  --lb-bg-hover: #dce0e8;
+  --lb-ink-primary: #4c4f69;
+  --lb-ink-secondary: #5c5f77;
+  --lb-ink-tertiary: #7c7f93;
+  --lb-ink-inverse: #ffffff;
+  --lb-line: #ccd0da;
+  --lb-line-soft: #ccd0da;
+  --lb-line-strong: #bcc0cc;
+  --lb-solid-bg: #4c4f69;
+  --lb-solid-ink: #eff1f5;
+  --lb-solid-hover: #696c82;
+  --lb-switch-off: #bcc0cc;
+  --lb-switch-knob: #ffffff;
+  --lb-switch-knob-on: #ffffff;
+  --accent-ink: #8839ef;
+}
+
+:root.dark[data-palette="catppuccin"] {
+  --lb-bg-canvas: #1e1e2e;
+  --lb-bg-surface: #2a2b3c;
+  --lb-bg-rail: #181825;
+  --lb-bg-hover: #313244;
+  --lb-ink-primary: #cdd6f4;
+  --lb-ink-secondary: #a6adc8;
+  --lb-ink-tertiary: #7f849c;
+  --lb-ink-inverse: #1e1e2e;
+  --lb-line: #313244;
+  --lb-line-soft: #313244;
+  --lb-line-strong: #45475a;
+  --lb-solid-bg: #cdd6f4;
+  --lb-solid-ink: #1e1e2e;
+  --lb-solid-hover: #aeb5d0;
+  --lb-switch-off: #45475a;
+  --lb-switch-knob: #cdd6f4;
+  --lb-switch-knob-on: #181825;
+  --accent-ink: #cba6f7;
+}
+
+:root[data-palette="everforest"] {
+  --lb-bg-canvas: #fffbef;
+  --lb-bg-surface: #f8f5e4;
+  --lb-bg-rail: #f2efdf;
+  --lb-bg-hover: #ede9d7;
+  --lb-ink-primary: #4b5961;
+  --lb-ink-secondary: #637076;
+  --lb-ink-tertiary: #8a948a;
+  --lb-ink-inverse: #ffffff;
+  --lb-line: #e8e5d5;
+  --lb-line-soft: #e8e5d5;
+  --lb-line-strong: #d8d9c2;
+  --lb-solid-bg: #4b5961;
+  --lb-solid-ink: #fffbef;
+  --lb-solid-hover: #6b767b;
+  --lb-switch-off: #d8d9c2;
+  --lb-switch-knob: #ffffff;
+  --lb-switch-knob-on: #ffffff;
+  --accent-ink: #657700;
+}
+
+:root.dark[data-palette="everforest"] {
+  --lb-bg-canvas: #2d353b;
+  --lb-bg-surface: #343f44;
+  --lb-bg-rail: #232a2e;
+  --lb-bg-hover: #3d484d;
+  --lb-ink-primary: #d3c6aa;
+  --lb-ink-secondary: #a5b1a8;
+  --lb-ink-tertiary: #859289;
+  --lb-ink-inverse: #2d353b;
+  --lb-line: #3d484d;
+  --lb-line-soft: #3d484d;
+  --lb-line-strong: #475258;
+  --lb-solid-bg: #d3c6aa;
+  --lb-solid-ink: #2d353b;
+  --lb-solid-hover: #b5ac96;
+  --lb-switch-off: #475258;
+  --lb-switch-knob: #d3c6aa;
+  --lb-switch-knob-on: #232a2e;
+  --accent-ink: #a7c080;
+}

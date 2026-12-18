@@ -26,13 +26,14 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- A softer, quieter design: hairline borders, layered shadows, rounded corners, system fonts. "Simple" is now the default style; "Sketch" stays available in Settings.
-- A third style, Codex: flat settings rows on a blue-grey base, in light and dark. The accent popup, the key display and the clipboard and launcher windows follow it.
+- A softer, quieter design: hairline borders, rounded corners, flat settings rows on a blue-grey base, system fonts, in light and dark. It is the only look: the style choice (Simple, Sketch) is gone.
+- Colour themes: Absolutely, Ayu, Catppuccin and Everforest, each in light and dark, chosen in Settings. The first accent swatch takes the colour of the theme. The accent popup, the key display and the clipboard and launcher windows follow it.
 - A new amber accent color.
 - Each accent color is checked for contrast in light and dark, and selected states no longer rely on color alone (check marks, bars, rings).
 - Support for increased contrast and Windows high contrast.
 - Hot Coffee module: keeps the computer awake, and optionally the screen on, while it is switched on. It can be toggled from its page or from the tray menu.
 - A Check for updates button in the settings.
+- The Sounds module is hidden for now: its page is gone from the menu and no keystroke sound plays.
 
 ### Fixes
 

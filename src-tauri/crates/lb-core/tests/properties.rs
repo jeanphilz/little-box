@@ -5,7 +5,7 @@ use lb_core::calc;
 use lb_core::config::{
     ACCENT_COLORS, CONFIG_VERSION, Config, DISPLAY_POSITIONS, MAX_AUTO_HIDE_SECS, MAX_DISPLAY_SECS,
     MAX_HOLD_MS, MAX_POPUP_SCALE, MAX_REMAP_KEYS, MAX_UI_SCALE, MIN_AUTO_HIDE_SECS,
-    MIN_DISPLAY_SECS, MIN_HOLD_MS, MIN_POPUP_SCALE, MIN_UI_SCALE, RemapRule, STYLES,
+    MIN_DISPLAY_SECS, MIN_HOLD_MS, MIN_POPUP_SCALE, MIN_UI_SCALE, PALETTES, RemapRule,
 };
 use lb_core::{keys, locale, picture, remap::Remapper, shortcut::Combo, sounds};
 use proptest::prelude::*;
@@ -43,7 +43,7 @@ proptest! {
     #[test]
     fn config_sanitized_always_enforces_bounds_and_invariants(
         language in ".*",
-        style in ".*",
+        palette in ".*",
         accent in ".*",
         ui_scale in any::<u32>(),
         hold_ms in any::<u32>(),
@@ -68,7 +68,7 @@ proptest! {
             ..Config::default()
         };
         cfg.general.language = language;
-        cfg.general.style = style;
+        cfg.general.palette = palette;
         cfg.general.accent = accent;
         cfg.general.ui_scale = ui_scale;
         cfg.accents.hold_ms = hold_ms;
@@ -95,7 +95,7 @@ proptest! {
             clean.general.language == locale::AUTO
                 || locale::SUPPORTED.contains(&clean.general.language.as_str())
         );
-        prop_assert!(STYLES.contains(&clean.general.style.as_str()));
+        prop_assert!(PALETTES.contains(&clean.general.palette.as_str()));
         prop_assert!(ACCENT_COLORS.contains(&clean.general.accent.as_str()));
         prop_assert!((MIN_UI_SCALE..=MAX_UI_SCALE).contains(&clean.general.ui_scale));
         prop_assert!((MIN_HOLD_MS..=MAX_HOLD_MS).contains(&clean.accents.hold_ms));
