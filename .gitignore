@@ -11,6 +11,8 @@ node_modules
 dist
 releases
 dist-ssr
+coverage
+junit.xml
 *.local
 
 # Editor directories and files

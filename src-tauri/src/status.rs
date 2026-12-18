@@ -121,11 +121,7 @@ fn now() -> u64 {
 }
 
 fn os_name() -> &'static str {
-    if cfg!(windows) {
-        "windows"
-    } else {
-        "linux"
-    }
+    if cfg!(windows) { "windows" } else { "linux" }
 }
 
 /// Website installer, or the Microsoft Store package. Linux is always the site.
@@ -296,11 +292,7 @@ pub fn note_enabled(app: &AppHandle, before: &Config, after: &Config) {
             before.clipboard.enabled,
             after.clipboard.enabled,
         ),
-        (
-            "launcher",
-            before.launcher.enabled,
-            after.launcher.enabled,
-        ),
+        ("launcher", before.launcher.enabled, after.launcher.enabled),
     ];
     for (feature, was, now_on) in flags {
         if !was && now_on {

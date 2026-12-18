@@ -6,7 +6,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check",
+    "lint:fix": "biome check --write",
+    "test": "vitest run",
+    "test:scripts": "node --test tests/scripts/*.test.mjs",
+    "verify:invariants": "node scripts/verify-invariants.mjs",
+    "build": "tsc --noEmit && vite build",
+    "build:bundle": "vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },
@@ -14,8 +21,11 @@
     "@tauri-apps/api": "^2"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@tauri-apps/cli": "^2",
+    "happy-dom": "^21.0.4",
+    "typescript": "~6.0.3",
     "vite": "^8.0.16",
-    "typescript": "~6.0.3"
+    "vitest": "^5.1.2"
   }
 }

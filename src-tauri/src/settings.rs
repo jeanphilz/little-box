@@ -15,7 +15,7 @@ use crate::{config_store, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date (ddmmyy).
-const VERSION_LABEL: &str = "0.2.7.091226";
+const VERSION_LABEL: &str = "0.3.0.181226";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -358,4 +358,16 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
         autolaunch.disable()
     };
     result.map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_theme_maps_all_variants() {
+        assert_eq!(window_theme(Theme::Auto), None);
+        assert_eq!(window_theme(Theme::Light), Some(tauri::Theme::Light));
+        assert_eq!(window_theme(Theme::Dark), Some(tauri::Theme::Dark));
+    }
 }

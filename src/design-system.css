@@ -1,154 +1,326 @@
 /* ==========================================================================
-   LITTLE BOX DESIGN SYSTEM
-   The default "soft" look and its tokens are documented in DESIGN.md and live in
-   styles.css. The values below are the "sketch" look (Notion monochrome × Odoo
-   grid × sketch imperfect), kept as an option and overridden by the soft look.
-   Optimized for Tauri (no heavy dependencies, native 60fps)
+   LITTLE BOX DESIGN SYSTEM: soft, quiet, minimal.
+   Native feel, no dependency, no web font.
+
+   Layers:
+     1. Tokens        colors, radii, shadows, type, motion (light and dark)
+     2. Accents       seven accents, each checked for contrast in both themes
+     3. Primitives    base, buttons, inputs
+     4. Sketch        the optional hand-drawn look (data-style="sketch")
+
+   Contrast (WCAG 2.2 AA): text 4.5:1, controls and focus ring 3:1.
+   Verified pairs are noted next to the tokens.
    ========================================================================== */
 
 :root {
-  /* Monochrome paper & ink palette */
-  --lb-bg-canvas: #fdfdfb;       /* Slightly warm paper white, Notion style */
-  --lb-bg-surface: #ffffff;      /* Tile / card background */
-  --lb-bg-rail: #f4f4f1;         /* Left side rail background */
-  --lb-bg-hover: #eaeae5;        /* Subtle hover */
+  color-scheme: light;
 
-  --lb-ink-primary: #141414;     /* Primary black ink */
-  --lb-ink-secondary: #5e5e5a;   /* Secondary text / labels */
-  --lb-ink-inverse: #ffffff;     /* Text on the active black background */
+  /* Surfaces: a warm neutral, one step apart each. */
+  --lb-bg-canvas: #f8f8f6;
+  --lb-bg-surface: #ffffff;
+  --lb-bg-rail: #f1f1ee;
+  --lb-bg-hover: #ebebe7;
+  --lb-bg-pressed: #e3e3de;
 
-  /* Strokes & hard shadows */
-  --lb-stroke-width: 1.75px;
-  --lb-shadow-hard: 3px 3px 0px var(--lb-ink-primary);
-  --lb-shadow-hover: 5px 5px 0px var(--lb-ink-primary);
+  /* Ink. Secondary on canvas 6.3:1, on surface 6.7:1, on rail 5.9:1. */
+  --lb-ink-primary: #1a1a1a;
+  --lb-ink-secondary: #5c5c57;
+  --lb-ink-inverse: #ffffff;
 
-  /* Asymmetric "handmade" curves (not too uniform) */
+  /* Lines. Hairline for structure, strong for controls (3:1 on surface). */
+  --lb-border: rgb(26 26 26 / 10%);
+  --lb-border-strong: #8c8c87;
+  --lb-line-soft: rgb(26 26 26 / 8%);
+  --lb-stroke-width: 1px;
+
+  /* Status. On surface 6.6:1 and 5.7:1. */
+  --lb-danger: #b42318;
+  --lb-success: #067647;
+
+  /* Radii. */
+  --lb-radius-xs: 6px;
+  --lb-radius-sm: 8px;
+  --lb-radius-md: 12px;
+  --lb-radius-lg: 16px;
+  --lb-radius-pill: 999px;
+  --lb-radius-sketch-a: var(--lb-radius-lg);
+  --lb-radius-sketch-b: var(--lb-radius-lg);
+  --lb-radius-sketch-c: var(--lb-radius-md);
+
+  /* Elevation: layered, low and diffuse. */
+  --lb-shadow-hard: 0 1px 2px rgb(20 20 20 / 5%), 0 4px 14px -6px rgb(20 20 20 / 8%);
+  --lb-shadow-hover: 0 2px 4px rgb(20 20 20 / 6%), 0 10px 24px -8px rgb(20 20 20 / 12%);
+  --lb-shadow-float: 0 24px 64px -16px rgb(20 20 20 / 28%), 0 0 0 1px rgb(20 20 20 / 6%);
+  --lb-scrim: rgb(20 20 20 / 40%);
+
+  /* Type. System fonts: the interface feels native on each OS. */
+  --lb-font: system-ui, "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue",
+    "Noto Sans", "Noto Sans Arabic", sans-serif;
+  --lb-font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+
+  /* Motion. */
+  --lb-ease: cubic-bezier(0.2, 0, 0, 1);
+  --lb-fast: 120ms;
+  --lb-base: 180ms;
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --lb-bg-canvas: #131315;
+  --lb-bg-surface: #1b1b1e;
+  --lb-bg-rail: #101012;
+  --lb-bg-hover: #26262a;
+  --lb-bg-pressed: #2f2f34;
+
+  /* Secondary on canvas 7.2:1, on surface 6.6:1. */
+  --lb-ink-primary: #f2f2ef;
+  --lb-ink-secondary: #a1a19b;
+  --lb-ink-inverse: #131315;
+
+  --lb-border: rgb(255 255 255 / 9%);
+  --lb-border-strong: #6b6b70;
+  --lb-line-soft: rgb(255 255 255 / 7%);
+
+  --lb-danger: #fda29b;
+  --lb-success: #6ce9a6;
+
+  --lb-shadow-hard: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 14px -6px rgb(0 0 0 / 40%);
+  --lb-shadow-hover: 0 2px 4px rgb(0 0 0 / 35%), 0 10px 24px -8px rgb(0 0 0 / 55%);
+  --lb-shadow-float: 0 24px 64px -16px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 8%);
+  --lb-scrim: rgb(0 0 0 / 60%);
+}
+
+/* ==========================================================================
+   2. ACCENTS
+   `--lb-accent` is a fill with `--lb-on-accent` text on it: 4.5:1 or more.
+   It is also a 3:1 ring or mark on the canvas. `--lb-accent-soft` is a quiet
+   tint for selected rows; text on it stays `--lb-ink-primary`.
+   ========================================================================== */
+
+:root {
+  --accent-ink: #1a1a1a;
+  --accent-blue: #2563eb;
+  --accent-green: #15803d;
+  --accent-red: #dc2626;
+  --accent-violet: #7c3aed;
+  --accent-orange: #c2410c;
+  --accent-amber: #a16207;
+
+  --on-accent: #ffffff;
+  --lb-accent: var(--accent-ink);
+  --lb-on-accent: var(--on-accent);
+}
+
+:root.dark {
+  --accent-ink: #ececea;
+  --accent-blue: #6ea8fe;
+  --accent-green: #4ade80;
+  --accent-red: #f87171;
+  --accent-violet: #a78bfa;
+  --accent-orange: #fb923c;
+  --accent-amber: #fbbf24;
+
+  --on-accent: #101012;
+}
+
+:root[data-accent="blue"] { --lb-accent: var(--accent-blue); }
+:root[data-accent="green"] { --lb-accent: var(--accent-green); }
+:root[data-accent="red"] { --lb-accent: var(--accent-red); }
+:root[data-accent="violet"] { --lb-accent: var(--accent-violet); }
+:root[data-accent="orange"] { --lb-accent: var(--accent-orange); }
+:root[data-accent="amber"] { --lb-accent: var(--accent-amber); }
+:root:not([data-accent]),
+:root[data-accent="ink"] { --lb-accent: var(--accent-ink); }
+
+:root {
+  --lb-accent-soft: color-mix(in srgb, var(--lb-accent) 11%, var(--lb-bg-surface));
+  --lb-accent-ring: color-mix(in srgb, var(--lb-accent) 28%, transparent);
+}
+
+/* ==========================================================================
+   3. PRIMITIVES
+   ========================================================================== */
+
+.lb-app {
+  background-color: var(--lb-bg-canvas);
+  color: var(--lb-ink-primary);
+  font-family: var(--lb-font);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.lb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0.4rem 0.95rem;
+  color: var(--lb-ink-primary);
+  font-size: 0.875rem;
+  font-weight: 550;
+  line-height: 1.25;
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-border-strong);
+  border-radius: var(--lb-radius-sm);
+  box-shadow: 0 1px 1px rgb(20 20 20 / 4%);
+  cursor: pointer;
+  transition:
+    background-color var(--lb-fast) var(--lb-ease),
+    border-color var(--lb-fast) var(--lb-ease),
+    box-shadow var(--lb-fast) var(--lb-ease),
+    transform var(--lb-fast) var(--lb-ease);
+}
+
+.lb-btn:hover {
+  background: var(--lb-bg-hover);
+}
+
+.lb-btn:active {
+  background: var(--lb-bg-pressed);
+  transform: scale(0.985);
+}
+
+.lb-btn-solid,
+.lb-btn-solid:hover {
+  color: var(--lb-on-accent);
+  background: var(--lb-accent);
+  border-color: var(--lb-accent);
+  box-shadow: none;
+}
+
+/* The solid button darkens on hover and press without changing its hue. */
+.lb-btn-solid:hover {
+  background: color-mix(in srgb, var(--lb-accent) 88%, var(--lb-ink-primary));
+}
+
+.lb-btn-solid:active {
+  background: color-mix(in srgb, var(--lb-accent) 78%, var(--lb-ink-primary));
+}
+
+.lb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lb-input {
+  min-height: 36px;
+  padding: 0.45rem 0.8rem;
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-surface);
+  border: var(--lb-stroke-width) solid var(--lb-border-strong);
+  border-radius: var(--lb-radius-sm);
+  outline: none;
+  user-select: text;
+  transition:
+    border-color var(--lb-fast) var(--lb-ease),
+    box-shadow var(--lb-fast) var(--lb-ease);
+}
+
+.lb-input:hover {
+  border-color: var(--lb-ink-secondary);
+}
+
+.lb-input:focus {
+  border-color: var(--lb-accent);
+  box-shadow: 0 0 0 3px var(--lb-accent-ring);
+}
+
+.lb-input::placeholder {
+  color: var(--lb-ink-secondary);
+  opacity: 0.85;
+}
+
+/* ==========================================================================
+   4. SKETCH: the optional hand-drawn look
+   Same tokens, other values: ink strokes, hard offset shadows, uneven
+   corners and a pencil filter. Everything else follows the tokens.
+   ========================================================================== */
+
+:root[data-style="sketch"] {
+  --lb-stroke-width: 2px;
+  --lb-border: var(--lb-ink-primary);
+  --lb-border-strong: var(--lb-ink-primary);
+  --lb-line-soft: color-mix(in srgb, var(--lb-ink-primary) 22%, transparent);
+  --lb-shadow-hard: 3px 3px 0 var(--lb-ink-primary);
+  --lb-shadow-hover: 5px 5px 0 var(--lb-ink-primary);
+  --lb-shadow-float: 6px 6px 0 var(--lb-ink-primary);
   --lb-radius-sketch-a: 14px 18px 13px 17px / 17px 13px 18px 14px;
   --lb-radius-sketch-b: 18px 13px 16px 14px / 14px 17px 13px 18px;
   --lb-radius-sketch-c: 13px 16px 18px 13px / 16px 14px 17px 14px;
 }
 
-.dark {
-  --lb-bg-canvas: #161616;
-  --lb-bg-surface: #1f1f1f;
-  --lb-bg-rail: #121212;
-  --lb-bg-hover: #2a2a2a;
-
-  --lb-ink-primary: #f2f2ef;
-  --lb-ink-secondary: #9a9a94;
-  --lb-ink-inverse: #141414;
-
-  --lb-shadow-hard: 3px 3px 0px #000000;
-  --lb-shadow-hover: 5px 5px 0px #000000;
+:root[data-style="sketch"].dark {
+  --lb-shadow-hard: 3px 3px 0 #000000;
+  --lb-shadow-hover: 5px 5px 0 #000000;
+  --lb-shadow-float: 6px 6px 0 #000000;
 }
 
-/* Tauri desktop base */
-.lb-app {
-  background-color: var(--lb-bg-canvas);
-  color: var(--lb-ink-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  user-select: none;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* ==========================================================================
-   1. PENCIL BORDERS & BLEED EFFECT (Non-uniform)
-   ========================================================================== */
-.lb-sketch-box {
-  background-color: var(--lb-bg-surface);
-  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
-  border-radius: var(--lb-radius-sketch-a);
-  box-shadow: var(--lb-shadow-hard);
-  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2),
-              box-shadow 0.14s ease,
-              background-color 0.14s ease;
-}
-
-/* Organic variation between tiles to avoid a robotic look */
-.lb-sketch-box:nth-child(3n + 1) { border-radius: var(--lb-radius-sketch-a); }
-.lb-sketch-box:nth-child(3n + 2) { border-radius: var(--lb-radius-sketch-b); transform: rotate(-0.4deg); }
-.lb-sketch-box:nth-child(3n + 3) { border-radius: var(--lb-radius-sketch-c); transform: rotate(0.35deg); }
-
-.lb-sketch-box:hover {
-  transform: translate(-2px, -2px) rotate(0deg);
-  box-shadow: var(--lb-shadow-hover);
-  filter: url(#lb-pencil-bleed); /* Applies the bleeding pencil stroke on hover */
-}
-
-.lb-sketch-box:active {
-  transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0px var(--lb-ink-primary);
-}
-
-/* Intermittent "bleed" effect on some marked elements */
-.lb-bleed-occasionally {
-  animation: lb-ink-wobble 7s infinite ease-in-out;
-}
-
-@keyframes lb-ink-wobble {
-  0%, 88%, 100% { filter: none; }
-  90%, 96% { filter: url(#lb-pencil-bleed); }
-}
-
-/* ==========================================================================
-   2. SQUARE ODOO TILES & LEFT RAIL TRANSITION
-   ========================================================================== */
-.lb-odoo-tile {
-  width: 96px;
-  height: 96px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.lb-odoo-tile.is-active {
-  background-color: var(--lb-ink-primary);
-  color: var(--lb-ink-inverse);
-}
-
-/* Compact mode when a feature is open (everything shifted to the left) */
-.lb-rail-mode .lb-odoo-tile {
-  width: 48px;
-  height: 48px;
-  box-shadow: 2px 2px 0px var(--lb-ink-primary);
-}
-
-/* Sketch-style buttons & inputs */
-.lb-btn {
-  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+:root[data-style="sketch"] .lb-btn {
   border-radius: 10px 14px 11px 13px / 13px 11px 14px 10px;
-  padding: 0.45rem 0.9rem;
-  font-weight: 600;
-  font-size: 0.85rem;
-  background: var(--lb-bg-surface);
-  color: var(--lb-ink-primary);
-  box-shadow: 2px 2px 0px var(--lb-ink-primary);
-  transition: all 0.12s ease;
+  box-shadow: 2px 2px 0 var(--lb-ink-primary);
+  font-weight: 650;
 }
 
-.lb-btn:hover {
+:root[data-style="sketch"] .lb-btn:hover {
   filter: url(#lb-pencil-bleed);
   transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0px var(--lb-ink-primary);
+  box-shadow: 3px 3px 0 var(--lb-ink-primary);
 }
 
-.lb-btn-solid {
+:root[data-style="sketch"] .lb-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--lb-ink-primary);
+}
+
+:root[data-style="sketch"] .lb-btn-solid {
   background: var(--lb-ink-primary);
+  border-color: var(--lb-ink-primary);
   color: var(--lb-ink-inverse);
 }
 
-.lb-input {
-  border: var(--lb-stroke-width) solid var(--lb-ink-primary);
+:root[data-style="sketch"] .lb-input {
   border-radius: 11px 9px 13px 10px / 10px 13px 9px 11px;
-  background: var(--lb-bg-surface);
-  color: var(--lb-ink-primary);
-  padding: 0.55rem 0.85rem;
-  outline: none;
-  user-select: text;
 }
 
-.lb-input:focus {
-  box-shadow: 3px 3px 0px var(--lb-ink-primary);
+:root[data-style="sketch"] .lb-input:focus {
+  box-shadow: 3px 3px 0 var(--lb-ink-primary);
   filter: url(#lb-pencil-bleed);
+}
+
+:root[data-style="sketch"] .module:nth-child(3n + 2),
+:root[data-style="sketch"] .panel:nth-of-type(3n + 2) {
+  border-radius: var(--lb-radius-sketch-b);
+  transform: rotate(-0.4deg);
+}
+
+:root[data-style="sketch"] .module:nth-child(3n + 3),
+:root[data-style="sketch"] .panel:nth-of-type(3n + 3) {
+  border-radius: var(--lb-radius-sketch-c);
+  transform: rotate(0.35deg);
+}
+
+:root[data-style="sketch"] .module:hover {
+  transform: translate(-2px, -2px) rotate(0deg);
+  box-shadow: var(--lb-shadow-hover);
+  filter: url(#lb-pencil-bleed);
+}
+
+:root[data-style="sketch"] .nav-item.is-active {
+  color: var(--lb-on-accent);
+  background: var(--lb-accent);
+  border-color: var(--lb-ink-primary);
+}
+
+:root[data-style="sketch"] .nav-item.is-active::before {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style="sketch"] .module:hover,
+  :root[data-style="sketch"] .lb-btn:hover {
+    filter: none;
+  }
 }

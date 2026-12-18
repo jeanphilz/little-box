@@ -1,0 +1,8 @@
+[profile.ci]
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 2 }
+status-level = "pass"
+final-status-level = "flaky"
+
+[profile.ci.junit]
+path = "junit.xml"

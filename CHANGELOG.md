@@ -26,16 +26,20 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- The soft look is the new default, with a rose accent. The hand-drawn look stays available as Sketch.
-- A third look, Codex: flat settings rows on a blue-grey base, light and dark. The accent popup, the key display and the clipboard and launcher windows follow it.
-- A new amber accent colour.
+- A softer, quieter design: hairline borders, layered shadows, rounded corners, system fonts. "Simple" is now the default style; "Sketch" stays available in Settings.
+- A third style, Codex: flat settings rows on a blue-grey base, in light and dark. The accent popup, the key display and the clipboard and launcher windows follow it.
+- A new amber accent color.
+- Each accent color is checked for contrast in light and dark, and selected states no longer rely on color alone (check marks, bars, rings).
+- Support for increased contrast and Windows high contrast.
 - Hot Coffee module: keeps the computer awake, and optionally the screen on, while it is switched on. It can be toggled from its page or from the tray menu.
 - A Check for updates button in the settings.
 
 ### Fixes
 
-- The accent popup now finds the text cursor in Chromium-based apps such as Notion. If it still cannot, it opens at the mouse pointer instead of the bottom of the window.
+- The accent popup finds the text cursor in Chromium-based apps such as Notion. If it still cannot, it opens at the mouse pointer instead of the bottom of the window.
 - The update window follows the system theme.
+- Contrast: green and red accents, and the disk map's media, programs and documents colors, now reach 4.5:1 for their text.
+- A single solid focus ring replaces the dashed one; screen readers read the accent color names in the chosen language.
 
 ## 0.2.7
 

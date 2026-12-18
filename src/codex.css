@@ -32,6 +32,8 @@
   --lb-radius-sketch-b: 14px;
   --lb-radius-sketch-c: 10px;
   --lb-float: 0 12px 32px rgb(20 24 32 / 14%);
+  --lb-shadow-hard: none;
+  --lb-shadow-hover: none;
 }
 
 :root.dark[data-style="codex"] {
@@ -53,6 +55,8 @@
   --lb-switch-knob: #c5c6c8;
   --lb-switch-knob-on: #0b0d12;
   --lb-float: 0 12px 32px rgb(0 0 0 / 55%);
+  --lb-shadow-hard: none;
+  --lb-shadow-hover: none;
 }
 
 /* ---------- Frame: the rail is the window, the content is an inset panel ---------- */
@@ -257,6 +261,11 @@
   background: var(--lb-bg-surface);
   border: 1px solid var(--lb-line);
   border-radius: var(--lb-radius-card);
+}
+
+:root[data-style="codex"] .module:hover {
+  border-color: var(--lb-line-strong);
+  transform: none;
 }
 
 :root[data-style="codex"] .card-open .line-icon,

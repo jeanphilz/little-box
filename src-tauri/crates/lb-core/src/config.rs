@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// 2: the soft look and the rose accent became the defaults.
-pub const CONFIG_VERSION: u32 = 2;
+pub const CONFIG_VERSION: u32 = 1;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
 pub const DEFAULT_HOLD_MS: u32 = 400;
@@ -11,10 +10,8 @@ pub const DEFAULT_AUTO_HIDE_SECS: u32 = 5;
 pub const MIN_POPUP_SCALE: u32 = 75;
 pub const MAX_POPUP_SCALE: u32 = 200;
 pub const DEFAULT_VOLUME: u32 = 50;
-pub const STYLES: [&str; 3] = ["soft", "sketch", "codex"];
-pub const ACCENT_COLORS: [&str; 8] = [
-    "rose", "ink", "blue", "green", "red", "violet", "orange", "amber",
-];
+pub const STYLES: [&str; 3] = ["simple", "sketch", "codex"];
+pub const ACCENT_COLORS: [&str; 7] = ["ink", "blue", "green", "red", "violet", "orange", "amber"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
@@ -244,7 +241,7 @@ pub struct GeneralConfig {
     /// `auto` (device language) or a code from `locale::SUPPORTED`.
     pub language: String,
     pub theme: Theme,
-    /// `soft` (default), `sketch` (hand-drawn lines) or `codex` (flat rows, blue-grey).
+    /// `simple` (soft, the default), `sketch` (hand-drawn lines) or `codex` (flat rows, blue-grey).
     pub style: String,
     /// Accent colour: a value of `ACCENT_COLORS`.
     pub accent: String,
@@ -271,16 +268,20 @@ impl GeneralConfig {
     /// Flat colour of the accent as `0xRRGGBB`, for the native drawings.
     pub fn accent_rgb(&self, dark: bool) -> u32 {
         match (self.accent.as_str(), dark) {
-            ("ink", false) => 0x1F1418,
-            ("ink", true) => 0xF4EEF0,
-            ("blue", _) => 0x2F6FED,
-            ("green", _) => 0x1F8A5B,
-            ("red", _) => 0xD3453D,
-            ("violet", _) => 0x7A52D1,
-            ("orange", _) => 0xE07B12,
-            ("amber", _) => 0xE5B551,
-            (_, false) => 0xE8265E,
-            (_, true) => 0xFF4F85,
+            ("blue", false) => 0x2563EB,
+            ("blue", true) => 0x6EA8FE,
+            ("green", false) => 0x15803D,
+            ("green", true) => 0x4ADE80,
+            ("red", false) => 0xDC2626,
+            ("red", true) => 0xF87171,
+            ("violet", false) => 0x7C3AED,
+            ("violet", true) => 0xA78BFA,
+            ("orange", false) => 0xC2410C,
+            ("orange", true) => 0xFB923C,
+            ("amber", false) => 0xA16207,
+            ("amber", true) => 0xFBBF24,
+            (_, false) => 0x1A1A1A,
+            (_, true) => 0xECECEA,
         }
     }
 }
@@ -374,15 +375,6 @@ impl AccentsConfig {
 impl Config {
     /// Brings read or received values back within their bounds.
     pub fn sanitized(mut self) -> Self {
-        // Files written before version 2 move once to the soft look; the former
-        // default accent (ink) and the old red become rose. Later choices are left
-        // alone.
-        if self.version < 2 {
-            self.general.style = STYLES[0].into();
-            if matches!(self.general.accent.as_str(), "ink" | "red") {
-                self.general.accent = ACCENT_COLORS[0].into();
-            }
-        }
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
         if !crate::locale::SUPPORTED.contains(&language.as_str()) {
@@ -599,19 +591,5 @@ mod tests {
         assert_eq!(config.accents.languages, ["de"]);
         assert_eq!(config.accents.excluded_apps, ["game.exe"]);
         assert_eq!(config.version, CONFIG_VERSION);
-    }
-
-    #[test]
-    fn an_old_file_moves_once_to_the_soft_look() {
-        let old = r#"{"version":1,"general":{"style":"sketch","accent":"ink"}}"#;
-        let config = serde_json::from_str::<Config>(old).unwrap().sanitized();
-        assert_eq!(config.general.style, "soft");
-        assert_eq!(config.general.accent, "rose");
-
-        // A choice made afterwards stays.
-        let chosen = r#"{"version":2,"general":{"style":"sketch","accent":"blue"}}"#;
-        let config = serde_json::from_str::<Config>(chosen).unwrap().sanitized();
-        assert_eq!(config.general.style, "sketch");
-        assert_eq!(config.general.accent, "blue");
     }
 }

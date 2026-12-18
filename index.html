@@ -822,20 +822,19 @@
                 <details class="panel">
                   <summary><h2 data-i18n="general.look"></h2></summary>
                   <div class="segmented" id="styles">
-                    <button type="button" class="lb-btn" data-style-choice="soft" data-i18n="general.styleSoft"></button>
+                    <button type="button" class="lb-btn" data-style-choice="simple" data-i18n="general.styleSimple"></button>
                     <button type="button" class="lb-btn" data-style-choice="sketch" data-i18n="general.styleSketch"></button>
                     <button type="button" class="lb-btn" data-style-choice="codex" data-i18n="general.styleCodex"></button>
                   </div>
                   <p class="field" data-i18n="general.accent"></p>
                   <div class="segmented">
-                    <button type="button" class="swatch" data-accent-choice="rose" style="--swatch: linear-gradient(135deg, #f0384a, #ec4c8f)" aria-label="rose"></button>
-                    <button type="button" class="swatch" data-accent-choice="ink" style="--swatch: var(--lb-ink-primary)" aria-label="ink"></button>
-                    <button type="button" class="swatch" data-accent-choice="blue" style="--swatch: #2f6fed" aria-label="blue"></button>
-                    <button type="button" class="swatch" data-accent-choice="green" style="--swatch: #1f8a5b" aria-label="green"></button>
-                    <button type="button" class="swatch" data-accent-choice="red" style="--swatch: #d3453d" aria-label="red"></button>
-                    <button type="button" class="swatch" data-accent-choice="violet" style="--swatch: #7a52d1" aria-label="violet"></button>
-                    <button type="button" class="swatch" data-accent-choice="orange" style="--swatch: #e07b12" aria-label="orange"></button>
-                    <button type="button" class="swatch" data-accent-choice="amber" style="--swatch: #e5b551" aria-label="amber"></button>
+                    <button type="button" class="swatch" data-accent-choice="ink" style="--swatch: var(--accent-ink)" data-i18n-label="general.accent.ink"></button>
+                    <button type="button" class="swatch" data-accent-choice="blue" style="--swatch: var(--accent-blue)" data-i18n-label="general.accent.blue"></button>
+                    <button type="button" class="swatch" data-accent-choice="green" style="--swatch: var(--accent-green)" data-i18n-label="general.accent.green"></button>
+                    <button type="button" class="swatch" data-accent-choice="red" style="--swatch: var(--accent-red)" data-i18n-label="general.accent.red"></button>
+                    <button type="button" class="swatch" data-accent-choice="violet" style="--swatch: var(--accent-violet)" data-i18n-label="general.accent.violet"></button>
+                    <button type="button" class="swatch" data-accent-choice="orange" style="--swatch: var(--accent-orange)" data-i18n-label="general.accent.orange"></button>
+                    <button type="button" class="swatch" data-accent-choice="amber" style="--swatch: var(--accent-amber)" data-i18n-label="general.accent.amber"></button>
                   </div>
                   <label class="field" for="ui-scale" data-i18n="general.scale"></label>
                   <div class="slider">

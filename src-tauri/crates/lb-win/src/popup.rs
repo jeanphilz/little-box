@@ -197,7 +197,7 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
                     dark: false,
                     soft: true,
                     codex: false,
-                    accent: 0xE8265E,
+                    accent: 0x1A1A1A,
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
                 let mut message = MSG::default();
@@ -488,19 +488,18 @@ pub(crate) struct Palette {
     pub(crate) soft: bool,
 }
 
+/// Text on an accent fill: the `--on-accent` of the design system.
+fn on_accent(dark: bool) -> u32 {
+    if dark { 0x101012 } else { 0xFFFFFF }
+}
+
 impl Palette {
     pub(crate) fn new(look: Appearance) -> Self {
         let accent = rgb(look.accent);
         // The Codex look keeps the soft shapes and swaps the neutrals for its
         // blue-greys (the values of src/codex.css).
         if look.soft && look.codex {
-            // Text on the accent: dark on a light accent such as amber.
-            let [red, green, blue] = [16, 8, 0].map(|shift| ((look.accent >> shift) & 0xFF) as f32);
-            let on_accent = if red * 0.299 + green * 0.587 + blue * 0.114 > 150.0 {
-                0x1A1405
-            } else {
-                0xFFFFFF
-            };
+            let on_accent = on_accent(look.dark);
             return if look.dark {
                 Self {
                     surface: rgb(0x161A21),
@@ -531,31 +530,32 @@ impl Palette {
                 }
             };
         }
+        // The simple look: the values of src/design-system.css.
         match (look.soft, look.dark) {
             (true, false) => Self {
-                surface: rgb(0xFCFCFC),
-                ink: rgb(0x1F1418),
-                secondary: rgb(0x6F6368),
-                inverse: rgb(0xFFFFFF),
+                surface: rgb(0xFFFFFF),
+                ink: rgb(0x1A1A1A),
+                secondary: rgb(0x5C5C57),
+                inverse: rgb(on_accent(false)),
                 shadow: D2D1_COLOR_F {
                     a: 0.14,
-                    ..rgb(0x1F1418)
+                    ..rgb(0x141414)
                 },
                 accent,
-                line: rgb(0xD6D0D3),
+                line: rgb(0xE2E2DF),
                 soft: true,
             },
             (true, true) => Self {
-                surface: rgb(0x1D1A1C),
-                ink: rgb(0xF4EEF0),
-                secondary: rgb(0xA3969C),
-                inverse: rgb(0x1A0A10),
+                surface: rgb(0x1B1B1E),
+                ink: rgb(0xF2F2EF),
+                secondary: rgb(0xA1A19B),
+                inverse: rgb(on_accent(true)),
                 shadow: D2D1_COLOR_F {
                     a: 0.45,
                     ..rgb(0x000000)
                 },
                 accent,
-                line: rgb(0x433D41),
+                line: rgb(0x34343A),
                 soft: true,
             },
             (false, true) => Self {

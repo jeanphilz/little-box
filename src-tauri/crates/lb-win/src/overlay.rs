@@ -670,7 +670,7 @@ mod tests {
                             dark,
                             soft: true,
                             codex: false,
-                            accent: 0xE8265E,
+                            accent: 0x1A1A1A,
                         },
                     )?;
                     let length = (size.cx * size.cy * 4) as usize;

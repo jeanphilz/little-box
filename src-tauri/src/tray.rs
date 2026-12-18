@@ -109,9 +109,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "keydisplay" => {
                 settings::change(app, |c| c.key_display.enabled = !c.key_display.enabled)
             }
-            "hotcoffee" => {
-                settings::change(app, |c| c.hot_coffee.enabled = !c.hot_coffee.enabled)
-            }
+            "hotcoffee" => settings::change(app, |c| c.hot_coffee.enabled = !c.hot_coffee.enabled),
             "profile" => memory::toggle_profile(app),
             "resume" => memory::resume_from_menu(app),
             "quit" => app.exit(0),
