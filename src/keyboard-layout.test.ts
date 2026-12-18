@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { invokeMock } = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: invokeMock,
+}));
+
+import { translate } from "./i18n";
+import {
+  CHARACTER_KEYS,
+  COMPACT_COLUMNS,
+  NUMPAD_COLUMNS,
+  PAGE_CODES,
+  ROWS,
+  keyLabel,
+  keyName,
+  keyboard,
+  knownKeys,
+  loadChars,
+} from "./keyboard-layout";
+import { state } from "./state";
+
+describe("keyboard-layout", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    translate("en");
+    state.platform = { os: "windows", wayland: false, command: "little-box" };
+  });
+
+  it.each([
+    { iso: false, numpad: false, maxCols: COMPACT_COLUMNS },
+    { iso: true, numpad: false, maxCols: COMPACT_COLUMNS },
+    { iso: false, numpad: true, maxCols: NUMPAD_COLUMNS },
+    { iso: true, numpad: true, maxCols: NUMPAD_COLUMNS },
+  ])(
+    "produces valid non-overlapping geometry for iso=$iso numpad=$numpad",
+    ({ iso, numpad, maxCols }) => {
+      const keys = keyboard(iso, numpad);
+      const seenIds = new Set<number>();
+
+      for (const key of keys) {
+        expect(key.w).toBeGreaterThan(0);
+        expect(key.h).toBeGreaterThan(0);
+        expect(key.x).toBeGreaterThanOrEqual(0);
+        expect(key.y).toBeGreaterThanOrEqual(0);
+        expect(key.x + key.w).toBeLessThanOrEqual(maxCols);
+        expect(key.y + key.h).toBeLessThanOrEqual(ROWS);
+        expect(seenIds.has(key.id)).toBe(false);
+        seenIds.add(key.id);
+      }
+
+      for (let i = 0; i < keys.length; i++) {
+        for (let j = i + 1; j < keys.length; j++) {
+          const a = keys[i];
+          const b = keys[j];
+          const overlapsX = a.x < b.x + b.w && b.x < a.x + a.w;
+          const overlapsY = a.y < b.y + b.h && b.y < a.y + a.h;
+          expect(overlapsX && overlapsY).toBe(false);
+        }
+      }
+    },
+  );
+
+  it("maps standard physical KeyboardEvent.code values to scancodes", () => {
+    expect(PAGE_CODES.Escape).toBe(0x01);
+    expect(PAGE_CODES.KeyA).toBe(0x1e);
+    expect(PAGE_CODES.Space).toBe(0x39);
+    expect(PAGE_CODES.ControlRight).toBe(0x11d);
+    expect(PAGE_CODES.MetaLeft).toBe(0x15b);
+    expect(PAGE_CODES.OSLeft).toBe(0x15b);
+  });
+
+  it("formats OS-specific labels, loaded chars, and side/numpad names", async () => {
+    expect(keyLabel(0x15b)).toBe("Win");
+    state.platform.os = "linux";
+    expect(keyLabel(0x15b)).toBe("Super");
+    expect(keyLabel(0x15c)).toBe("Super");
+    expect(keyLabel(0x999)).toBe("0x999");
+
+    invokeMock.mockResolvedValueOnce([
+      [0x1e, "a"],
+      [0x10, "é"],
+    ]);
+    await loadChars();
+
+    expect(invokeMock).toHaveBeenCalledWith("key_chars", { ids: CHARACTER_KEYS });
+    expect(keyLabel(0x1e)).toBe("A");
+    expect(keyLabel(0x10)).toBe("É");
+    expect(keyName(0x39)).toBe("Space");
+    expect(keyName(0x1d)).toBe("Ctrl (left)");
+    expect(keyName(0x11d)).toBe("Ctrl (right)");
+    expect(keyName(0x47)).toBe("7 (keypad)");
+  });
+
+  it("returns unique known keys including media keys", () => {
+    const keys = knownKeys();
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toContain(0x120);
+    expect(keys).toContain(0x01);
+  });
+});

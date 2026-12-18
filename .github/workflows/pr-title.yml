@@ -15,4 +15,4 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
-          printf '%s\n' "$TITLE" | grep -Eq '^(feat|fix|docs|chore|refactor|test)(\([A-Za-z0-9._/-]+\))?: .+'
+          grep -Eq '^(feat|fix|docs|chore|refactor|test|ci|build|perf)(\([A-Za-z0-9._/-]+\))?: .+' <<<"$TITLE"

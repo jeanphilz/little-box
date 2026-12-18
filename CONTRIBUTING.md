@@ -6,7 +6,7 @@ Work happens on a branch named `feat/…` or `fix/…`. `main` only moves throug
 pull request. The pull request title is the squash commit, and it follows
 [Conventional Commits](https://www.conventionalcommits.org/):
 
-`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`
+`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `build:`, `perf:`
 
 An optional scope in parentheses is allowed (`fix(clipboard): …`). The check
 named **PR title** rejects anything else. A local hook is not used: it can be
@@ -17,14 +17,27 @@ pull request, under `## Unreleased`.
 
 ## What CI runs
 
-On every pull request and on `main`:
+On pull requests, affected lanes run automatically based on changed paths (apply
+the `full-ci` label to force every lane). Pushes to `main` and `merge_group`
+runs always verify the full matrix:
 
-- `pnpm exec tsc --noEmit` and `pnpm build`
-- `cargo test --workspace` on Ubuntu (the Linux shell and the shared crates)
-- `cargo test --workspace` on Windows (the Windows shell and the shared crates)
+- **frontend**: `pnpm lint` (Biome), `pnpm typecheck`, `pnpm test` (Vitest),
+  `pnpm test:scripts`, `pnpm verify:invariants`, and `pnpm build:bundle`
+- **audit**: `cargo deny check`, `cargo machete`, `pnpm audit --audit-level=high`,
+  `actionlint`, `zizmor`, and `gitleaks`
+- **rust-core**: `cargo fmt --check`, `cargo clippy`, and `cargo nextest`
+  (unit + property tests) for `lb-core`
+- **rust-linux**: cached Linux deps + `mold` linker, `cargo fmt --check`,
+  `cargo clippy --workspace`, `cargo nextest run --workspace`, and X11 E2E tests
+  under Xvfb (`docker/x11-tests.sh`)
+- **rust-windows**: Defender exclusion, `cargo clippy --workspace`,
+  `cargo nextest run --workspace`, and `lb-win` examples compile check
+- **gate**: aggregates all lanes into a single required status check
 
-Both jobs are in [.github/workflows/ci.yml](.github/workflows/ci.yml). A pull
-request from a fork does not receive repository secrets.
+All CI jobs are in [.github/workflows/ci.yml](.github/workflows/ci.yml), and
+weekly CodeQL + supply-chain scans live in
+[.github/workflows/security.yml](.github/workflows/security.yml). A pull request
+from a fork does not receive repository secrets.
 
 ## Merging and tags
 
@@ -71,7 +84,7 @@ turn them on.
 On `main`:
 
 - require a pull request before merging
-- require the checks **CI / ubuntu**, **CI / windows** and **PR title / conventional**
+- require the checks **CI / gate** and **PR title / conventional**
 - block force pushes
 
 Restrict who can push tags matching `v*` to the maintainers. A tag from another
