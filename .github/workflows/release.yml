@@ -57,6 +57,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.0
       - run: pnpm install --frozen-lockfile
       - name: Build the installer
         shell: pwsh
@@ -96,6 +98,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.0
       - name: System libraries
         run: |
           sudo apt-get update
@@ -109,7 +113,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          if printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | grep -q 'untrusted comment'; then
+          if grep -q 'untrusted comment' <<<"$TAURI_SIGNING_PRIVATE_KEY"; then
             TAURI_SIGNING_PRIVATE_KEY="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | base64 -w 0)"
             export TAURI_SIGNING_PRIVATE_KEY
           fi
@@ -121,7 +125,7 @@ jobs:
           cp src-tauri/target/release/bundle/appimage/*.AppImage dist-release/
           cp src-tauri/target/release/bundle/appimage/*.sig dist-release/
           cp src-tauri/target/release/bundle/deb/*.deb dist-release/
-          test -n "$(ls dist-release/*.sig)"
+          grep -q . < <(find dist-release -maxdepth 1 -name '*.sig')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-packages
@@ -171,8 +175,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           windows_exe=$(basename windows/*.exe)
-          windows_sig=$(ls windows/*.sig | head -n 1)
+          windows_sig=$(find windows -maxdepth 1 -name '*.sig' | head -n 1)
           linux_image=$(basename linux/*.AppImage)
-          linux_sig=$(ls linux/*.AppImage.sig | head -n 1)
+          linux_sig=$(find linux -maxdepth 1 -name '*.AppImage.sig' | head -n 1)
           node scripts/publish-status.mjs notes/release-notes.json \
             "$windows_exe" "$windows_sig" "$linux_image" "$linux_sig"

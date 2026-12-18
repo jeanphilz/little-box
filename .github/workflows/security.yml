@@ -43,6 +43,8 @@ jobs:
           version: 1.0
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         if: matrix.language == 'rust'
+        with:
+          toolchain: 1.100.0
       - uses: github/codeql-action/init@6c5e0c29fc5fd9142d11e4ec66d615dd8aeeb0fc # v3
         with:
           languages: ${{ matrix.language }}
