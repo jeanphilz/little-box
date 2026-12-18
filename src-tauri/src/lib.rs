@@ -123,6 +123,7 @@ pub fn run() {
             status::record_feature,
             status::retry_status,
             status::install_update,
+            status::check_update,
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();

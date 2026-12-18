@@ -1,0 +1,377 @@
+/* ==========================================================================
+   Codex look
+   Flat settings rows on a blue-grey base, a neutral pill for the primary
+   action and an amber accent. Loaded after styles.css: every rule is scoped to
+   `data-style="codex"` and overrides the soft look at the same specificity.
+   Documented in DESIGN.md ("Codex look").
+   ========================================================================== */
+
+/* ---------- Tokens ---------- */
+
+:root[data-style="codex"] {
+  --lb-bg-canvas: #ffffff;
+  --lb-bg-surface: #f3f4f6;
+  --lb-bg-rail: #f6f7f9;
+  --lb-bg-hover: #eceef1;
+  --lb-ink-primary: #1a1c20;
+  --lb-ink-secondary: #6b7078;
+  --lb-ink-tertiary: #9aa0a8;
+  --lb-ink-inverse: #ffffff;
+  --lb-line: #e6e8ec;
+  --lb-line-soft: #e6e8ec;
+  --lb-line-strong: #d9dce1;
+  --lb-solid-bg: #1a1c20;
+  --lb-solid-ink: #f6f7f9;
+  --lb-solid-hover: #33363c;
+  --lb-switch-off: #d9dce1;
+  --lb-switch-knob: #ffffff;
+  --lb-switch-knob-on: #ffffff;
+  --lb-radius-card: 14px;
+  --lb-radius-field: 10px;
+  --lb-radius-sketch-a: 14px;
+  --lb-radius-sketch-b: 14px;
+  --lb-radius-sketch-c: 10px;
+  --lb-float: 0 12px 32px rgb(20 24 32 / 14%);
+}
+
+:root.dark[data-style="codex"] {
+  --lb-bg-canvas: #11141c;
+  --lb-bg-surface: #161a21;
+  --lb-bg-rail: #0f131b;
+  --lb-bg-hover: #1b1f24;
+  --lb-ink-primary: #c5c6c8;
+  --lb-ink-secondary: #84888b;
+  --lb-ink-tertiary: #66686c;
+  --lb-ink-inverse: #11141c;
+  --lb-line: #1b1e26;
+  --lb-line-soft: #1b1e26;
+  --lb-line-strong: #262a33;
+  --lb-solid-bg: #bfbeba;
+  --lb-solid-ink: #11141c;
+  --lb-solid-hover: #d2d1cd;
+  --lb-switch-off: #2a2e37;
+  --lb-switch-knob: #c5c6c8;
+  --lb-switch-knob-on: #0b0d12;
+  --lb-float: 0 12px 32px rgb(0 0 0 / 55%);
+}
+
+/* ---------- Frame: the rail is the window, the content is an inset panel ---------- */
+
+:root[data-style="codex"] body,
+:root[data-style="codex"] .lb-app {
+  background: var(--lb-bg-rail);
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, system-ui, sans-serif;
+  font-size: 14px;
+}
+
+:root[data-style="codex"] .menu {
+  width: 264px;
+  padding: 10px 8px;
+  border-inline-end: 0;
+}
+
+:root[data-style="codex"] .content {
+  margin: 6px 6px 6px 0;
+  padding: 28px 32px 40px;
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line);
+  border-radius: 16px;
+}
+
+/* One centred column, like a list of settings. The keyboard needs the room. */
+:root[data-style="codex"] .view {
+  max-width: 800px;
+  margin-inline: auto;
+}
+
+:root[data-style="codex"] .view:has(.keyboard-box),
+:root[data-style="codex"] #view-home {
+  max-width: 1100px;
+}
+
+:root[data-style="codex"] .columns,
+:root[data-style="codex"] .column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+}
+
+/* ---------- Menu ---------- */
+
+:root[data-style="codex"] .brand {
+  padding: 4px 10px 12px;
+}
+
+:root[data-style="codex"] .brand strong {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+:root[data-style="codex"] .nav-group {
+  gap: 2px;
+  margin-top: 12px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+:root[data-style="codex"] .nav-title {
+  padding: 6px 12px 4px;
+  color: var(--lb-ink-tertiary);
+  font-size: 0.93rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-style="codex"] .nav-item {
+  min-height: 32px;
+  padding: 5px 12px;
+  color: var(--lb-ink-primary);
+  font-size: 0.93rem;
+  font-weight: 400;
+  border-radius: var(--lb-radius-field);
+}
+
+:root[data-style="codex"] .nav-item:hover {
+  background: var(--lb-bg-hover);
+}
+
+:root[data-style="codex"] .nav-item.is-active {
+  color: var(--lb-ink-primary);
+  font-weight: 500;
+  background: var(--lb-bg-hover);
+}
+
+:root[data-style="codex"] .nav-item.is-active::before {
+  content: none;
+}
+
+:root[data-style="codex"] .nav-item .line-icon,
+:root[data-style="codex"] .nav-item .glyph,
+:root[data-style="codex"] .nav-item.is-active .line-icon,
+:root[data-style="codex"] .nav-item.is-active .glyph {
+  color: var(--lb-ink-secondary);
+}
+
+/* ---------- Page header ---------- */
+
+:root[data-style="codex"] .view-header {
+  margin-bottom: 28px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+:root[data-style="codex"] .title-icon {
+  display: none;
+}
+
+:root[data-style="codex"] h1 {
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-style="codex"] .view-header p {
+  color: var(--lb-ink-secondary);
+  font-size: 1rem;
+}
+
+:root[data-style="codex"] .badge-version,
+:root[data-style="codex"] .badge {
+  color: var(--lb-ink-secondary);
+  font-weight: 500;
+  border-color: var(--lb-line-strong);
+}
+
+:root[data-style="codex"] .badge-beta {
+  color: var(--lb-on-accent);
+  font-weight: 600;
+  background: var(--lb-accent);
+}
+
+/* ---------- Sections: a title, a hairline, then flat rows ---------- */
+
+:root[data-style="codex"] .panel,
+:root[data-style="codex"] details.panel {
+  margin-top: 0;
+  margin-bottom: 36px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-style="codex"] .panel > h2,
+:root[data-style="codex"] .panel > .line > h2,
+:root[data-style="codex"] details.panel > summary h2 {
+  color: var(--lb-ink-primary);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+:root[data-style="codex"] .panel > h2 {
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--lb-line);
+}
+
+:root[data-style="codex"] details.panel > summary,
+:root[data-style="codex"] details.panel[open] > summary {
+  min-height: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--lb-line);
+}
+
+:root[data-style="codex"] details.panel > summary::after {
+  border-color: var(--lb-ink-tertiary);
+}
+
+:root[data-style="codex"] .line {
+  min-height: 56px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--lb-line);
+}
+
+:root[data-style="codex"] .field {
+  margin: 0;
+  padding: 14px 0 8px;
+  color: var(--lb-ink-primary);
+  font-weight: 500;
+}
+
+:root[data-style="codex"] .hint,
+:root[data-style="codex"] .module-meta {
+  color: var(--lb-ink-secondary);
+  font-size: 0.93rem;
+}
+
+:root[data-style="codex"] .module-meta {
+  border-top: 0;
+}
+
+/* ---------- Home cards ---------- */
+
+:root[data-style="codex"] .module {
+  background: var(--lb-bg-surface);
+  border: 1px solid var(--lb-line);
+  border-radius: var(--lb-radius-card);
+}
+
+:root[data-style="codex"] .card-open .line-icon,
+:root[data-style="codex"] .card-open .glyph {
+  color: var(--lb-ink-secondary);
+}
+
+:root[data-style="codex"] .cards-title {
+  color: var(--lb-ink-primary);
+  font-weight: 500;
+}
+
+/* ---------- Buttons and fields ---------- */
+
+:root[data-style="codex"] .lb-btn {
+  min-height: 30px;
+  padding: 0.25rem 0.8rem;
+  color: var(--lb-ink-primary);
+  font-size: 0.93rem;
+  font-weight: 500;
+  background: var(--lb-bg-surface);
+  border: 1px solid var(--lb-line);
+  border-radius: var(--lb-radius-field);
+}
+
+:root[data-style="codex"] .lb-btn:hover:enabled {
+  background: var(--lb-bg-hover);
+}
+
+:root[data-style="codex"] .lb-app .lb-btn-solid {
+  color: var(--lb-solid-ink);
+  background: var(--lb-solid-bg);
+  border-color: transparent;
+  border-radius: var(--lb-radius-pill);
+}
+
+:root[data-style="codex"] .lb-app .lb-btn-solid:hover:enabled {
+  background: var(--lb-solid-hover);
+}
+
+:root[data-style="codex"] .lb-input {
+  min-height: 30px;
+  color: var(--lb-ink-primary);
+  font-size: 0.93rem;
+  background: var(--lb-bg-surface);
+  border: 1px solid var(--lb-line);
+  border-radius: var(--lb-radius-field);
+}
+
+:root[data-style="codex"] .lb-input:focus {
+  border-color: var(--lb-line-strong);
+  outline: 2px solid color-mix(in srgb, var(--lb-accent) 35%, transparent);
+}
+
+:root[data-style="codex"] .chips li,
+:root[data-style="codex"] .keycap,
+:root[data-style="codex"] .shown-key,
+:root[data-style="codex"] .place {
+  background: var(--lb-bg-surface);
+  border-color: var(--lb-line);
+}
+
+:root[data-style="codex"] .swatch {
+  border-color: var(--lb-line-strong);
+}
+
+/* ---------- Switch: 32 x 20, dark thumb on the accent ---------- */
+
+:root[data-style="codex"] .switch {
+  width: 32px;
+  height: 20px;
+  background: var(--lb-switch-off);
+}
+
+:root[data-style="codex"] .switch::before {
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 14px;
+  height: 14px;
+  background: var(--lb-switch-knob);
+}
+
+:root[data-style="codex"] .switch:checked {
+  background: var(--lb-accent);
+}
+
+:root[data-style="codex"] .switch:checked::before {
+  inset-inline-start: 15px;
+  background: var(--lb-switch-knob-on);
+}
+
+/* ---------- Dialogs ---------- */
+
+:root[data-style="codex"] #terms,
+:root[data-style="codex"] .confirm {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+}
+
+/* ---------- Floating windows (clipboard, launcher) ---------- */
+
+:root[data-style="codex"] body.popup {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+  border-radius: 14px;
+}
+
+:root[data-style="codex"] .result {
+  background: var(--lb-bg-surface);
+  border: 1px solid transparent;
+  border-radius: var(--lb-radius-field);
+}
+
+:root[data-style="codex"] .lb-app .result.is-selected {
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-hover);
+  border-color: var(--lb-line-strong);
+}

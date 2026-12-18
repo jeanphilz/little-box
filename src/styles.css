@@ -1298,19 +1298,46 @@ i.family {
   border-radius: 999px;
 }
 
-/* ---------- Customization: accent color ---------- */
+/* ---------- Customization: accent color ----------
+   The default accent is a red leaning pink (see DESIGN.md). Every other accent
+   derives its gradient, tint and strong tone from its flat colour. */
 
 :root,
 :root.dark {
-  --lb-accent: var(--lb-ink-primary);
-  --lb-on-accent: var(--lb-ink-inverse);
+  --lb-accent: #e8265e;
+  --lb-on-accent: #ffffff;
+  --lb-accent-gradient: linear-gradient(135deg, #f0384a, #ec4c8f);
+  --lb-accent-soft: #fde9f0;
+  --lb-accent-strong: #c8154c;
 }
 
+:root.dark {
+  --lb-accent: #ff4f85;
+  --lb-on-accent: #1a0a10;
+  --lb-accent-gradient: linear-gradient(135deg, #ff5a5f, #ff5fa2);
+  --lb-accent-soft: #3a1a27;
+  --lb-accent-strong: #ff6f9b;
+}
+
+:root[data-accent="ink"],
+:root[data-accent="blue"],
+:root[data-accent="green"],
+:root[data-accent="red"],
+:root[data-accent="violet"],
+:root[data-accent="orange"],
+:root[data-accent="amber"] {
+  --lb-accent-gradient: linear-gradient(var(--lb-accent), var(--lb-accent));
+  --lb-accent-soft: color-mix(in srgb, var(--lb-accent) 14%, var(--lb-bg-surface));
+  --lb-accent-strong: color-mix(in srgb, var(--lb-accent) 78%, #000000);
+}
+
+:root[data-accent="ink"] { --lb-accent: var(--lb-ink-primary); --lb-on-accent: var(--lb-ink-inverse); }
 :root[data-accent="blue"] { --lb-accent: #2f6fed; --lb-on-accent: #ffffff; }
 :root[data-accent="green"] { --lb-accent: #1f8a5b; --lb-on-accent: #ffffff; }
 :root[data-accent="red"] { --lb-accent: #d3453d; --lb-on-accent: #ffffff; }
 :root[data-accent="violet"] { --lb-accent: #7a52d1; --lb-on-accent: #ffffff; }
 :root[data-accent="orange"] { --lb-accent: #e07b12; --lb-on-accent: #141414; }
+:root[data-accent="amber"] { --lb-accent: #e5b551; --lb-on-accent: #1a1405; }
 
 input {
   accent-color: var(--lb-accent);
@@ -1439,57 +1466,412 @@ input {
   min-height: 42px;
 }
 
-/* ---------- Customization: simple style, without the sketch effect ---------- */
+/* ---------- Soft look (default) ----------
+   Quiet surfaces, one loud colour, no outline and no shadow. See DESIGN.md.
+   Everything here applies unless the sketch look is chosen. */
 
-:root[data-style="simple"] {
-  --lb-stroke-width: 1.5px;
-  --lb-line-soft: color-mix(in srgb, var(--lb-ink-primary) 18%, transparent);
-  --lb-line-strong: color-mix(in srgb, var(--lb-ink-primary) 55%, transparent);
+:root:not([data-style="sketch"]) {
+  --lb-bg-canvas: #fcfcfc;
+  --lb-bg-surface: #f5f4f4;
+  --lb-bg-rail: #f7f6f6;
+  --lb-bg-hover: #edebec;
+  --lb-ink-primary: #1f1418;
+  --lb-ink-secondary: #6f6368;
+  --lb-ink-inverse: #ffffff;
+  --lb-line: #e7e3e5;
+  --lb-line-soft: #e7e3e5;
+  --lb-line-strong: #d6d0d3;
+  --lb-stroke-width: 1px;
   --lb-shadow-hard: none;
   --lb-shadow-hover: none;
-  --lb-radius-sketch-a: 10px;
-  --lb-radius-sketch-b: 10px;
-  --lb-radius-sketch-c: 10px;
+  --lb-radius-card: 20px;
+  --lb-radius-field: 12px;
+  --lb-radius-pill: 999px;
+  --lb-radius-sketch-a: 20px;
+  --lb-radius-sketch-b: 20px;
+  --lb-radius-sketch-c: 12px;
+  --lb-float: 0 12px 32px rgb(31 20 24 / 14%);
+  --lb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-:root[data-style="simple"] .lb-app *,
-:root[data-style="simple"] .lb-app *:hover,
-:root[data-style="simple"] .lb-app *:focus {
+:root.dark:not([data-style="sketch"]) {
+  --lb-bg-canvas: #141214;
+  --lb-bg-surface: #1d1a1c;
+  --lb-bg-rail: #110f10;
+  --lb-bg-hover: #2a2629;
+  --lb-ink-primary: #f4eef0;
+  --lb-ink-secondary: #a3969c;
+  --lb-ink-inverse: #141214;
+  --lb-line: #2f2a2d;
+  --lb-line-soft: #2f2a2d;
+  --lb-line-strong: #433d41;
+  --lb-float: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+:root:not([data-style="sketch"]) .lb-app {
+  font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+:root:not([data-style="sketch"]) .lb-app *,
+:root:not([data-style="sketch"]) .lb-app *:hover,
+:root:not([data-style="sketch"]) .lb-app *:focus {
   filter: none;
   box-shadow: none;
 }
 
-:root[data-style="simple"] .lb-btn,
-:root[data-style="simple"] .lb-btn:hover,
-:root[data-style="simple"] .lb-input,
-:root[data-style="simple"] .nav-item,
-:root[data-style="simple"] .keycap:not(.is-pressed) {
+:root:not([data-style="sketch"]) h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+:root:not([data-style="sketch"]) h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+:root:not([data-style="sketch"]) :focus-visible {
+  outline: 2px solid var(--lb-accent);
+  outline-offset: 2px;
+}
+
+/* Menu */
+:root:not([data-style="sketch"]) .menu {
+  border-inline-end: 1px solid var(--lb-line);
+}
+
+:root:not([data-style="sketch"]) .brand strong {
+  font-weight: 700;
+}
+
+:root:not([data-style="sketch"]) .nav-group {
+  border-top: 1px solid var(--lb-line);
+}
+
+:root:not([data-style="sketch"]) .nav-title {
+  font-weight: 600;
+}
+
+:root:not([data-style="sketch"]) .nav-item {
+  position: relative;
+  font-weight: 500;
+  border: 0;
+  border-radius: var(--lb-radius-field);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+:root:not([data-style="sketch"]) .nav-item .line-icon,
+:root:not([data-style="sketch"]) .nav-item .glyph {
+  color: var(--lb-ink-secondary);
+}
+
+:root:not([data-style="sketch"]) .nav-item.is-active {
+  font-weight: 600;
+  color: var(--lb-accent-strong);
+  background: var(--lb-accent-soft);
+}
+
+:root:not([data-style="sketch"]) .nav-item.is-active .line-icon,
+:root:not([data-style="sketch"]) .nav-item.is-active .glyph {
+  color: var(--lb-accent);
+}
+
+:root:not([data-style="sketch"]) .nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--lb-accent-gradient);
+  border-radius: 3px;
+}
+
+/* Page header */
+:root:not([data-style="sketch"]) .view-header {
+  border-bottom: 1px solid var(--lb-line);
+}
+
+:root:not([data-style="sketch"]) .title-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--lb-accent);
+}
+
+:root:not([data-style="sketch"]) .badge-version,
+:root:not([data-style="sketch"]) .badge {
+  font-weight: 600;
+  color: var(--lb-ink-secondary);
+  border: 1px solid var(--lb-line-strong);
+}
+
+:root:not([data-style="sketch"]) .badge-beta {
+  font-weight: 600;
+  color: var(--lb-accent-strong);
+  background: var(--lb-accent-soft);
+  border: 0;
+}
+
+/* Cards */
+:root:not([data-style="sketch"]) .panel,
+:root:not([data-style="sketch"]) .module {
+  background: var(--lb-bg-surface);
+  border: 0;
+  border-radius: var(--lb-radius-card);
+}
+
+:root:not([data-style="sketch"]) .panel {
+  padding: 16px 20px;
+}
+
+:root:not([data-style="sketch"]) .panel > h2,
+:root:not([data-style="sketch"]) .panel > .line > h2,
+:root:not([data-style="sketch"]) details.panel > summary h2 {
+  color: var(--lb-ink-secondary);
+}
+
+:root:not([data-style="sketch"]) details.panel[open] > summary {
+  border-bottom: 1px solid var(--lb-line);
+}
+
+:root:not([data-style="sketch"]) details.panel > summary::after {
+  width: 7px;
+  height: 7px;
+  border-color: var(--lb-ink-secondary);
+  border-width: 0 1.75px 1.75px 0;
+}
+
+:root:not([data-style="sketch"]) .cards-title {
+  font-weight: 600;
+  color: var(--lb-ink-secondary);
+}
+
+:root:not([data-style="sketch"]) .card-open {
+  border-radius: var(--lb-radius-card) var(--lb-radius-card) 0 0;
+  transition: background-color 120ms ease;
+}
+
+:root:not([data-style="sketch"]) .card-open .line-icon,
+:root:not([data-style="sketch"]) .card-open .glyph {
+  color: var(--lb-accent);
+}
+
+:root:not([data-style="sketch"]) .card-open strong {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+:root:not([data-style="sketch"]) .card-open > span:last-child {
+  color: var(--lb-ink-secondary);
+  font-size: 0.85rem;
+}
+
+:root:not([data-style="sketch"]) .module-meta {
+  border-top: 1px solid var(--lb-line);
+}
+
+/* Buttons and fields */
+:root:not([data-style="sketch"]) .lb-btn {
+  padding: 0.4rem 1rem;
+  font-weight: 600;
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+  border-radius: var(--lb-radius-pill);
   transform: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+:root:not([data-style="sketch"]) .lb-btn:hover:enabled {
+  background: var(--lb-bg-hover);
+  transform: none;
+}
+
+:root:not([data-style="sketch"]) .lb-btn:disabled {
+  opacity: 0.5;
+}
+
+:root:not([data-style="sketch"]) .lb-app .lb-btn-solid {
+  color: var(--lb-on-accent);
+  background: var(--lb-accent-gradient);
+  border-color: transparent;
+}
+
+:root:not([data-style="sketch"]) .lb-app .lb-btn-solid:hover:enabled {
+  background: var(--lb-accent-strong);
+}
+
+:root:not([data-style="sketch"]) .lb-input {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+  border-radius: var(--lb-radius-field);
+}
+
+:root:not([data-style="sketch"]) .lb-input:focus {
+  border-color: var(--lb-accent);
+  outline: 2px solid color-mix(in srgb, var(--lb-accent) 30%, transparent);
+  outline-offset: 0;
+}
+
+:root:not([data-style="sketch"]) .icon-button {
+  border: 0;
+  border-radius: var(--lb-radius-field);
+}
+
+:root:not([data-style="sketch"]) .icon-button:hover:enabled {
+  border-color: transparent;
+}
+
+:root:not([data-style="sketch"]) .chips li {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+}
+
+:root:not([data-style="sketch"]) .error {
+  background: var(--lb-accent-soft);
+  border: 1px solid var(--lb-accent);
+  border-radius: var(--lb-radius-field);
+}
+
+:root:not([data-style="sketch"]) .swatch {
+  border: 1px solid var(--lb-line-strong);
+}
+
+:root:not([data-style="sketch"]) .swatch[aria-pressed="true"] {
+  outline: 2px solid var(--lb-ink-primary);
+}
+
+:root:not([data-style="sketch"]) .place {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line);
+  border-radius: var(--lb-radius-field);
+}
+
+:root:not([data-style="sketch"]) .screen-positions {
+  border: 1px solid var(--lb-line-strong);
+}
+
+:root:not([data-style="sketch"]) code.command {
+  border: 1px dashed var(--lb-line-strong);
+  border-radius: var(--lb-radius-field);
+}
+
+:root:not([data-style="sketch"]) input[type="file"]::file-selector-button {
+  margin-inline-end: 10px;
+  padding: 0.4rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--lb-ink-primary);
+  cursor: pointer;
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+  border-radius: var(--lb-radius-pill);
+}
+
+/* Switch */
+:root:not([data-style="sketch"]) .switch {
+  width: 44px;
+  background: var(--lb-line-strong);
+  border: 0;
+  transition: background-color 150ms ease;
+}
+
+:root:not([data-style="sketch"]) .switch::before {
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  background: #ffffff;
+  transition: inset-inline-start 150ms ease;
+}
+
+:root:not([data-style="sketch"]) .switch:checked {
+  background: var(--lb-accent-gradient);
+}
+
+:root:not([data-style="sketch"]) .switch:checked::before {
+  inset-inline-start: 21px;
+  background: #ffffff;
+}
+
+/* Keys */
+:root:not([data-style="sketch"]) .keycap {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
   border-radius: 8px;
 }
 
-:root[data-style="simple"] .lb-btn,
-:root[data-style="simple"] .lb-input,
-:root[data-style="simple"] .keycap:not(.is-pressed) {
-  border-color: var(--lb-line-strong);
+:root:not([data-style="sketch"]) .keycap.is-tested {
+  background: var(--lb-accent-soft);
+  border-color: color-mix(in srgb, var(--lb-accent) 45%, transparent);
 }
 
-:root[data-style="simple"] .lb-app .panel,
-:root[data-style="simple"] .lb-app .module {
-  border-color: var(--lb-line-strong);
-  box-shadow: 0 3px 0 var(--lb-line-soft);
-}
-
-:root[data-style="simple"] .menu {
-  border-inline-end-color: var(--lb-line-strong);
-}
-
-:root[data-style="simple"] .view-header {
-  border-bottom-color: var(--lb-line-strong);
-}
-
-:root[data-style="simple"] .nav-item.is-active {
+:root:not([data-style="sketch"]) .lb-app .keycap.is-pressed,
+:root:not([data-style="sketch"]) .lb-app .result.is-selected {
+  color: var(--lb-on-accent);
+  background: var(--lb-accent-gradient);
   border-color: transparent;
+}
+
+:root:not([data-style="sketch"]) .shown-key {
+  background: var(--lb-bg-canvas);
+  border: 1px solid var(--lb-line-strong);
+  border-radius: 14px;
+}
+
+/* Dialogs and floating windows */
+:root:not([data-style="sketch"]) #terms,
+:root:not([data-style="sketch"]) .confirm {
+  border: 0;
+  border-radius: var(--lb-radius-card);
+  box-shadow: var(--lb-float);
+}
+
+:root:not([data-style="sketch"]) body.popup {
+  border: 1px solid var(--lb-line-strong);
+}
+
+:root:not([data-style="sketch"]) .result {
+  border: 1px solid transparent;
+  border-radius: var(--lb-radius-field);
+}
+
+:root:not([data-style="sketch"]) .module.is-off .card-open > * {
+  opacity: 0.7;
+}
+
+/* Motion: a short fade and a slight rise, nothing else. */
+@keyframes lb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+:root:not([data-style="sketch"]) .view:not([hidden]) {
+  animation: lb-rise 200ms var(--lb-ease) both;
+}
+
+:root:not([data-style="sketch"]) .view:not([hidden]) .cards > .module {
+  animation: lb-rise 220ms var(--lb-ease) both;
+}
+
+:root:not([data-style="sketch"]) .cards > .module:nth-child(2) { animation-delay: 30ms; }
+:root:not([data-style="sketch"]) .cards > .module:nth-child(3) { animation-delay: 60ms; }
+:root:not([data-style="sketch"]) .cards > .module:nth-child(4) { animation-delay: 90ms; }
+:root:not([data-style="sketch"]) .cards > .module:nth-child(5) { animation-delay: 120ms; }
+:root:not([data-style="sketch"]) .cards > .module:nth-child(n + 6) { animation-delay: 150ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-style="sketch"]) .view:not([hidden]),
+  :root:not([data-style="sketch"]) .view:not([hidden]) .cards > .module {
+    animation: none;
+  }
+
+  :root:not([data-style="sketch"]) .switch,
+  :root:not([data-style="sketch"]) .switch::before {
+    transition: none;
+  }
 }
 
 /* ---------- Small windows ---------- */

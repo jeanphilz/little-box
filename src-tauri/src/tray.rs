@@ -18,6 +18,7 @@ struct Items {
     remap: CheckMenuItem<Wry>,
     /// Quick switch before typing something private.
     key_display: CheckMenuItem<Wry>,
+    hot_coffee: CheckMenuItem<Wry>,
     profile: CheckMenuItem<Wry>,
     resume: MenuItem<Wry>,
     quit: MenuItem<Wry>,
@@ -60,6 +61,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         config.key_display.enabled,
         None::<&str>,
     )?;
+    let hot_coffee = CheckMenuItem::with_id(
+        app,
+        "hotcoffee",
+        text.hot_coffee,
+        true,
+        config.hot_coffee.enabled,
+        None::<&str>,
+    )?;
     let profile = CheckMenuItem::with_id(app, "profile", text.profile, false, false, None::<&str>)?;
     let resume = MenuItem::with_id(app, "resume", text.resume, false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
@@ -70,6 +79,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     if cfg!(windows) {
         entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap, &key_display]);
     }
+    entries.push(&hot_coffee);
     entries.push(&above);
     if knows_foreground() {
         entries.push(&profile);
@@ -81,6 +91,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         accents,
         remap,
         key_display,
+        hot_coffee,
         profile,
         resume,
         quit,
@@ -97,6 +108,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "remap" => settings::change(app, |c| c.remap.enabled = !c.remap.enabled),
             "keydisplay" => {
                 settings::change(app, |c| c.key_display.enabled = !c.key_display.enabled)
+            }
+            "hotcoffee" => {
+                settings::change(app, |c| c.hot_coffee.enabled = !c.hot_coffee.enabled)
             }
             "profile" => memory::toggle_profile(app),
             "resume" => memory::resume_from_menu(app),
@@ -132,6 +146,8 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.remap.set_checked(config.remap.enabled);
     let _ = items.key_display.set_text(text.key_display);
     let _ = items.key_display.set_checked(config.key_display.enabled);
+    let _ = items.hot_coffee.set_text(text.hot_coffee);
+    let _ = items.hot_coffee.set_checked(config.hot_coffee.enabled);
     let _ = items.quit.set_text(text.quit);
     refresh_memory(app);
 }

@@ -1,5 +1,8 @@
 /* ==========================================================================
-   LITTLE BOX DESIGN SYSTEM — Notion Monochrome × Odoo Grid × Sketch Imperfect
+   LITTLE BOX DESIGN SYSTEM
+   The default "soft" look and its tokens are documented in DESIGN.md and live in
+   styles.css. The values below are the "sketch" look (Notion monochrome × Odoo
+   grid × sketch imperfect), kept as an option and overridden by the soft look.
    Optimized for Tauri (no heavy dependencies, native 60fps)
    ========================================================================== */
 

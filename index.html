@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="stylesheet" href="/src/design-system.css" />
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/codex.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>little-box</title>
     <script type="module" src="/src/main.ts"></script>
@@ -26,6 +27,7 @@
       <symbol id="i-launcher" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></symbol>
       <symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 13h16M13 5v8M17.5 16h.01M14.5 16h.01" /></symbol>
       <symbol id="i-memory" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9.5 7V3.5M14.5 7V3.5M9.5 20.5V17M14.5 20.5V17M7 9.5H3.5M7 14.5H3.5M20.5 9.5H17M20.5 14.5H17" /></symbol>
+      <symbol id="i-hotcoffee" viewBox="0 0 24 24"><path d="M5 10h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 11.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5c-.8 1 .8 1.8 0 3M12 3.5c-.8 1 .8 1.8 0 3" /></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.5h10V18H3z" /></symbol>
       <symbol id="i-reveal" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8M17 14v5H5V7h5" /></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6" /></symbol>
@@ -92,6 +94,10 @@
           <button type="button" class="nav-item" data-module="memory" data-i18n-label="memory.title">
             <svg class="line-icon" aria-hidden="true"><use href="#i-memory" /></svg>
             <span data-i18n="memory.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="hotcoffee" data-i18n-label="hotcoffee.title">
+            <svg class="line-icon" aria-hidden="true"><use href="#i-hotcoffee" /></svg>
+            <span data-i18n="hotcoffee.title"></span>
           </button>
         </div>
 
@@ -202,12 +208,20 @@
                   <span data-i18n="memory.about"></span>
                 </button>
               </div>
+              <div class="module" data-for="hotcoffee">
+                <button type="button" class="card-open" data-module="hotcoffee">
+                  <svg class="line-icon" aria-hidden="true"><use href="#i-hotcoffee" /></svg>
+                  <strong data-i18n="hotcoffee.title"></strong>
+                  <span data-i18n="hotcoffee.about"></span>
+                </button>
+              </div>
             </div>
           </section>
 
           <section class="view" id="view-accents" hidden>
             <header class="view-header">
               <div class="view-title">
+                <span class="glyph title-icon" aria-hidden="true">é</span>
                 <h1 data-i18n="accents.title"></h1>
                 <input id="enabled" type="checkbox" class="switch" role="switch" data-i18n-label="accents.enabled" />
               </div>
@@ -297,7 +311,8 @@
 
           <section class="view" id="view-keytest" hidden>
             <header class="view-header">
-              <div class="view-title"><h1 data-i18n="keytest.title"></h1></div>
+              <div class="view-title"><svg class="line-icon title-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
+                <h1 data-i18n="keytest.title"></h1></div>
               <p data-i18n="keytest.about"></p>
               <p class="hint" data-i18n="keytest.hint"></p>
             </header>
@@ -339,6 +354,7 @@
           <section class="view" id="view-sounds" hidden>
             <header class="view-header">
               <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
                 <h1 data-i18n="sound.title"></h1>
                 <input id="sound-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="sound.enabled" />
               </div>
@@ -403,6 +419,7 @@
           <section class="view" id="view-remap" hidden>
             <header class="view-header">
               <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-remap" /></svg>
                 <h1 data-i18n="remap.title"></h1>
                 <input id="remap-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="remap.enabled" />
               </div>
@@ -449,6 +466,7 @@
           <section class="view" id="view-keydisplay" hidden>
             <header class="view-header">
               <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-keydisplay" /></svg>
                 <h1 data-i18n="keydisplay.title"></h1>
                 <input id="keydisplay-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="keydisplay.enabled" />
               </div>
@@ -515,6 +533,7 @@
           <section class="view" id="view-clipboard" hidden>
             <header class="view-header">
               <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
                 <h1 data-i18n="clipboard.title"></h1>
                 <input id="clipboard-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
               </div>
@@ -563,6 +582,7 @@
           <section class="view" id="view-launcher" hidden>
             <header class="view-header">
               <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
                 <h1 data-i18n="launcher.title"></h1>
                 <input id="launcher-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
               </div>
@@ -609,7 +629,8 @@
 
           <section class="view" id="view-disk" hidden>
             <header class="view-header">
-              <div class="view-title"><h1 data-i18n="disk.title"></h1></div>
+              <div class="view-title"><svg class="line-icon title-icon" aria-hidden="true"><use href="#i-disk" /></svg>
+                <h1 data-i18n="disk.title"></h1></div>
               <p data-i18n="disk.about"></p>
               <p class="hint" data-i18n="disk.hint"></p>
             </header>
@@ -684,7 +705,8 @@
 
           <section class="view" id="view-memory" hidden>
             <header class="view-header">
-              <div class="view-title"><h1 data-i18n="memory.title"></h1></div>
+              <div class="view-title"><svg class="line-icon title-icon" aria-hidden="true"><use href="#i-memory" /></svg>
+                <h1 data-i18n="memory.title"></h1></div>
               <p data-i18n="memory.about"></p>
               <p class="hint" data-i18n="memory.hint"></p>
               <p class="hint" data-session="wayland" data-i18n="memory.wayland" hidden></p>
@@ -734,9 +756,40 @@
             </details>
           </section>
 
+          <section class="view" id="view-hotcoffee" hidden>
+            <header class="view-header">
+              <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-hotcoffee" /></svg>
+                <h1 data-i18n="hotcoffee.title"></h1>
+                <input id="hotcoffee-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="hotcoffee.enabled" />
+              </div>
+              <p data-i18n="hotcoffee.about"></p>
+              <p class="hint" data-i18n="hotcoffee.hint"></p>
+            </header>
+
+            <div class="columns">
+              <div class="column">
+                <section class="panel">
+                  <h2 data-i18n="hotcoffee.options"></h2>
+                  <label class="line">
+                    <span data-i18n="hotcoffee.display"></span>
+                    <input id="hotcoffee-display" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="hotcoffee.displayHint"></p>
+                  <p class="hint" id="hotcoffee-state" role="status" aria-live="polite"></p>
+                </section>
+                <section class="panel">
+                  <h2 data-i18n="hotcoffee.limits"></h2>
+                  <p class="hint" data-i18n="hotcoffee.limitsText"></p>
+                </section>
+              </div>
+            </div>
+          </section>
+
           <section class="view" id="view-general" hidden>
             <header class="view-header">
               <div class="view-title">
+                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-general" /></svg>
                 <h1 data-i18n="general.title"></h1>
                 <span class="app-version badge-version" dir="ltr"></span>
                 <span class="badge-beta" hidden></span>
@@ -769,17 +822,20 @@
                 <details class="panel">
                   <summary><h2 data-i18n="general.look"></h2></summary>
                   <div class="segmented" id="styles">
+                    <button type="button" class="lb-btn" data-style-choice="soft" data-i18n="general.styleSoft"></button>
                     <button type="button" class="lb-btn" data-style-choice="sketch" data-i18n="general.styleSketch"></button>
-                    <button type="button" class="lb-btn" data-style-choice="simple" data-i18n="general.styleSimple"></button>
+                    <button type="button" class="lb-btn" data-style-choice="codex" data-i18n="general.styleCodex"></button>
                   </div>
                   <p class="field" data-i18n="general.accent"></p>
                   <div class="segmented">
+                    <button type="button" class="swatch" data-accent-choice="rose" style="--swatch: linear-gradient(135deg, #f0384a, #ec4c8f)" aria-label="rose"></button>
                     <button type="button" class="swatch" data-accent-choice="ink" style="--swatch: var(--lb-ink-primary)" aria-label="ink"></button>
                     <button type="button" class="swatch" data-accent-choice="blue" style="--swatch: #2f6fed" aria-label="blue"></button>
                     <button type="button" class="swatch" data-accent-choice="green" style="--swatch: #1f8a5b" aria-label="green"></button>
                     <button type="button" class="swatch" data-accent-choice="red" style="--swatch: #d3453d" aria-label="red"></button>
                     <button type="button" class="swatch" data-accent-choice="violet" style="--swatch: #7a52d1" aria-label="violet"></button>
                     <button type="button" class="swatch" data-accent-choice="orange" style="--swatch: #e07b12" aria-label="orange"></button>
+                    <button type="button" class="swatch" data-accent-choice="amber" style="--swatch: #e5b551" aria-label="amber"></button>
                   </div>
                   <label class="field" for="ui-scale" data-i18n="general.scale"></label>
                   <div class="slider">
@@ -828,6 +884,11 @@
                   <summary><h2 data-i18n="general.about"></h2></summary>
                   <p>little-box <span class="app-version" dir="ltr"></span> <span class="badge-beta" hidden></span></p>
                   <p class="hint" data-i18n="general.license"></p>
+                  <div class="line">
+                    <button type="button" class="lb-btn" id="update-check" data-i18n="update.check"></button>
+                    <button type="button" class="lb-btn lb-btn-solid" id="update-install" data-i18n="status.install" hidden></button>
+                  </div>
+                  <p class="hint" id="update-status" role="status" aria-live="polite" hidden></p>
                 </details>
               </div>
             </div>

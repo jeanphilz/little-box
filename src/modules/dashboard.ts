@@ -70,6 +70,12 @@ const cards: Record<string, Card> = {
     title: "memory.title",
     detail: () => t("dashboard.onDemand"),
   },
+  hotcoffee: {
+    title: "hotcoffee.title",
+    toggle: () => state.config.hotCoffee,
+    detail: () =>
+      t(state.config.hotCoffee.keepDisplay ? "hotcoffee.detailDisplay" : "hotcoffee.detailSystem"),
+  },
 };
 
 export function initDashboard() {

@@ -1,7 +1,31 @@
 //! Platform-specific functions.
 
+use std::sync::{Mutex, PoisonError};
+
 use lb_core::config::Config;
 use lb_core::shortcut::Combo;
+
+#[cfg(windows)]
+use lb_win::Awake as Inner;
+
+#[cfg(target_os = "linux")]
+use lb_linux::Awake as Inner;
+
+/// Hot Coffee: keeps the computer awake while it is on.
+pub struct Awake(Mutex<Inner>);
+
+impl Awake {
+    pub fn new() -> Self {
+        Self(Mutex::new(Inner::new()))
+    }
+
+    pub fn apply(&self, config: &lb_core::config::HotCoffeeConfig) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .set(config.enabled, config.keep_display);
+    }
+}
 
 #[cfg(windows)]
 mod platform {
@@ -58,7 +82,12 @@ mod platform {
 
     impl Keyboard {
         pub fn start(config: Config) -> Result<Self, String> {
-            lb_win::Engine::start(config, lb_win::Options::default())
+            // Debug builds only: lets an automated demo type into the hook.
+            let options = lb_win::Options {
+                accept_injected: cfg!(debug_assertions)
+                    && std::env::var_os("LITTLE_BOX_ACCEPT_INJECTED").is_some(),
+            };
+            lb_win::Engine::start(config, options)
                 .map(Self)
                 .map_err(|error| error.to_string())
         }

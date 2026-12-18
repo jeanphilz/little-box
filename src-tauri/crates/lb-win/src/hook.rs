@@ -465,6 +465,9 @@ impl Context {
                 Look {
                     zoom: display.scale as f32 / 100.0,
                     theme: self.config.general.theme,
+                    soft: self.config.general.is_soft(),
+                    codex: self.config.general.is_codex(),
+                    accent: self.config.general.accent_rgb(self.dark_theme()),
                     position: display.position.clone(),
                     hide_after_ms: display.duration_secs * 1000,
                 },
@@ -520,6 +523,9 @@ impl Context {
                 let style = Style {
                     zoom: self.config.accents.popup_scale as f32 / 100.0,
                     theme: self.config.general.theme,
+                    soft: self.config.general.is_soft(),
+                    codex: self.config.general.is_codex(),
+                    accent: self.config.general.accent_rgb(self.dark_theme()),
                 };
                 self.popup.show(variants, style);
             }
@@ -707,6 +713,15 @@ fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
 }
 
 impl Context {
+    /// Whether the native drawings use the dark theme right now.
+    fn dark_theme(&self) -> bool {
+        match self.config.general.theme {
+            lb_core::config::Theme::Auto => popup::system_uses_dark_theme(),
+            lb_core::config::Theme::Light => false,
+            lb_core::config::Theme::Dark => true,
+        }
+    }
+
     fn play_sound(&mut self, key: u32, pressed: bool) {
         if !self.sound_on || keys::is_altgr_control(key) {
             return;

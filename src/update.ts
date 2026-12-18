@@ -2,6 +2,12 @@ import { listen } from "@tauri-apps/api/event";
 
 import { showRequiredUpdate } from "./modules/status";
 
+// This window never loads the settings: follow the system theme.
+const dark = window.matchMedia("(prefers-color-scheme: dark)");
+const follow = () => document.documentElement.classList.toggle("dark", dark.matches);
+follow();
+dark.addEventListener("change", follow);
+
 showRequiredUpdate().catch(() => {});
 listen("status-changed", () => {
   showRequiredUpdate().catch(() => {});

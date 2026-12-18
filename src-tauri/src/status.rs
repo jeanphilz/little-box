@@ -610,6 +610,49 @@ pub async fn retry_status(app: AppHandle) -> StatusView {
     status_view(app)
 }
 
+/// Result of the "Check for updates" button.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheck {
+    /// `upToDate`, `available`, `dev`, `store` or `error`.
+    pub state: &'static str,
+    /// The version that can be installed (`available`), else the running one.
+    pub version: String,
+}
+
+fn checked(state: &'static str, version: &str) -> UpdateCheck {
+    UpdateCheck {
+        state,
+        version: version.into(),
+    }
+}
+
+/// Asks the updater itself, so the answer is the one `install_update` will act
+/// on, and refreshes the announcement (banner, required update) on the way.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> UpdateCheck {
+    if !active() {
+        return checked("dev", VERSION);
+    }
+    if is_store_package() {
+        // The Store updates its own packages.
+        return checked("store", VERSION);
+    }
+    let background = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || tick(&background)).await;
+    let Ok(updater) = app.updater() else {
+        return checked("error", VERSION);
+    };
+    match updater.check().await {
+        Ok(Some(update)) => checked("available", &update.version),
+        Ok(None) => checked("upToDate", VERSION),
+        Err(error) => {
+            eprintln!("update check: {error}");
+            checked("error", VERSION)
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
     if !active() {

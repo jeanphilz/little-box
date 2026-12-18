@@ -20,6 +20,23 @@ version. It can be changed later on the status service.
 
 - None yet.
 
+## 0.3.0
+
+<!-- status force="false" min="0.0.0" message="" beta="true" -->
+
+### Features
+
+- The soft look is the new default, with a rose accent. The hand-drawn look stays available as Sketch.
+- A third look, Codex: flat settings rows on a blue-grey base, light and dark. The accent popup, the key display and the clipboard and launcher windows follow it.
+- A new amber accent colour.
+- Hot Coffee module: keeps the computer awake, and optionally the screen on, while it is switched on. It can be toggled from its page or from the tray menu.
+- A Check for updates button in the settings.
+
+### Fixes
+
+- The accent popup now finds the text cursor in Chromium-based apps such as Notion. If it still cannot, it opens at the mouse pointer instead of the bottom of the window.
+- The update window follows the system theme.
+
 ## 0.2.7
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

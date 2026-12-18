@@ -6,6 +6,7 @@
 #![cfg(windows)]
 
 mod audio;
+mod awake;
 mod caret;
 mod desktop;
 mod files;
@@ -19,6 +20,7 @@ mod popup;
 mod process;
 mod winsettings;
 
+pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
     cursor_area, open_target, paste_into, reveal,
