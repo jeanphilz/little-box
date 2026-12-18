@@ -2,6 +2,8 @@
 //! because each family of applications only supports some of them.
 
 use std::ffi::c_void;
+use std::thread::sleep;
+use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -17,12 +19,19 @@ use windows::Win32::UI::Accessibility::{
     TextUnit_Character, UIA_TextPattern2Id, UIA_TextPatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, OBJID_CARET,
+    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
+    OBJID_CARET,
 };
 use windows::core::{BOOL, Interface};
 
 /// Maximum time given to an application to answer.
 const UIA_TIMEOUT_MS: u32 = 100;
+
+/// Chromium and Electron build their accessibility tree when they are first
+/// asked about it, so the first answer is empty. Asking again a moment later
+/// finds the cursor.
+const CHROMIUM_RETRIES: u32 = 2;
+const CHROMIUM_RETRY_DELAY: Duration = Duration::from_millis(120);
 
 /// Finds the text cursor. Must be called from a thread where COM is
 /// initialized.
@@ -33,6 +42,22 @@ pub struct CaretFinder {
 
 impl CaretFinder {
     pub fn find(&mut self) -> Option<RECT> {
+        if let Some(rect) = self.find_once() {
+            return Some(rect);
+        }
+        if !is_chromium(unsafe { GetForegroundWindow() }) {
+            return None;
+        }
+        for _ in 0..CHROMIUM_RETRIES {
+            sleep(CHROMIUM_RETRY_DELAY);
+            if let Some(rect) = self.find_once() {
+                return Some(rect);
+            }
+        }
+        None
+    }
+
+    fn find_once(&mut self) -> Option<RECT> {
         let window = unsafe { GetForegroundWindow() };
         if window.is_invalid() {
             return None;
@@ -89,6 +114,13 @@ impl CaretFinder {
             range_rect(&selection.GetElement(0).ok()?)
         }
     }
+}
+
+/// Window of a Chromium-based application (Chrome, Edge, Electron apps).
+fn is_chromium(window: HWND) -> bool {
+    let mut name = [0u16; 64];
+    let length = unsafe { GetClassNameW(window, &mut name) };
+    length > 0 && String::from_utf16_lossy(&name[..length as usize]).starts_with("Chrome_WidgetWin")
 }
 
 /// System caret: classic Win32 applications.

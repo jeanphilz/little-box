@@ -84,6 +84,7 @@ describe("hotkeyField", () => {
       clipboard: { enabled: true, hotkey: [0x38, 0x2a, 0x2f], maxItems: 50, images: true },
       launcher: { enabled: true, hotkey: [0x1d, 0x38, 0x39], folders: [], minimized: true },
       memory: { apps: [], services: [] },
+      hotCoffee: { enabled: false, keepDisplay: true },
     };
   });
 

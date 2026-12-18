@@ -6,6 +6,7 @@
 #![cfg(target_os = "linux")]
 
 mod apps;
+mod awake;
 mod desktop;
 mod files;
 mod memory;
@@ -13,6 +14,7 @@ mod session;
 mod x11;
 
 pub use apps::{Application, applications, user_folders};
+pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
     activate_window, cursor_area, key_chars, open_target, paste_into, reveal,

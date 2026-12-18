@@ -31,8 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
 
 use crate::popup::{
-    Corners, Palette, on_bitmap, rect, renderer, sketch, system_uses_dark_theme, text_format,
-    update_layered,
+    Appearance, Corners, Palette, on_bitmap, rect, renderer, sketch, system_uses_dark_theme,
+    text_format, update_layered,
 };
 
 // Dimensions in device-independent pixels (96 DPI).
@@ -54,6 +54,9 @@ const SCREEN_MARGIN: f32 = 56.0;
 const HALO: f32 = 1.75;
 
 const CAP_CORNERS: Corners = ([11.0, 13.0, 10.0, 12.0], [12.0, 10.0, 13.0, 11.0]);
+/// Soft look: even corners and a faint shadow.
+const SOFT_CAP_CORNERS: Corners = ([14.0; 4], [14.0; 4]);
+const SOFT_SHADOW: f32 = 1.5;
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const HIDE_TIMER: usize = 1;
@@ -64,6 +67,13 @@ pub struct Look {
     /// 1.0: normal size.
     pub zoom: f32,
     pub theme: Theme,
+    /// The soft look (default) rather than the hand-drawn one.
+    pub soft: bool,
+    /// The Codex look: its own neutrals, drawn with the soft shapes.
+    pub codex: bool,
+    /// Flat accent colour, `0xRRGGBB`; unused by the keycaps for now but kept with
+    /// the look so both native drawings are built the same way.
+    pub accent: u32,
     /// A value of `lb_core::config::DISPLAY_POSITIONS`.
     pub position: String,
     pub hide_after_ms: u32,
@@ -394,13 +404,26 @@ impl Painter {
         let size = drawing_size(width, scale);
         let position = place(&look.position, work, size, margin);
         on_bitmap(size, |dc, _| {
-            self.draw(dc, size, scale, &placed, is_dark(look.theme))?;
+            let appearance = Appearance {
+                dark: is_dark(look.theme),
+                soft: look.soft,
+                codex: look.codex,
+                accent: look.accent,
+            };
+            self.draw(dc, size, scale, &placed, appearance)?;
             update_layered(window, position, size, dc)
         })
     }
 
-    fn draw(&self, dc: HDC, size: SIZE, scale: f32, placed: &[Placed], dark: bool) -> Result<()> {
-        let palette = Palette::new(dark);
+    fn draw(
+        &self,
+        dc: HDC,
+        size: SIZE,
+        scale: f32,
+        placed: &[Placed],
+        look: Appearance,
+    ) -> Result<()> {
+        let palette = Palette::new(look);
         unsafe {
             let bounds = RECT {
                 left: 0,
@@ -418,26 +441,37 @@ impl Painter {
             let surface = target.CreateSolidColorBrush(&palette.surface, None)?;
             let ink = target.CreateSolidColorBrush(&palette.ink, None)?;
             let shadow = target.CreateSolidColorBrush(&palette.shadow, None)?;
+            let line = target.CreateSolidColorBrush(&palette.line, None)?;
+            let soft = palette.soft;
+            let (corners, offset) = if soft {
+                (SOFT_CAP_CORNERS, SOFT_SHADOW)
+            } else {
+                (CAP_CORNERS, SHADOW)
+            };
 
             for item in placed {
                 let left = MARGIN + item.left;
                 let area = rect(left, MARGIN, left + item.width, MARGIN + CAP_HEIGHT);
                 match &item.piece {
                     Piece::Cap(label) => {
-                        let outline = sketch(&self.factory, area, CAP_CORNERS)?;
+                        let outline = sketch(&self.factory, area, corners)?;
                         let below = sketch(
                             &self.factory,
                             rect(
-                                area.left + SHADOW,
-                                area.top + SHADOW,
-                                area.right + SHADOW,
-                                area.bottom + SHADOW,
+                                area.left + offset,
+                                area.top + offset,
+                                area.right + offset,
+                                area.bottom + offset,
                             ),
-                            CAP_CORNERS,
+                            corners,
                         )?;
                         target.FillGeometry(&below, &shadow, None);
                         target.FillGeometry(&outline, &surface, None);
-                        target.DrawGeometry(&outline, &ink, STROKE, None);
+                        if soft {
+                            target.DrawGeometry(&outline, &line, 1.0, None);
+                        } else {
+                            target.DrawGeometry(&outline, &ink, STROKE, None);
+                        }
                         self.text(label, &self.label, area, &ink);
                     }
                     // No keycap behind these two: only an outline around the
@@ -627,7 +661,18 @@ mod tests {
                 let (placed, width) = painter.arrange(&groups, 2000.0).unwrap();
                 let size = drawing_size(width, scale);
                 on_bitmap(size, |dc, bits| {
-                    painter.draw(dc, size, scale, &placed, dark)?;
+                    painter.draw(
+                        dc,
+                        size,
+                        scale,
+                        &placed,
+                        Appearance {
+                            dark,
+                            soft: true,
+                            codex: false,
+                            accent: 0x1A1A1A,
+                        },
+                    )?;
                     let length = (size.cx * size.cy * 4) as usize;
                     let pixels = unsafe { std::slice::from_raw_parts(bits, length) };
                     // Width, height, then premultiplied BGRA rows.

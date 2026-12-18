@@ -1,6 +1,6 @@
 # little-box
 
-**Version 0.2.7.091226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
+**Version 0.3.0.181226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
 
 A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
 without their resource use.

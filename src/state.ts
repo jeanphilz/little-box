@@ -65,6 +65,10 @@ export interface Config {
     apps: string[];
     services: string[];
   };
+  hotCoffee: {
+    enabled: boolean;
+    keepDisplay: boolean;
+  };
 }
 
 /** What differs from one system to another. */

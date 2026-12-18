@@ -4,7 +4,7 @@
 
    Layers:
      1. Tokens        colors, radii, shadows, type, motion (light and dark)
-     2. Accents       six accents, each checked for contrast in both themes
+     2. Accents       seven accents, each checked for contrast in both themes
      3. Primitives    base, buttons, inputs
      4. Sketch        the optional hand-drawn look (data-style="sketch")
 
@@ -105,6 +105,7 @@
   --accent-red: #dc2626;
   --accent-violet: #7c3aed;
   --accent-orange: #c2410c;
+  --accent-amber: #a16207;
 
   --on-accent: #ffffff;
   --lb-accent: var(--accent-ink);
@@ -118,6 +119,7 @@
   --accent-red: #f87171;
   --accent-violet: #a78bfa;
   --accent-orange: #fb923c;
+  --accent-amber: #fbbf24;
 
   --on-accent: #101012;
 }
@@ -127,6 +129,7 @@
 :root[data-accent="red"] { --lb-accent: var(--accent-red); }
 :root[data-accent="violet"] { --lb-accent: var(--accent-violet); }
 :root[data-accent="orange"] { --lb-accent: var(--accent-orange); }
+:root[data-accent="amber"] { --lb-accent: var(--accent-amber); }
 :root:not([data-accent]),
 :root[data-accent="ink"] { --lb-accent: var(--accent-ink); }
 

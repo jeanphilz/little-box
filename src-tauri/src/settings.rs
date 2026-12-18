@@ -15,7 +15,7 @@ use crate::{config_store, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date (ddmmyy).
-const VERSION_LABEL: &str = "0.2.7.091226";
+const VERSION_LABEL: &str = "0.3.0.181226";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -30,6 +30,7 @@ pub struct AppState {
     path: PathBuf,
     config: Mutex<Config>,
     keyboard: Result<Keyboard, String>,
+    awake: engine::Awake,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -43,10 +44,13 @@ impl AppState {
         if let (Ok(keyboard), Some(samples)) = (&keyboard, config_store::load_sound(&path)) {
             keyboard.set_custom_sound(samples);
         }
+        let awake = engine::Awake::new();
+        awake.apply(&config.hot_coffee);
         Self {
             path,
             config: Mutex::new(config),
             keyboard,
+            awake,
         }
     }
 
@@ -75,6 +79,7 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     if let Ok(keyboard) = &state.keyboard {
         keyboard.set_config(config.clone());
     }
+    state.awake.apply(&config.hot_coffee);
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
     app.set_theme(window_theme(config.general.theme));

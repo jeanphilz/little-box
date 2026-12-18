@@ -65,6 +65,12 @@ pub struct Style {
     /// 1.0: normal size.
     pub zoom: f32,
     pub theme: Theme,
+    /// The soft look (default) rather than the hand-drawn one.
+    pub soft: bool,
+    /// The Codex look: its own neutrals, drawn with the soft shapes.
+    pub codex: bool,
+    /// Flat accent colour, `0xRRGGBB` (light or dark variant, as chosen).
+    pub accent: u32,
 }
 
 /// Mouse action on the popup.
@@ -161,6 +167,9 @@ struct Popup {
     /// Screen pixels per drawing unit: DPI and chosen size.
     scale: f32,
     dark: bool,
+    soft: bool,
+    codex: bool,
+    accent: u32,
 }
 
 thread_local! {
@@ -186,6 +195,9 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
                     size: SIZE::default(),
                     scale: 1.0,
                     dark: false,
+                    soft: true,
+                    codex: false,
+                    accent: 0x1A1A1A,
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
                 let mut message = MSG::default();
@@ -306,6 +318,9 @@ impl Popup {
             Theme::Light => false,
             Theme::Dark => true,
         };
+        self.soft = style.soft;
+        self.codex = style.codex;
+        self.accent = style.accent;
         self.place(style.zoom);
         self.paint();
         unsafe {
@@ -340,9 +355,10 @@ impl Popup {
     }
 
     /// Computes size and position: above the text cursor, otherwise below it;
-    /// failing a cursor, at the bottom of the active window.
+    /// failing a cursor, at the mouse pointer when it is over the active
+    /// window, and at the bottom of that window otherwise.
     fn place(&mut self, zoom: f32) {
-        let caret = self.caret.find();
+        let caret = self.caret.find().or_else(pointer_in_foreground);
         let anchor = caret.unwrap_or_else(foreground_bottom);
         unsafe {
             let monitor = MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST);
@@ -403,6 +419,32 @@ impl Popup {
     }
 }
 
+/// The mouse pointer as a small rectangle, if it is over the active window:
+/// where the user is most likely working when no text cursor can be found.
+fn pointer_in_foreground() -> Option<RECT> {
+    let mut point = POINT::default();
+    let mut window = RECT::default();
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_invalid()
+            || GetCursorPos(&mut point).is_err()
+            || GetWindowRect(foreground, &mut window).is_err()
+        {
+            return None;
+        }
+    }
+    let inside = point.x >= window.left
+        && point.x < window.right
+        && point.y >= window.top
+        && point.y < window.bottom;
+    inside.then_some(RECT {
+        left: point.x,
+        top: point.y,
+        right: point.x + 1,
+        bottom: point.y + 20,
+    })
+}
+
 fn foreground_bottom() -> RECT {
     let mut rect = RECT::default();
     unsafe {
@@ -422,33 +464,120 @@ struct Painter {
     number: IDWriteTextFormat,
 }
 
-/// "Paper and ink" colors of the design system.
+/// How the native drawings look: theme, look and accent (see DESIGN.md).
+#[derive(Clone, Copy)]
+pub(crate) struct Appearance {
+    pub(crate) dark: bool,
+    pub(crate) soft: bool,
+    pub(crate) codex: bool,
+    pub(crate) accent: u32,
+}
+
+/// Colors of the design system: "paper and ink" for the sketch look, the quiet
+/// neutrals and the accent for the soft one.
 pub(crate) struct Palette {
     pub(crate) surface: D2D1_COLOR_F,
     pub(crate) ink: D2D1_COLOR_F,
     secondary: D2D1_COLOR_F,
     inverse: D2D1_COLOR_F,
     pub(crate) shadow: D2D1_COLOR_F,
+    /// Fill of the selected item.
+    pub(crate) accent: D2D1_COLOR_F,
+    /// Thin outline of the soft look.
+    pub(crate) line: D2D1_COLOR_F,
+    pub(crate) soft: bool,
+}
+
+/// Text on an accent fill: the `--on-accent` of the design system.
+fn on_accent(dark: bool) -> u32 {
+    if dark { 0x101012 } else { 0xFFFFFF }
 }
 
 impl Palette {
-    pub(crate) fn new(dark: bool) -> Self {
-        if dark {
-            Self {
+    pub(crate) fn new(look: Appearance) -> Self {
+        let accent = rgb(look.accent);
+        // The Codex look keeps the soft shapes and swaps the neutrals for its
+        // blue-greys (the values of src/codex.css).
+        if look.soft && look.codex {
+            let on_accent = on_accent(look.dark);
+            return if look.dark {
+                Self {
+                    surface: rgb(0x161A21),
+                    ink: rgb(0xC5C6C8),
+                    secondary: rgb(0x84888B),
+                    inverse: rgb(on_accent),
+                    shadow: D2D1_COLOR_F {
+                        a: 0.55,
+                        ..rgb(0x000000)
+                    },
+                    accent,
+                    line: rgb(0x262A33),
+                    soft: true,
+                }
+            } else {
+                Self {
+                    surface: rgb(0xF3F4F6),
+                    ink: rgb(0x1A1C20),
+                    secondary: rgb(0x6B7078),
+                    inverse: rgb(on_accent),
+                    shadow: D2D1_COLOR_F {
+                        a: 0.14,
+                        ..rgb(0x141820)
+                    },
+                    accent,
+                    line: rgb(0xD9DCE1),
+                    soft: true,
+                }
+            };
+        }
+        // The simple look: the values of src/design-system.css.
+        match (look.soft, look.dark) {
+            (true, false) => Self {
+                surface: rgb(0xFFFFFF),
+                ink: rgb(0x1A1A1A),
+                secondary: rgb(0x5C5C57),
+                inverse: rgb(on_accent(false)),
+                shadow: D2D1_COLOR_F {
+                    a: 0.14,
+                    ..rgb(0x141414)
+                },
+                accent,
+                line: rgb(0xE2E2DF),
+                soft: true,
+            },
+            (true, true) => Self {
+                surface: rgb(0x1B1B1E),
+                ink: rgb(0xF2F2EF),
+                secondary: rgb(0xA1A19B),
+                inverse: rgb(on_accent(true)),
+                shadow: D2D1_COLOR_F {
+                    a: 0.45,
+                    ..rgb(0x000000)
+                },
+                accent,
+                line: rgb(0x34343A),
+                soft: true,
+            },
+            (false, true) => Self {
                 surface: rgb(0x1F1F1F),
                 ink: rgb(0xF2F2EF),
                 secondary: rgb(0x9A9A94),
                 inverse: rgb(0x141414),
                 shadow: rgb(0x000000),
-            }
-        } else {
-            Self {
+                accent: rgb(0xF2F2EF),
+                line: rgb(0xF2F2EF),
+                soft: false,
+            },
+            (false, false) => Self {
                 surface: rgb(0xFFFFFF),
                 ink: rgb(0x141414),
                 secondary: rgb(0x5E5E5A),
                 inverse: rgb(0xFFFFFF),
                 shadow: rgb(0x141414),
-            }
+                accent: rgb(0x141414),
+                line: rgb(0x141414),
+                soft: false,
+            },
         }
     }
 }
@@ -459,6 +588,10 @@ pub(crate) type Corners = ([f32; 4], [f32; 4]);
 // Very rounded: the container is almost capsule-shaped.
 const PANEL_CORNERS: Corners = ([28.0, 30.0, 27.0, 29.0], [29.0, 27.0, 30.0, 28.0]);
 const CELL_CORNERS: Corners = ([18.0, 17.0, 18.0, 17.0], [18.0, 17.0, 18.0, 17.0]);
+// Soft look: even corners.
+const SOFT_PANEL_CORNERS: Corners = ([26.0; 4], [26.0; 4]);
+const SOFT_CELL_CORNERS: Corners = ([16.0; 4], [16.0; 4]);
+const SOFT_SHADOW: f32 = 2.0;
 
 impl Painter {
     fn new() -> Result<Self> {
@@ -483,18 +616,30 @@ impl Painter {
     }
 
     fn draw(&self, dc: HDC, popup: &Popup) -> Result<()> {
-        let palette = Palette::new(popup.dark);
+        let palette = Palette::new(Appearance {
+            dark: popup.dark,
+            soft: popup.soft,
+            codex: popup.codex,
+            accent: popup.accent,
+        });
+        let soft = palette.soft;
+        let (panel_corners, cell_corners) = if soft {
+            (SOFT_PANEL_CORNERS, SOFT_CELL_CORNERS)
+        } else {
+            (PANEL_CORNERS, CELL_CORNERS)
+        };
+        let offset = if soft { SOFT_SHADOW } else { SHADOW };
         let width = popup.width();
         let panel = rect(MARGIN, MARGIN, MARGIN + width, MARGIN + HEIGHT);
-        let outline = self.sketch(panel, PANEL_CORNERS)?;
+        let outline = self.sketch(panel, panel_corners)?;
         let shadow = self.sketch(
             rect(
-                panel.left + SHADOW,
-                panel.top + SHADOW,
-                panel.right + SHADOW,
-                panel.bottom + SHADOW,
+                panel.left + offset,
+                panel.top + offset,
+                panel.right + offset,
+                panel.bottom + offset,
             ),
-            PANEL_CORNERS,
+            panel_corners,
         )?;
 
         unsafe {
@@ -516,10 +661,17 @@ impl Painter {
             let secondary = target.CreateSolidColorBrush(&palette.secondary, None)?;
             let inverse = target.CreateSolidColorBrush(&palette.inverse, None)?;
             let hard_shadow = target.CreateSolidColorBrush(&palette.shadow, None)?;
+            let accent = target.CreateSolidColorBrush(&palette.accent, None)?;
+            let line = target.CreateSolidColorBrush(&palette.line, None)?;
 
             target.FillGeometry(&shadow, &hard_shadow, None);
             target.FillGeometry(&outline, &surface, None);
-            target.DrawGeometry(&outline, &ink, STROKE, None);
+            target.DrawGeometry(
+                &outline,
+                if soft { &line } else { &ink },
+                if soft { 1.0 } else { STROKE },
+                None,
+            );
 
             for (index, &variant) in popup.variants.iter().enumerate() {
                 let left = MARGIN + PADDING + CELL_WIDTH * index as f32;
@@ -533,9 +685,9 @@ impl Painter {
                             right - 2.0,
                             MARGIN + HEIGHT - PADDING,
                         ),
-                        CELL_CORNERS,
+                        cell_corners,
                     )?;
-                    target.FillGeometry(&cell, &ink, None);
+                    target.FillGeometry(&cell, &accent, None);
                 }
                 let (letter_brush, number_brush) = if selected {
                     (&inverse, &inverse)

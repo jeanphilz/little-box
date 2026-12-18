@@ -2,7 +2,13 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { t } from "../i18n";
 import { element, renderers, save, showError, state, type Theme } from "../state";
+
+interface UpdateCheck {
+  state: "upToDate" | "available" | "dev" | "store" | "error";
+  version: string;
+}
 
 interface WindowsSetting {
   id: string;
@@ -129,6 +135,52 @@ export function initGeneral(): { show(): void; hide(): void } {
   scale.addEventListener("change", () => {
     state.config.general.uiScale = Number(scale.value);
     save();
+  });
+
+  // "Check for updates": asks the updater, then offers to install what it found.
+  const check = element<HTMLButtonElement>("update-check");
+  const install = element<HTMLButtonElement>("update-install");
+  const updateStatus = element("update-status");
+  const say = (text: string) => {
+    updateStatus.textContent = text;
+    updateStatus.hidden = text.length === 0;
+  };
+
+  check.addEventListener("click", async () => {
+    check.disabled = true;
+    install.hidden = true;
+    say(t("update.checking"));
+    try {
+      const result = await invoke<UpdateCheck>("check_update");
+      install.hidden = result.state !== "available";
+      say(
+        {
+          upToDate: t("update.upToDate"),
+          available: t("update.available", result.version),
+          dev: t("update.dev"),
+          store: t("update.store"),
+          error: t("update.error"),
+        }[result.state],
+      );
+    } catch {
+      say(t("update.error"));
+    }
+    check.disabled = false;
+  });
+
+  install.addEventListener("click", async () => {
+    check.disabled = true;
+    install.disabled = true;
+    const label = install.textContent;
+    install.textContent = t("status.installing");
+    try {
+      await invoke("install_update");
+    } catch {
+      say(t("status.failed"));
+      install.textContent = label;
+      install.disabled = false;
+      check.disabled = false;
+    }
   });
 
   autostart.addEventListener("change", async () => {

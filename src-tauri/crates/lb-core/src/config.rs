@@ -10,8 +10,8 @@ pub const DEFAULT_AUTO_HIDE_SECS: u32 = 5;
 pub const MIN_POPUP_SCALE: u32 = 75;
 pub const MAX_POPUP_SCALE: u32 = 200;
 pub const DEFAULT_VOLUME: u32 = 50;
-pub const STYLES: [&str; 2] = ["simple", "sketch"];
-pub const ACCENT_COLORS: [&str; 6] = ["ink", "blue", "green", "red", "violet", "orange"];
+pub const STYLES: [&str; 3] = ["simple", "sketch", "codex"];
+pub const ACCENT_COLORS: [&str; 7] = ["ink", "blue", "green", "red", "violet", "orange", "amber"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
@@ -43,6 +43,25 @@ pub struct Config {
     pub launcher: LauncherConfig,
     pub memory: MemoryConfig,
     pub key_display: KeyDisplayConfig,
+    pub hot_coffee: HotCoffeeConfig,
+}
+
+/// Hot Coffee: keeps the computer awake while it is switched on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HotCoffeeConfig {
+    pub enabled: bool,
+    /// Also keeps the screen on, which in turn prevents the idle lock.
+    pub keep_display: bool,
+}
+
+impl Default for HotCoffeeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            keep_display: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -222,7 +241,7 @@ pub struct GeneralConfig {
     /// `auto` (device language) or a code from `locale::SUPPORTED`.
     pub language: String,
     pub theme: Theme,
-    /// `simple` (soft, the default) or `sketch` (hand-drawn lines).
+    /// `simple` (soft, the default), `sketch` (hand-drawn lines) or `codex` (flat rows, blue-grey).
     pub style: String,
     /// Accent colour: a value of `ACCENT_COLORS`.
     pub accent: String,
@@ -233,6 +252,38 @@ pub struct GeneralConfig {
     /// Closing the settings window quits the application; otherwise, it stays
     /// among the hidden icons.
     pub quit_on_close: bool,
+}
+
+impl GeneralConfig {
+    /// Every look but the hand-drawn `sketch` one draws flat, without hard shadows.
+    pub fn is_soft(&self) -> bool {
+        self.style != "sketch"
+    }
+
+    /// The Codex look: flat rows on a blue-grey base (see DESIGN.md).
+    pub fn is_codex(&self) -> bool {
+        self.style == "codex"
+    }
+
+    /// Flat colour of the accent as `0xRRGGBB`, for the native drawings.
+    pub fn accent_rgb(&self, dark: bool) -> u32 {
+        match (self.accent.as_str(), dark) {
+            ("blue", false) => 0x2563EB,
+            ("blue", true) => 0x6EA8FE,
+            ("green", false) => 0x15803D,
+            ("green", true) => 0x4ADE80,
+            ("red", false) => 0xDC2626,
+            ("red", true) => 0xF87171,
+            ("violet", false) => 0x7C3AED,
+            ("violet", true) => 0xA78BFA,
+            ("orange", false) => 0xC2410C,
+            ("orange", true) => 0xFB923C,
+            ("amber", false) => 0xA16207,
+            ("amber", true) => 0xFBBF24,
+            (_, false) => 0x1A1A1A,
+            (_, true) => 0xECECEA,
+        }
+    }
 }
 
 impl Default for GeneralConfig {
