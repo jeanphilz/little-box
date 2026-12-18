@@ -17,7 +17,8 @@ import { initKeytest } from "./modules/keytest";
 import { initMemory } from "./modules/memory";
 import { initStatus } from "./modules/status";
 import { initRemap } from "./modules/remap";
-import { initSounds } from "./modules/sounds";
+// Keyboard sounds are hidden for now (see index.html and the Rust hook).
+// import { initSounds } from "./modules/sounds";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { element, load, showError } from "./state";
 
@@ -70,7 +71,7 @@ pages[""] = initDashboard();
 initAccents();
 pages.accents = initCustomKeys();
 pages.general = initGeneral();
-initSounds();
+// initSounds();
 pages.keytest = initKeytest();
 pages.remap = initRemap();
 pages.keydisplay = initKeyDisplay();

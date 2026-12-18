@@ -57,6 +57,8 @@ the window is in the foreground. Use the mouse to leave the page. `Fn` and
 
 ## "Sounds" module
 
+> Hidden for now: the page is commented out and no sound plays.
+
 Ten mechanical keyboard sounds played on every keystroke, with volume, sound on key
 release and silent programs. The sounds are computed by the code: no audio file is
 distributed. Off by default.
@@ -167,7 +169,7 @@ Button at the bottom of the menu.
 - Interface language: the device's, or French, English, Spanish, Portuguese, Arabic
   (right to left).
 - Theme: automatic, light or dark.
-- Appearance: "Simple" (soft, default) or "Sketch" style, accent color (every accent checked for WCAG AA contrast in light and dark), interface size (80 to 140%).
+- Appearance: colour theme (default, Absolutely, Ayu, Catppuccin or Everforest, each in light and dark), accent color (every accent checked for WCAG AA contrast in light and dark), interface size (80 to 140%).
 - On launch: show the window, or stay in the hidden icons (default; the first launch
   always shows the window).
 - When closing the window: stay in the hidden icons (default) or quit.

@@ -53,7 +53,7 @@ describe("hotkeyField", () => {
       general: {
         language: "en",
         theme: "auto",
-        style: "sketch",
+        palette: "default",
         accent: "ink",
         uiScale: 100,
         openWindowOnStart: false,

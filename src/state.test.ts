@@ -6,7 +6,7 @@ function makeConfig() {
     general: {
       language: "en",
       theme: "auto" as const,
-      style: "sketch",
+      palette: "catppuccin",
       accent: "ink",
       uiScale: 110,
       openWindowOnStart: false,
@@ -45,7 +45,7 @@ describe("state", () => {
   beforeEach(() => {
     vi.resetModules();
     document.documentElement.className = "";
-    delete document.documentElement.dataset.style;
+    delete document.documentElement.dataset.palette;
     delete document.documentElement.dataset.accent;
     document.body.innerHTML = `
       <div id="error" hidden></div>
@@ -73,7 +73,8 @@ describe("state", () => {
     const config = makeConfig();
     applyAppearance(config);
 
-    expect(document.documentElement.dataset.style).toBe("sketch");
+    expect(document.documentElement.dataset.palette).toBe("catppuccin");
+    expect(document.documentElement.dataset.style).toBe("flat");
     expect(document.documentElement.dataset.accent).toBe("ink");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(document.querySelector<HTMLElement>("[data-scaled]")?.style.zoom).toBe("1.1");

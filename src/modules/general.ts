@@ -23,7 +23,7 @@ export function initGeneral(): { show(): void; hide(): void } {
   const autostart = element<HTMLInputElement>("autostart");
   const versions = document.querySelectorAll(".app-version");
   const closing = document.querySelectorAll<HTMLButtonElement>("[data-quit-on-close]");
-  const styles = document.querySelectorAll<HTMLButtonElement>("[data-style-choice]");
+  const palette = element<HTMLSelectElement>("palette");
   const swatches = document.querySelectorAll<HTMLButtonElement>("[data-accent-choice]");
   const scale = element<HTMLInputElement>("ui-scale");
   const scaleValue = element<HTMLOutputElement>("ui-scale-value");
@@ -75,9 +75,7 @@ export function initGeneral(): { show(): void; hide(): void } {
     for (const button of startup) {
       mark(button, button.dataset.openWindow === String(state.config.general.openWindowOnStart));
     }
-    for (const button of styles) {
-      mark(button, button.dataset.styleChoice === state.config.general.style);
-    }
+    palette.value = state.config.general.palette;
     for (const swatch of swatches) {
       const active = swatch.dataset.accentChoice === state.config.general.accent;
       swatch.setAttribute("aria-pressed", String(active));
@@ -117,12 +115,11 @@ export function initGeneral(): { show(): void; hide(): void } {
     });
   }
 
-  for (const button of styles) {
-    button.addEventListener("click", () => {
-      state.config.general.style = button.dataset.styleChoice!;
-      save();
-    });
-  }
+  palette.addEventListener("change", () => {
+    state.config.general.palette = palette.value;
+    save();
+  });
+
   for (const swatch of swatches) {
     swatch.addEventListener("click", () => {
       state.config.general.accent = swatch.dataset.accentChoice!;

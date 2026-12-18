@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
-use lb_core::config::Theme;
+use lb_core::config::{GeneralConfig, NativeColors, Theme};
 use windows::Win32::Foundation::{
     COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
 };
@@ -53,7 +53,7 @@ const PADDING: f32 = 8.0;
 const HEIGHT: f32 = 64.0;
 const GAP: f32 = 8.0;
 // Stroke, hard shadow, and a margin so that the stroke is not clipped.
-const STROKE: f32 = 1.75;
+/// Room kept around the drawing for its shadow.
 const SHADOW: f32 = 3.0;
 const MARGIN: f32 = 1.0;
 
@@ -65,12 +65,8 @@ pub struct Style {
     /// 1.0: normal size.
     pub zoom: f32,
     pub theme: Theme,
-    /// The soft look (default) rather than the hand-drawn one.
-    pub soft: bool,
-    /// The Codex look: its own neutrals, drawn with the soft shapes.
-    pub codex: bool,
-    /// Flat accent colour, `0xRRGGBB` (light or dark variant, as chosen).
-    pub accent: u32,
+    /// Colours of the chosen theme and accent (light or dark variant, as chosen).
+    pub colors: NativeColors,
 }
 
 /// Mouse action on the popup.
@@ -167,9 +163,7 @@ struct Popup {
     /// Screen pixels per drawing unit: DPI and chosen size.
     scale: f32,
     dark: bool,
-    soft: bool,
-    codex: bool,
-    accent: u32,
+    colors: NativeColors,
 }
 
 thread_local! {
@@ -195,9 +189,7 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
                     size: SIZE::default(),
                     scale: 1.0,
                     dark: false,
-                    soft: true,
-                    codex: false,
-                    accent: 0x1A1A1A,
+                    colors: GeneralConfig::default().native_colors(false),
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
                 let mut message = MSG::default();
@@ -318,9 +310,7 @@ impl Popup {
             Theme::Light => false,
             Theme::Dark => true,
         };
-        self.soft = style.soft;
-        self.codex = style.codex;
-        self.accent = style.accent;
+        self.colors = style.colors;
         self.place(style.zoom);
         self.paint();
         unsafe {
@@ -464,17 +454,15 @@ struct Painter {
     number: IDWriteTextFormat,
 }
 
-/// How the native drawings look: theme, look and accent (see DESIGN.md).
+/// How the native drawings look: light or dark, and the colours of the chosen
+/// theme and accent (see DESIGN.md).
 #[derive(Clone, Copy)]
 pub(crate) struct Appearance {
     pub(crate) dark: bool,
-    pub(crate) soft: bool,
-    pub(crate) codex: bool,
-    pub(crate) accent: u32,
+    pub(crate) colors: NativeColors,
 }
 
-/// Colors of the design system: "paper and ink" for the sketch look, the quiet
-/// neutrals and the accent for the soft one.
+/// Colors of the design system: the neutrals of the chosen theme and the accent.
 pub(crate) struct Palette {
     pub(crate) surface: D2D1_COLOR_F,
     pub(crate) ink: D2D1_COLOR_F,
@@ -483,9 +471,8 @@ pub(crate) struct Palette {
     pub(crate) shadow: D2D1_COLOR_F,
     /// Fill of the selected item.
     pub(crate) accent: D2D1_COLOR_F,
-    /// Thin outline of the soft look.
+    /// Thin outline.
     pub(crate) line: D2D1_COLOR_F,
-    pub(crate) soft: bool,
 }
 
 /// Text on an accent fill: the `--on-accent` of the design system.
@@ -495,89 +482,25 @@ fn on_accent(dark: bool) -> u32 {
 
 impl Palette {
     pub(crate) fn new(look: Appearance) -> Self {
-        let accent = rgb(look.accent);
-        // The Codex look keeps the soft shapes and swaps the neutrals for its
-        // blue-greys (the values of src/codex.css).
-        if look.soft && look.codex {
-            let on_accent = on_accent(look.dark);
-            return if look.dark {
-                Self {
-                    surface: rgb(0x161A21),
-                    ink: rgb(0xC5C6C8),
-                    secondary: rgb(0x84888B),
-                    inverse: rgb(on_accent),
-                    shadow: D2D1_COLOR_F {
-                        a: 0.55,
-                        ..rgb(0x000000)
-                    },
-                    accent,
-                    line: rgb(0x262A33),
-                    soft: true,
+        let colors = look.colors;
+        Self {
+            surface: rgb(colors.surface),
+            ink: rgb(colors.ink),
+            secondary: rgb(colors.secondary),
+            inverse: rgb(on_accent(look.dark)),
+            shadow: if look.dark {
+                D2D1_COLOR_F {
+                    a: 0.55,
+                    ..rgb(0x000000)
                 }
             } else {
-                Self {
-                    surface: rgb(0xF3F4F6),
-                    ink: rgb(0x1A1C20),
-                    secondary: rgb(0x6B7078),
-                    inverse: rgb(on_accent),
-                    shadow: D2D1_COLOR_F {
-                        a: 0.14,
-                        ..rgb(0x141820)
-                    },
-                    accent,
-                    line: rgb(0xD9DCE1),
-                    soft: true,
-                }
-            };
-        }
-        // The simple look: the values of src/design-system.css.
-        match (look.soft, look.dark) {
-            (true, false) => Self {
-                surface: rgb(0xFFFFFF),
-                ink: rgb(0x1A1A1A),
-                secondary: rgb(0x5C5C57),
-                inverse: rgb(on_accent(false)),
-                shadow: D2D1_COLOR_F {
+                D2D1_COLOR_F {
                     a: 0.14,
-                    ..rgb(0x141414)
-                },
-                accent,
-                line: rgb(0xE2E2DF),
-                soft: true,
+                    ..rgb(0x141820)
+                }
             },
-            (true, true) => Self {
-                surface: rgb(0x1B1B1E),
-                ink: rgb(0xF2F2EF),
-                secondary: rgb(0xA1A19B),
-                inverse: rgb(on_accent(true)),
-                shadow: D2D1_COLOR_F {
-                    a: 0.45,
-                    ..rgb(0x000000)
-                },
-                accent,
-                line: rgb(0x34343A),
-                soft: true,
-            },
-            (false, true) => Self {
-                surface: rgb(0x1F1F1F),
-                ink: rgb(0xF2F2EF),
-                secondary: rgb(0x9A9A94),
-                inverse: rgb(0x141414),
-                shadow: rgb(0x000000),
-                accent: rgb(0xF2F2EF),
-                line: rgb(0xF2F2EF),
-                soft: false,
-            },
-            (false, false) => Self {
-                surface: rgb(0xFFFFFF),
-                ink: rgb(0x141414),
-                secondary: rgb(0x5E5E5A),
-                inverse: rgb(0xFFFFFF),
-                shadow: rgb(0x141414),
-                accent: rgb(0x141414),
-                line: rgb(0x141414),
-                soft: false,
-            },
+            accent: rgb(colors.accent),
+            line: rgb(colors.line),
         }
     }
 }
@@ -585,13 +508,9 @@ impl Palette {
 /// Asymmetric "hand-made" corners, as in CSS: horizontal then vertical radii,
 /// in top-left, top-right, bottom-right, bottom-left order.
 pub(crate) type Corners = ([f32; 4], [f32; 4]);
-// Very rounded: the container is almost capsule-shaped.
-const PANEL_CORNERS: Corners = ([28.0, 30.0, 27.0, 29.0], [29.0, 27.0, 30.0, 28.0]);
-const CELL_CORNERS: Corners = ([18.0, 17.0, 18.0, 17.0], [18.0, 17.0, 18.0, 17.0]);
-// Soft look: even corners.
-const SOFT_PANEL_CORNERS: Corners = ([26.0; 4], [26.0; 4]);
-const SOFT_CELL_CORNERS: Corners = ([16.0; 4], [16.0; 4]);
-const SOFT_SHADOW: f32 = 2.0;
+const PANEL_CORNERS: Corners = ([26.0; 4], [26.0; 4]);
+const CELL_CORNERS: Corners = ([16.0; 4], [16.0; 4]);
+const PANEL_SHADOW: f32 = 2.0;
 
 impl Painter {
     fn new() -> Result<Self> {
@@ -618,21 +537,14 @@ impl Painter {
     fn draw(&self, dc: HDC, popup: &Popup) -> Result<()> {
         let palette = Palette::new(Appearance {
             dark: popup.dark,
-            soft: popup.soft,
-            codex: popup.codex,
-            accent: popup.accent,
+            colors: popup.colors,
         });
-        let soft = palette.soft;
-        let (panel_corners, cell_corners) = if soft {
-            (SOFT_PANEL_CORNERS, SOFT_CELL_CORNERS)
-        } else {
-            (PANEL_CORNERS, CELL_CORNERS)
-        };
-        let offset = if soft { SOFT_SHADOW } else { SHADOW };
+        let (panel_corners, cell_corners) = (PANEL_CORNERS, CELL_CORNERS);
+        let offset = PANEL_SHADOW;
         let width = popup.width();
         let panel = rect(MARGIN, MARGIN, MARGIN + width, MARGIN + HEIGHT);
-        let outline = self.sketch(panel, panel_corners)?;
-        let shadow = self.sketch(
+        let outline = self.rounded(panel, panel_corners)?;
+        let shadow = self.rounded(
             rect(
                 panel.left + offset,
                 panel.top + offset,
@@ -666,19 +578,14 @@ impl Painter {
 
             target.FillGeometry(&shadow, &hard_shadow, None);
             target.FillGeometry(&outline, &surface, None);
-            target.DrawGeometry(
-                &outline,
-                if soft { &line } else { &ink },
-                if soft { 1.0 } else { STROKE },
-                None,
-            );
+            target.DrawGeometry(&outline, &line, 1.0, None);
 
             for (index, &variant) in popup.variants.iter().enumerate() {
                 let left = MARGIN + PADDING + CELL_WIDTH * index as f32;
                 let right = left + CELL_WIDTH;
                 let selected = popup.selected == Some(index);
                 if selected {
-                    let cell = self.sketch(
+                    let cell = self.rounded(
                         rect(
                             left + 2.0,
                             MARGIN + PADDING,
@@ -720,8 +627,8 @@ impl Painter {
         }
     }
 
-    fn sketch(&self, r: D2D_RECT_F, corners: Corners) -> Result<ID2D1PathGeometry> {
-        sketch(&self.factory, r, corners)
+    fn rounded(&self, r: D2D_RECT_F, corners: Corners) -> Result<ID2D1PathGeometry> {
+        rounded_rect(&self.factory, r, corners)
     }
 }
 
@@ -802,7 +709,7 @@ pub(crate) fn update_layered(window: HWND, position: POINT, size: SIZE, dc: HDC)
 }
 
 /// Rectangle with unequal elliptical corners.
-pub(crate) fn sketch(
+pub(crate) fn rounded_rect(
     factory: &ID2D1Factory,
     r: D2D_RECT_F,
     (h, v): Corners,

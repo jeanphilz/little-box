@@ -379,8 +379,12 @@ impl Context {
             .retain_held(|vk| layout::is_down(VIRTUAL_KEY(vk as u16)));
         let accents = &self.config.accents;
         self.accents_on = accents.enabled && !foreground::is_blocked(&accents.excluded_apps);
-        let sound = &self.config.sound;
-        self.sound_on = sound.enabled && !foreground::is_blocked(&sound.excluded_apps);
+        // Keyboard sounds are hidden for now (the page is commented out in index.html):
+        // nothing plays, whatever an older configuration file says. To bring them back,
+        // restore these two lines.
+        // let sound = &self.config.sound;
+        // self.sound_on = sound.enabled && !foreground::is_blocked(&sound.excluded_apps);
+        self.sound_on = false;
         // Releases that happened without us must not leave keys silent.
         self.sounding.clear();
         let display = &self.config.key_display;
@@ -465,9 +469,7 @@ impl Context {
                 Look {
                     zoom: display.scale as f32 / 100.0,
                     theme: self.config.general.theme,
-                    soft: self.config.general.is_soft(),
-                    codex: self.config.general.is_codex(),
-                    accent: self.config.general.accent_rgb(self.dark_theme()),
+                    colors: self.config.general.native_colors(self.dark_theme()),
                     position: display.position.clone(),
                     hide_after_ms: display.duration_secs * 1000,
                 },
@@ -523,9 +525,7 @@ impl Context {
                 let style = Style {
                     zoom: self.config.accents.popup_scale as f32 / 100.0,
                     theme: self.config.general.theme,
-                    soft: self.config.general.is_soft(),
-                    codex: self.config.general.is_codex(),
-                    accent: self.config.general.accent_rgb(self.dark_theme()),
+                    colors: self.config.general.native_colors(self.dark_theme()),
                 };
                 self.popup.show(variants, style);
             }

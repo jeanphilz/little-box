@@ -10,7 +10,9 @@ pub const DEFAULT_AUTO_HIDE_SECS: u32 = 5;
 pub const MIN_POPUP_SCALE: u32 = 75;
 pub const MAX_POPUP_SCALE: u32 = 200;
 pub const DEFAULT_VOLUME: u32 = 50;
-pub const STYLES: [&str; 3] = ["simple", "sketch", "codex"];
+/// Colour themes of the interface; the first one is the default. Their colours are in
+/// `src/palettes.css` (and `src/flat.css` for the default one).
+pub const PALETTES: [&str; 5] = ["default", "absolutely", "ayu", "catppuccin", "everforest"];
 pub const ACCENT_COLORS: [&str; 7] = ["ink", "blue", "green", "red", "violet", "orange", "amber"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
@@ -241,8 +243,8 @@ pub struct GeneralConfig {
     /// `auto` (device language) or a code from `locale::SUPPORTED`.
     pub language: String,
     pub theme: Theme,
-    /// `simple` (soft, the default), `sketch` (hand-drawn lines) or `codex` (flat rows, blue-grey).
-    pub style: String,
+    /// Colour theme: a value of `PALETTES`.
+    pub palette: String,
     /// Accent colour: a value of `ACCENT_COLORS`.
     pub accent: String,
     /// Size of the settings content, as a percentage.
@@ -254,20 +256,118 @@ pub struct GeneralConfig {
     pub quit_on_close: bool,
 }
 
+/// Colours of the native drawings (accent popup, key display): the same values as the
+/// tokens of the stylesheets, as `0xRRGGBB`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeColors {
+    /// Panels and keycaps (`--lb-bg-surface`).
+    pub surface: u32,
+    /// Text (`--lb-ink-primary`).
+    pub ink: u32,
+    /// Secondary text (`--lb-ink-secondary`).
+    pub secondary: u32,
+    /// Outline (`--lb-line-strong`).
+    pub line: u32,
+    /// Accent of the theme, used when the accent chosen is the first swatch.
+    pub accent: u32,
+}
+
+const DEFAULT_LIGHT: NativeColors = NativeColors {
+    surface: 0xF3F4F6,
+    ink: 0x1A1C20,
+    secondary: 0x6B7078,
+    line: 0xD9DCE1,
+    accent: 0x1A1A1A,
+};
+const DEFAULT_DARK: NativeColors = NativeColors {
+    surface: 0x161A21,
+    ink: 0xC5C6C8,
+    secondary: 0x84888B,
+    line: 0x262A33,
+    accent: 0xECECEA,
+};
+
+/// Colours of the named themes, light then dark (same values as `src/palettes.css`).
+const THEMES: [(&str, NativeColors, NativeColors); 4] = [
+    (
+        "absolutely",
+        NativeColors {
+            surface: 0xF0EEE6,
+            ink: 0x141413,
+            secondary: 0x6B6A64,
+            line: 0xD6D3C6,
+            accent: 0xB5532F,
+        },
+        NativeColors {
+            surface: 0x30302E,
+            ink: 0xECE9E2,
+            secondary: 0xA8A59B,
+            line: 0x4A4945,
+            accent: 0xD97757,
+        },
+    ),
+    (
+        "ayu",
+        NativeColors {
+            surface: 0xF3F4F5,
+            ink: 0x5C6166,
+            secondary: 0x6C6F74,
+            line: 0xD5D8DC,
+            accent: 0xB85008,
+        },
+        NativeColors {
+            surface: 0x131721,
+            ink: 0xBFBDB6,
+            secondary: 0x8A9199,
+            line: 0x2A303C,
+            accent: 0xE6B450,
+        },
+    ),
+    (
+        "catppuccin",
+        NativeColors {
+            surface: 0xE6E9EF,
+            ink: 0x4C4F69,
+            secondary: 0x5C5F77,
+            line: 0xBCC0CC,
+            accent: 0x8839EF,
+        },
+        NativeColors {
+            surface: 0x2A2B3C,
+            ink: 0xCDD6F4,
+            secondary: 0xA6ADC8,
+            line: 0x45475A,
+            accent: 0xCBA6F7,
+        },
+    ),
+    (
+        "everforest",
+        NativeColors {
+            surface: 0xF8F5E4,
+            ink: 0x4B5961,
+            secondary: 0x637076,
+            line: 0xD8D9C2,
+            accent: 0x657700,
+        },
+        NativeColors {
+            surface: 0x343F44,
+            ink: 0xD3C6AA,
+            secondary: 0xA5B1A8,
+            line: 0x475258,
+            accent: 0xA7C080,
+        },
+    ),
+];
+
 impl GeneralConfig {
-    /// Every look but the hand-drawn `sketch` one draws flat, without hard shadows.
-    pub fn is_soft(&self) -> bool {
-        self.style != "sketch"
-    }
-
-    /// The Codex look: flat rows on a blue-grey base (see DESIGN.md).
-    pub fn is_codex(&self) -> bool {
-        self.style == "codex"
-    }
-
-    /// Flat colour of the accent as `0xRRGGBB`, for the native drawings.
-    pub fn accent_rgb(&self, dark: bool) -> u32 {
-        match (self.accent.as_str(), dark) {
+    /// Colours for the native drawings, with the accent that was chosen.
+    pub fn native_colors(&self, dark: bool) -> NativeColors {
+        let mut colors = THEMES
+            .iter()
+            .find(|(name, ..)| *name == self.palette)
+            .map(|(_, light, night)| if dark { *night } else { *light })
+            .unwrap_or(if dark { DEFAULT_DARK } else { DEFAULT_LIGHT });
+        let chosen = match (self.accent.as_str(), dark) {
             ("blue", false) => 0x2563EB,
             ("blue", true) => 0x6EA8FE,
             ("green", false) => 0x15803D,
@@ -280,9 +380,10 @@ impl GeneralConfig {
             ("orange", true) => 0xFB923C,
             ("amber", false) => 0xA16207,
             ("amber", true) => 0xFBBF24,
-            (_, false) => 0x1A1A1A,
-            (_, true) => 0xECECEA,
-        }
+            _ => colors.accent,
+        };
+        colors.accent = chosen;
+        colors
     }
 }
 
@@ -291,7 +392,7 @@ impl Default for GeneralConfig {
         Self {
             language: crate::locale::AUTO.into(),
             theme: Theme::Auto,
-            style: STYLES[0].into(),
+            palette: PALETTES[0].into(),
             accent: ACCENT_COLORS[0].into(),
             ui_scale: 100,
             open_window_on_start: false,
@@ -382,8 +483,8 @@ impl Config {
         }
 
         let general = &mut self.general;
-        if !STYLES.contains(&general.style.as_str()) {
-            general.style = STYLES[0].into();
+        if !PALETTES.contains(&general.palette.as_str()) {
+            general.palette = PALETTES[0].into();
         }
         if !ACCENT_COLORS.contains(&general.accent.as_str()) {
             general.accent = ACCENT_COLORS[0].into();
@@ -508,6 +609,56 @@ fn clean_apps(list: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_style_setting_is_ignored_and_the_palette_is_kept_in_bounds() {
+        let config: Config =
+            serde_json::from_str(r#"{"general":{"style":"sketch","palette":"nope"}}"#).unwrap();
+        assert_eq!(config.sanitized().general.palette, PALETTES[0]);
+        let config: Config =
+            serde_json::from_str(r#"{"general":{"palette":"catppuccin"}}"#).unwrap();
+        assert_eq!(config.sanitized().general.palette, "catppuccin");
+    }
+
+    /// The native drawings repeat the values of `src/palettes.css`.
+    #[test]
+    fn native_colors_match_the_stylesheet() {
+        let css = include_str!("../../../../src/palettes.css").to_lowercase();
+        let hex = |value: u32| format!("#{value:06x}");
+        for (name, light, dark) in THEMES {
+            assert!(PALETTES.contains(&name), "{name} is not in PALETTES");
+            for (colors, selector) in [
+                (light, format!(":root[data-palette=\"{name}\"] {{")),
+                (dark, format!(":root.dark[data-palette=\"{name}\"] {{")),
+            ] {
+                let start = css.find(&selector).unwrap_or_else(|| panic!("{selector}"));
+                let block = &css[start..start + css[start..].find('}').unwrap()];
+                for (token, value) in [
+                    ("--lb-bg-surface", colors.surface),
+                    ("--lb-ink-primary", colors.ink),
+                    ("--lb-ink-secondary", colors.secondary),
+                    ("--lb-line-strong", colors.line),
+                    ("--accent-ink", colors.accent),
+                ] {
+                    let wanted = format!("{token}: {};", hex(value));
+                    assert!(block.contains(&wanted), "{selector} lacks {wanted}");
+                }
+            }
+        }
+        assert_eq!(THEMES.len() + 1, PALETTES.len());
+    }
+
+    #[test]
+    fn the_first_swatch_follows_the_theme_and_other_accents_do_not() {
+        let mut general = GeneralConfig {
+            palette: "catppuccin".into(),
+            ..GeneralConfig::default()
+        };
+        assert_eq!(general.native_colors(true).accent, 0xCBA6F7);
+        general.accent = "blue".into();
+        assert_eq!(general.native_colors(true).accent, 0x6EA8FE);
+        assert_eq!(general.native_colors(false).surface, 0xE6E9EF);
+    }
 
     #[test]
     fn missing_fields_take_their_defaults() {

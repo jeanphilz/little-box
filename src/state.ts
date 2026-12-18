@@ -11,7 +11,8 @@ export interface Config {
   general: {
     language: string;
     theme: Theme;
-    style: string;
+    /** Colour theme: `default`, `absolutely`, `ayu`, `catppuccin` or `everforest`. */
+    palette: string;
     accent: string;
     uiScale: number;
     openWindowOnStart: boolean;
@@ -113,9 +114,10 @@ export function showError(key?: Key, detail?: unknown) {
 const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
 
 export function applyAppearance(config: Config) {
-  const { theme, style, accent, uiScale } = config.general;
+  const { theme, palette, accent, uiScale } = config.general;
   const root = document.documentElement;
-  root.dataset.style = style;
+  root.dataset.style = "flat";
+  root.dataset.palette = palette;
   root.dataset.accent = accent;
   const content = document.querySelector<HTMLElement>("[data-scaled]");
   if (content) content.style.zoom = String(uiScale / 100);
