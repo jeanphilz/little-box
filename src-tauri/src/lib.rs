@@ -127,10 +127,10 @@ pub fn run() {
         .on_window_event(|window, event| {
             let app = window.app_handle();
             if window.label() == status::WINDOW {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    if status::is_required(app) {
-                        api.prevent_close();
-                    }
+                if let WindowEvent::CloseRequested { api, .. } = event
+                    && status::is_required(app)
+                {
+                    api.prevent_close();
                 }
                 return;
             }
@@ -205,4 +205,27 @@ pub fn run() {
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requested_popup_parses_cli_flags() {
+        assert_eq!(requested_popup(&[]), None);
+        assert_eq!(requested_popup(&["--unknown".into()]), None);
+        assert_eq!(
+            requested_popup(&["--clipboard".into()]),
+            Some(tools::CLIPBOARD)
+        );
+        assert_eq!(
+            requested_popup(&["--other".into(), "--launcher".into()]),
+            Some(tools::LAUNCHER)
+        );
+        assert_eq!(
+            requested_popup(&["--launcher".into(), "--clipboard".into()]),
+            Some(tools::LAUNCHER)
+        );
+    }
 }

@@ -4,41 +4,335 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  ubuntu:
-    runs-on: ubuntu-22.04
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      all: ${{ steps.scope.outputs.all }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      scripts: ${{ steps.scope.outputs.scripts }}
+      rust_core: ${{ steps.scope.outputs.rust_core }}
+      rust_linux: ${{ steps.scope.outputs.rust_linux }}
+      rust_win: ${{ steps.scope.outputs.rust_win }}
+      tauri_app: ${{ steps.scope.outputs.tauri_app }}
+      workflows: ${{ steps.scope.outputs.workflows }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name == 'pull_request'
         with:
-          version: 11
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: dorny/paths-filter@15192bc058cc28a13dbf6cde61f19e18988b7af6 # v3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            frontend:
+              - 'src/**'
+              - '*.html'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'tsconfig.json'
+              - 'vite.config.ts'
+              - 'vitest.config.ts'
+              - 'biome.json'
+              - '.github/workflows/ci.yml'
+            scripts:
+              - 'scripts/**'
+              - 'tests/**'
+              - 'CHANGELOG.md'
+              - 'package.json'
+              - '.github/workflows/ci.yml'
+            rust_core:
+              - 'src-tauri/crates/lb-core/**'
+              - 'src-tauri/Cargo.toml'
+              - 'src-tauri/Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'src-tauri/.config/nextest.toml'
+              - '.github/workflows/ci.yml'
+            rust_linux:
+              - 'src-tauri/crates/lb-linux/**'
+              - 'docker/**'
+              - 'src-tauri/Cargo.toml'
+              - 'src-tauri/Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'src-tauri/.config/nextest.toml'
+              - '.github/workflows/ci.yml'
+            rust_win:
+              - 'src-tauri/crates/lb-win/**'
+              - 'src-tauri/Cargo.toml'
+              - 'src-tauri/Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'src-tauri/.config/nextest.toml'
+              - '.github/workflows/ci.yml'
+            tauri_app:
+              - 'src-tauri/src/**'
+              - 'src-tauri/build.rs'
+              - 'src-tauri/tauri*.json'
+              - 'src-tauri/capabilities/**'
+              - 'src-tauri/icons/**'
+              - '.github/workflows/ci.yml'
+            workflows:
+              - '.github/**'
+      - id: scope
+        env:
+          FORCE_ALL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          F_FRONTEND: ${{ steps.filter.outputs.frontend }}
+          F_SCRIPTS: ${{ steps.filter.outputs.scripts }}
+          F_CORE: ${{ steps.filter.outputs.rust_core }}
+          F_LINUX: ${{ steps.filter.outputs.rust_linux }}
+          F_WIN: ${{ steps.filter.outputs.rust_win }}
+          F_TAURI: ${{ steps.filter.outputs.tauri_app }}
+          F_WORKFLOWS: ${{ steps.filter.outputs.workflows }}
+        run: |
+          {
+            echo "all=${FORCE_ALL}"
+            echo "frontend=${F_FRONTEND:-false}"
+            echo "scripts=${F_SCRIPTS:-false}"
+            echo "rust_core=${F_CORE:-false}"
+            echo "rust_linux=${F_LINUX:-false}"
+            echo "rust_win=${F_WIN:-false}"
+            echo "tauri_app=${F_TAURI:-false}"
+            echo "workflows=${F_WORKFLOWS:-false}"
+          } >> "$GITHUB_OUTPUT"
+
+  frontend:
+    needs: changes
+    if: >-
+      needs.changes.outputs.all == 'true' ||
+      needs.changes.outputs.frontend == 'true' ||
+      needs.changes.outputs.scripts == 'true' ||
+      needs.changes.outputs.tauri_app == 'true' ||
+      needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@1.100.0
-      - name: System libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential curl file libayatana-appindicator3-dev librsvg2-dev \
-            libssl-dev libwebkit2gtk-4.1-dev libxdo-dev patchelf pkg-config
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm build
-      - name: Tests
-        working-directory: src-tauri
-        run: cargo test --workspace
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:scripts
+      - run: pnpm verify:invariants
+      - run: pnpm build:bundle
 
-  windows:
+  audit:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-deny,cargo-machete,zizmor
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: bin-cache
+        with:
+          path: ~/.local/bin
+          key: audit-bins-actionlint-1.7.12-gitleaks-8.30.1
+      - name: Install actionlint and gitleaks
+        if: steps.bin-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C ~/.local/bin actionlint
+
+          curl -fsSL -o /tmp/gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C ~/.local/bin gitleaks
+      - name: Add local bin to PATH
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Cargo deny check
+        run: cargo deny --manifest-path src-tauri/Cargo.toml check
+      - name: Cargo unused dependencies
+        run: cargo machete src-tauri
+      - name: Node production audit
+        run: pnpm audit --prod --audit-level=high
+      - name: Lint workflows
+        run: |
+          actionlint
+          zizmor --no-online-audits .github/workflows
+      - name: Secret scan
+        run: gitleaks git --no-banner --redact
+      - name: Dependency review
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+          deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0
+
+  rust-core:
+    needs: changes
+    if: >-
+      needs.changes.outputs.all == 'true' ||
+      needs.changes.outputs.rust_core == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: "src-tauri -> target"
+          shared-key: rust-core
+          cache-on-failure: true
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-nextest
+      - name: Format check
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+      - name: Clippy (lb-core)
+        working-directory: src-tauri
+        run: cargo clippy -p lb-core --all-targets -- -D warnings
+      - name: Unit and property tests (lb-core)
+        working-directory: src-tauri
+        env:
+          PROPTEST_CASES: ${{ github.ref == 'refs/heads/main' && '256' || '64' }}
+        run: cargo nextest run -p lb-core --profile ci
+
+  rust-linux:
+    needs: changes
+    if: >-
+      needs.changes.outputs.all == 'true' ||
+      needs.changes.outputs.rust_core == 'true' ||
+      needs.changes.outputs.rust_linux == 'true' ||
+      needs.changes.outputs.tauri_app == 'true'
+    runs-on: ubuntu-22.04
+    env:
+      RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: System libraries
+        uses: awalsh128/cache-apt-pkgs-action@b8f4936ae6bd604d21de6c1243d45b013396d81b # v1
+        with:
+          packages: >-
+            build-essential curl file libayatana-appindicator3-dev librsvg2-dev
+            libssl-dev libwebkit2gtk-4.1-dev libxdo-dev patchelf pkg-config
+            dbus-x11 openbox x11-utils xclip xdotool xvfb
+          version: 1.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: "src-tauri -> target"
+          shared-key: rust-linux
+          cache-on-failure: true
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-nextest,mold
+      - name: Format check
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+      - name: Clippy (workspace)
+        working-directory: src-tauri
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Workspace tests
+        working-directory: src-tauri
+        run: cargo nextest run --workspace --profile ci
+      - name: X11 end-to-end tests
+        run: sh docker/x11-tests.sh
+
+  rust-windows:
+    needs: changes
+    if: >-
+      needs.changes.outputs.all == 'true' ||
+      needs.changes.outputs.rust_core == 'true' ||
+      needs.changes.outputs.rust_win == 'true' ||
+      needs.changes.outputs.tauri_app == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.0
-      - name: Tests
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Exclude cargo and target from Defender
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE\src-tauri\target" -ErrorAction SilentlyContinue
+            Add-MpPreference -ExclusionPath "$env:USERPROFILE\.cargo" -ErrorAction SilentlyContinue
+          } catch {}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: "src-tauri -> target"
+          shared-key: rust-windows
+          cache-on-failure: true
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-nextest
+      - name: Clippy (workspace)
         working-directory: src-tauri
-        run: cargo test --workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Workspace tests
+        working-directory: src-tauri
+        run: cargo nextest run --workspace --profile ci
+      - name: Examples compile check (lb-win)
+        working-directory: src-tauri
+        run: cargo check -p lb-win --examples
+
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    needs: [changes, frontend, audit, rust-core, rust-linux, rust-windows]
+    if: always()
+    steps:
+      - name: Summarize and verify CI results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+          AUDIT: ${{ needs.audit.result }}
+          RUST_CORE: ${{ needs.rust-core.result }}
+          RUST_LINUX: ${{ needs.rust-linux.result }}
+          RUST_WINDOWS: ${{ needs.rust-windows.result }}
+        run: |
+          {
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| changes | $CHANGES |"
+            echo "| frontend | $FRONTEND |"
+            echo "| audit | $AUDIT |"
+            echo "| rust-core | $RUST_CORE |"
+            echo "| rust-linux | $RUST_LINUX |"
+            echo "| rust-windows | $RUST_WINDOWS |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for res in "$CHANGES" "$FRONTEND" "$AUDIT" "$RUST_CORE" "$RUST_LINUX" "$RUST_WINDOWS"; do
+            case "$res" in
+              success|skipped) ;;
+              *)
+                echo "CI gate failed: unexpected job result '$res'"
+                exit 1
+                ;;
+            esac
+          done

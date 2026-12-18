@@ -82,3 +82,37 @@ pub fn strings(config: &Config) -> Strings {
         },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_supported_locales_have_non_empty_tray_strings() {
+        let mut english_cfg = Config::default();
+        english_cfg.general.language = "en".into();
+        let en = strings(&english_cfg);
+
+        for locale in lb_core::locale::SUPPORTED {
+            let mut config = Config::default();
+            config.general.language = (*locale).into();
+            let s = strings(&config);
+            for field in [
+                s.settings,
+                s.accents,
+                s.remap,
+                s.key_display,
+                s.profile,
+                s.resume,
+                s.quit,
+                s.title,
+                s.update,
+            ] {
+                assert!(!field.is_empty(), "empty field for locale {locale}");
+            }
+            if locale != "en" {
+                assert_ne!(s.quit, en.quit, "locale {locale} fell back to English");
+            }
+        }
+    }
+}

@@ -354,3 +354,15 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
     };
     result.map_err(|error| error.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_theme_maps_all_variants() {
+        assert_eq!(window_theme(Theme::Auto), None);
+        assert_eq!(window_theme(Theme::Light), Some(tauri::Theme::Light));
+        assert_eq!(window_theme(Theme::Dark), Some(tauri::Theme::Dark));
+    }
+}
