@@ -54,11 +54,11 @@ test("publish-status validates STATUS_API_URL and ADMIN_TOKEN before network cal
 
     expectFail("scripts/publish-status.mjs", [notesPath], {
       STATUS_API_URL: "http://insecure.example.com",
-      ADMIN_TOKEN: "0123456789abcdef",
+      ADMIN_TOKEN: "a".repeat(16),
     });
     expectFail("scripts/publish-status.mjs", [notesPath], {
       STATUS_API_URL: "https://example.com/",
-      ADMIN_TOKEN: "0123456789abcdef",
+      ADMIN_TOKEN: "a".repeat(16),
     });
     expectFail("scripts/publish-status.mjs", [notesPath], {
       STATUS_API_URL: "https://example.com",
