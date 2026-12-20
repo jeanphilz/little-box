@@ -14,6 +14,7 @@ mod inject;
 mod keyboard;
 mod layout;
 mod memory;
+mod portal_shortcuts;
 mod session;
 mod x11;
 
@@ -31,4 +32,5 @@ pub use memory::{
     memory_status, own_mark, priority, restore_priority, resume, running_apps, running_services,
     suspend, wait_for_exit,
 };
+pub use portal_shortcuts::available as portal_shortcuts_available;
 pub use session::{is_wayland, own_command, own_program};

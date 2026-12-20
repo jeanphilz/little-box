@@ -18,6 +18,7 @@ use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
+use x11rb::protocol::xinput::{ConnectionExt as _, EventMask as XiEventMask, XIEventMask};
 use x11rb::protocol::xproto::{
     AtomEnum, ConnectionExt as _, CreateWindowAux, Grab, GrabMode, KEY_PRESS_EVENT,
     KEY_RELEASE_EVENT, ModMask, WindowClass,
@@ -25,6 +26,7 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 
+use crate::portal_shortcuts::PortalShortcuts;
 use crate::session::{detached, is_wayland, launch};
 use crate::x11::Display;
 
@@ -93,8 +95,12 @@ pub struct DesktopSettings {
 struct Wanted {
     watch: bool,
     images: bool,
-    /// Shortcut, key code and modifiers.
+    /// Grabbed shortcuts: shortcut, key code and modifiers.
     combos: Vec<(Shortcut, u8, u16)>,
+    /// System-grabbed shortcuts monitored via XInput2 raw key events.
+    raw_combos: Vec<(Shortcut, u8, u16)>,
+    /// Shortcuts handled via XInput2 raw override fallback.
+    overridden: Vec<Shortcut>,
 }
 
 enum Job {
@@ -110,14 +116,22 @@ pub struct Desktop {
     display: Arc<Display>,
     wanted: Arc<Mutex<Wanted>>,
     jobs: Sender<Job>,
+    portal: Option<PortalShortcuts>,
+    raw_input: bool,
 }
 
 impl Desktop {
     pub fn start(listener: DesktopListener) -> Result<Self, String> {
         let display = Arc::new(Display::open().ok_or("no X server")?);
         watch_clipboard(&display).ok_or("no XFixes extension")?;
+        let raw_input = !is_wayland() && enable_raw_keyboard(&display).is_some();
         let wanted = Arc::new(Mutex::new(Wanted::default()));
         let listener = Arc::new(Mutex::new(listener));
+        let portal = if is_wayland() {
+            PortalShortcuts::start(listener.clone())
+        } else {
+            None
+        };
         let (jobs, received) = channel();
         {
             let (wanted, listener) = (wanted.clone(), listener.clone());
@@ -137,7 +151,15 @@ impl Desktop {
             display,
             wanted,
             jobs,
+            portal,
+            raw_input,
         })
+    }
+
+    /// Shortcuts that were refused by X11 `grab_key` (e.g. taken by the WM)
+    /// and are instead intercepted via XInput2 raw key events.
+    pub fn overridden(&self) -> Vec<Shortcut> {
+        lock(&self.wanted).overridden.clone()
     }
 
     /// Applies the settings and returns the shortcuts already taken elsewhere.
@@ -146,9 +168,15 @@ impl Desktop {
         wanted.watch = settings.clipboard.is_some();
         wanted.images = settings.images;
         wanted.combos.clear();
-        // On Wayland, an X11 grab would see almost nothing.
+        wanted.raw_combos.clear();
+        wanted.overridden.clear();
+        // On Wayland, use the XDG GlobalShortcuts portal when available.
         if is_wayland() {
-            return Vec::new();
+            drop(wanted);
+            return match &self.portal {
+                Some(portal) => portal.configure(settings),
+                None => Vec::new(),
+            };
         }
         let connection = &self.display.connection;
         let root = self.display.root;
@@ -161,11 +189,15 @@ impl Desktop {
             (Shortcut::Launcher, &settings.launcher),
         ] {
             let Some(ids) = ids else { continue };
-            let combo = Combo::parse(ids)
-                .and_then(|combo| x_keycode(combo.key).map(|code| (code, mask(&combo))));
-            match combo {
-                Some((code, mask)) if self.grab(code, mask) => {
+            let parsed = Combo::parse(ids)
+                .and_then(|combo| x_keycode(combo.key).map(|code| (combo, code, mask(&combo))));
+            match parsed {
+                Some((_, code, mask)) if self.grab(code, mask) => {
                     wanted.combos.push((shortcut, code, mask));
+                }
+                Some((combo, code, mask)) if self.raw_input && !combo.is_reserved() => {
+                    wanted.raw_combos.push((shortcut, code, mask));
+                    wanted.overridden.push(shortcut);
                 }
                 _ => refused.push(shortcut),
             }
@@ -248,6 +280,24 @@ fn watch_clipboard(display: &Display) -> Option<()> {
         .ok()
 }
 
+fn enable_raw_keyboard(display: &Display) -> Option<()> {
+    let connection = &display.connection;
+    connection
+        .xinput_xi_query_version(2, 0)
+        .ok()?
+        .reply()
+        .ok()?;
+    let mask = XiEventMask {
+        deviceid: 1, // XIAllMasterDevices
+        mask: vec![XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_KEY_RELEASE],
+    };
+    connection
+        .xinput_xi_select_events(display.root, &[mask])
+        .ok()?
+        .check()
+        .ok()
+}
+
 fn event_thread(
     display: &Display,
     wanted: &Mutex<Wanted>,
@@ -257,6 +307,8 @@ fn event_thread(
     // Time of the last release: auto-repeat sends a release and a press within
     // the same millisecond.
     let mut released = (0u8, 0u32);
+    let mut raw_released = (0u8, 0u32);
+    let relevant = ModMask::SHIFT | ModMask::CONTROL | ModMask::M1 | ModMask::M4;
     while let Ok(event) = display.connection.wait_for_event() {
         match event {
             Event::XfixesSelectionNotify(_) => {
@@ -269,12 +321,51 @@ fn event_thread(
                 if released == (key.detail, key.time) {
                     continue;
                 }
-                let relevant = ModMask::SHIFT | ModMask::CONTROL | ModMask::M1 | ModMask::M4;
                 let held = u16::from(key.state) & u16::from(relevant);
                 let found = lock(wanted)
                     .combos
                     .iter()
                     .find(|(_, code, mask)| *code == key.detail && *mask == held)
+                    .map(|(shortcut, _, _)| *shortcut);
+                if let Some(shortcut) = found {
+                    let window = display.active_window() as isize;
+                    (lock(listener))(DesktopEvent::Shortcut { shortcut, window });
+                }
+            }
+            Event::XinputRawKeyRelease(raw) => {
+                if let Ok(code) = u8::try_from(raw.detail) {
+                    raw_released = (code, raw.time);
+                }
+            }
+            Event::XinputRawKeyPress(raw) => {
+                let Ok(code) = u8::try_from(raw.detail) else {
+                    continue;
+                };
+                if raw_released == (code, raw.time) {
+                    continue;
+                }
+                let has_candidate = lock(wanted)
+                    .raw_combos
+                    .iter()
+                    .any(|(_, wanted_code, _)| *wanted_code == code);
+                if !has_candidate {
+                    continue;
+                }
+                let Some(pointer) = display
+                    .connection
+                    .query_pointer(display.root)
+                    .ok()
+                    .and_then(|c| c.reply().ok())
+                else {
+                    continue;
+                };
+                let held = u16::from(pointer.mask) & u16::from(relevant);
+                let found = lock(wanted)
+                    .raw_combos
+                    .iter()
+                    .find(|(_, wanted_code, wanted_mask)| {
+                        *wanted_code == code && *wanted_mask == held
+                    })
                     .map(|(shortcut, _, _)| *shortcut);
                 if let Some(shortcut) = found {
                     let window = display.active_window() as isize;

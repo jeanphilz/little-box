@@ -147,6 +147,7 @@ pub struct Platform {
     os: &'static str,
     wayland: bool,
     keyboard_engine: bool,
+    portal_shortcuts: bool,
     /// Command to give to a shortcut created in the system.
     command: String,
 }
@@ -157,6 +158,7 @@ fn platform(keyboard_engine: bool) -> Platform {
         os: "windows",
         wayland: false,
         keyboard_engine,
+        portal_shortcuts: false,
         command: String::new(),
     }
 }
@@ -166,10 +168,12 @@ fn platform(keyboard_engine: bool) -> Platform {
     let command = crate::desktop::own_program()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "little-box".into());
+    let wayland = crate::desktop::is_wayland();
     Platform {
         os: "linux",
-        wayland: crate::desktop::is_wayland(),
+        wayland,
         keyboard_engine,
+        portal_shortcuts: wayland && crate::desktop::portal_shortcuts_available(),
         command: if command.contains(' ') {
             format!("\"{command}\"")
         } else {
