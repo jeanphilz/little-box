@@ -93,6 +93,23 @@ pub struct KeyDisplayConfig {
     pub excluded_apps: Vec<String>,
 }
 
+#[cfg(not(target_os = "linux"))]
+const DEFAULT_KEY_DISPLAY_EXCLUDED: &[&str] = &[
+    "1password.exe",
+    "bitwarden.exe",
+    "keepass.exe",
+    "keepassxc.exe",
+];
+
+#[cfg(target_os = "linux")]
+const DEFAULT_KEY_DISPLAY_EXCLUDED: &[&str] = &["1password", "bitwarden", "keepass", "keepassxc"];
+
+#[cfg(not(target_os = "linux"))]
+const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperiencehost.exe"];
+
+#[cfg(target_os = "linux")]
+const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &[];
+
 impl Default for KeyDisplayConfig {
     fn default() -> Self {
         Self {
@@ -103,12 +120,10 @@ impl Default for KeyDisplayConfig {
             scale: 100,
             duration_secs: 2,
             // Password managers: what is typed there is secret.
-            excluded_apps: vec![
-                "1password.exe".into(),
-                "bitwarden.exe".into(),
-                "keepass.exe".into(),
-                "keepassxc.exe".into(),
-            ],
+            excluded_apps: DEFAULT_KEY_DISPLAY_EXCLUDED
+                .iter()
+                .map(|app| (*app).into())
+                .collect(),
         }
     }
 }
@@ -445,11 +460,11 @@ impl Default for AccentsConfig {
             enabled: true,
             hold_ms: DEFAULT_HOLD_MS,
             languages: vec!["fr".into(), "ext".into()],
-            // These system windows come on top of ours.
-            excluded_apps: vec![
-                "searchhost.exe".into(),
-                "startmenuexperiencehost.exe".into(),
-            ],
+            // These system windows come on top of ours on Windows.
+            excluded_apps: DEFAULT_ACCENTS_EXCLUDED
+                .iter()
+                .map(|app| (*app).into())
+                .collect(),
             disable_in_fullscreen: true,
             auto_hide: false,
             auto_hide_secs: DEFAULT_AUTO_HIDE_SECS,
@@ -769,5 +784,35 @@ mod tests {
         assert_eq!(config.accents.languages, ["de"]);
         assert_eq!(config.accents.excluded_apps, ["game.exe"]);
         assert_eq!(config.version, CONFIG_VERSION);
+    }
+
+    #[test]
+    fn default_excluded_apps_match_platform() {
+        let config = Config::default();
+        if cfg!(target_os = "linux") {
+            assert!(
+                config
+                    .key_display
+                    .excluded_apps
+                    .iter()
+                    .all(|app| !app.ends_with(".exe"))
+            );
+            assert!(config.accents.excluded_apps.is_empty());
+        } else {
+            assert!(
+                config
+                    .key_display
+                    .excluded_apps
+                    .iter()
+                    .any(|app| app == "keepassxc.exe")
+            );
+            assert!(
+                config
+                    .accents
+                    .excluded_apps
+                    .iter()
+                    .any(|app| app == "searchhost.exe")
+            );
+        }
     }
 }

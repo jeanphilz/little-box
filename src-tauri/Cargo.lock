@@ -2149,6 +2149,7 @@ dependencies = [
  "lb-core",
  "libc",
  "x11rb",
+ "zbus",
 ]
 
 [[package]]

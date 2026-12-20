@@ -23,6 +23,8 @@ version. It can be changed later on the status service.
 
 - Keyboard test: keys already tested are now clearly different from keys never pressed (solid fill and a check mark), in every colour theme.
 - Launcher and clipboard windows no longer have a frame or boxed rows; the selected row has a tint and an accent bar.
+- Linux: Hot Coffee now verifies `systemd-inhibit` startup (reaping failed processes), falls back to XDG Portal and ScreenSaver D-Bus inhibit interfaces, and surfaces activation errors instead of leaving the switch falsely enabled.
+- Linux: use Linux-appropriate UI copy (Trash, elevated privileges, Super+L) and default excluded app names, and publish `.deb` updater artifacts alongside AppImage.
 
 ## 0.3.0
 

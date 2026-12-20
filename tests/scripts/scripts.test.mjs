@@ -69,6 +69,49 @@ test("publish-status validates STATUS_API_URL and ADMIN_TOKEN before network cal
   }
 });
 
+test("publish-status builds updater payload including Linux deb and AppImage targets", async () => {
+  const { buildReleaseBody } = await import("../../scripts/publish-status.mjs");
+  const tempDir = mkdtempSync(path.join(tmpdir(), "lb-publish-body-"));
+  try {
+    const winSig = path.join(tempDir, "win.sig");
+    const appImageSig = path.join(tempDir, "appimage.sig");
+    const debSig = path.join(tempDir, "deb.sig");
+    writeFileSync(winSig, "sig-win\n");
+    writeFileSync(appImageSig, "sig-appimage\n");
+    writeFileSync(debSig, "sig-deb\n");
+
+    const body = buildReleaseBody({
+      notes: { version: "0.3.0", features: [], fixes: [] },
+      repository: "jeanphilz/little-box",
+      tag: "v0.3.0",
+      windows: "little-box_0.3.0_x64-setup.exe",
+      windowsSig: winSig,
+      linux: "little-box_0.3.0_amd64.AppImage",
+      linuxSig: appImageSig,
+      linuxDeb: "little-box_0.3.0_amd64.deb",
+      linuxDebSig: debSig,
+    });
+
+    assert.equal(
+      body.platforms["windows-x86_64"].url,
+      "https://github.com/jeanphilz/little-box/releases/download/v0.3.0/little-box_0.3.0_x64-setup.exe",
+    );
+    assert.equal(body.platforms["windows-x86_64"].signature, "sig-win");
+    assert.equal(
+      body.platforms["linux-x86_64"].url,
+      "https://github.com/jeanphilz/little-box/releases/download/v0.3.0/little-box_0.3.0_amd64.AppImage",
+    );
+    assert.deepEqual(body.platforms["linux-x86_64-appimage"], body.platforms["linux-x86_64"]);
+    assert.equal(
+      body.platforms["linux-x86_64-deb"].url,
+      "https://github.com/jeanphilz/little-box/releases/download/v0.3.0/little-box_0.3.0_amd64.deb",
+    );
+    assert.equal(body.platforms["linux-x86_64-deb"].signature, "sig-deb");
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("verify-invariants passes on the current repository", () => {
   const out = runScript("scripts/verify-invariants.mjs");
   assert.match(out, /All repository invariants verified/);
