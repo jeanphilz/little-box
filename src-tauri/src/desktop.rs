@@ -58,7 +58,8 @@ mod platform {
         restore_priority, resume, reveal, running_services, suspend, wait_for_exit,
     };
     pub use lb_linux::{
-        activate_window, application_icon, applications, is_wayland, own_program, user_folders,
+        activate_window, application_icon, applications, configure_wayland_popup, is_wayland,
+        own_program, user_folders,
     };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;

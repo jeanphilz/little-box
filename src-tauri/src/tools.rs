@@ -262,19 +262,31 @@ fn focus(window: &WebviewWindow) {
 fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
     let mode = if bar { "&bar=1" } else { "" };
     let url = WebviewUrl::App(format!("popup.html?view={label}{mode}").into());
-    let window = WebviewWindowBuilder::new(app, label, url)
+    let (init_w, init_h) = if label == CLIPBOARD {
+        (380.0, 480.0)
+    } else {
+        (LAUNCHER_WIDTH, LAUNCHER_COMPACT)
+    };
+    let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title(title(label))
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        // On Linux, a non-resizable window also ignores the sizes requested by
-        // the program.
-        .resizable(cfg!(target_os = "linux"))
+        .inner_size(init_w, init_h)
+        // Clipboard is fixed-size (min == max hints tiling Wayland compositors
+        // to float it automatically). Launcher stays resizable on Linux so
+        // programmatic height updates work, bounded to its min/max height.
+        .resizable(cfg!(target_os = "linux") && label == LAUNCHER)
         .shadow(true)
         // Shown by the page once ready: no white flash.
-        .visible(false)
-        .build()?;
-    place(&window, label)?;
+        .visible(false);
+    if label == LAUNCHER {
+        builder = builder
+            .min_inner_size(LAUNCHER_WIDTH, LAUNCHER_COMPACT)
+            .max_inner_size(LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
+    }
+    let window = builder.build()?;
+    let _ = place(&window, label)?;
     let handle = window.clone();
     window.on_window_event(move |event| {
         if !bar
@@ -287,19 +299,20 @@ fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Clipboard near the pointer; launcher in the upper third of the screen.
-fn place(window: &WebviewWindow, label: &str) -> tauri::Result<()> {
-    let (x, y, left, top, right, bottom) = desktop::cursor_area();
-    // Move to the right screen first, to know its scale.
-    window.set_position(PhysicalPosition::new(left, top))?;
-    let scale = window.scale_factor()?;
+/// Computes target `(x, y, width, height)` for a popup within `area`.
+fn popup_geometry(
+    label: &str,
+    area: (i32, i32, i32, i32, i32, i32),
+    scale: f64,
+) -> (i32, i32, u32, u32) {
+    let (x, y, left, top, right, bottom) = area;
     let (width, height) = if label == CLIPBOARD {
         (380.0, 480.0)
     } else {
         (LAUNCHER_WIDTH, LAUNCHER_HEIGHT)
     };
-    let width = ((width * scale) as i32).min(right - left);
-    let height = ((height * scale) as i32).min(bottom - top);
+    let width = ((width * scale) as i32).min(right - left).max(1);
+    let height = ((height * scale) as i32).min(bottom - top).max(1);
     let (x, y) = if label == CLIPBOARD {
         (
             x.min(right - width).max(left),
@@ -313,12 +326,24 @@ fn place(window: &WebviewWindow, label: &str) -> tauri::Result<()> {
     };
     // The launcher is placed for its expanded size, but opens as a bar.
     let height = if label == LAUNCHER {
-        (LAUNCHER_COMPACT * scale) as i32
+        ((LAUNCHER_COMPACT * scale) as i32).max(1)
     } else {
         height
     };
-    window.set_size(PhysicalSize::new(width as u32, height as u32))?;
-    window.set_position(PhysicalPosition::new(x, y))
+    (x, y, width as u32, height as u32)
+}
+
+/// Clipboard near the pointer; launcher in the upper third of the screen.
+fn place(window: &WebviewWindow, label: &str) -> tauri::Result<(i32, i32, u32, u32)> {
+    let area = desktop::cursor_area();
+    let (_, _, left, top, _, _) = area;
+    // Move to the right screen first, to know its scale.
+    window.set_position(PhysicalPosition::new(left, top))?;
+    let scale = window.scale_factor()?;
+    let (x, y, width, height) = popup_geometry(label, area, scale);
+    window.set_size(PhysicalSize::new(width, height))?;
+    window.set_position(PhysicalPosition::new(x, y))?;
+    Ok((x, y, width, height))
 }
 
 fn close(app: &AppHandle, label: &str) {
@@ -355,6 +380,15 @@ pub fn launcher_resize(window: WebviewWindow, height: f64) {
 #[tauri::command]
 pub fn popup_ready(window: WebviewWindow) {
     let _ = window.show();
+    #[cfg(target_os = "linux")]
+    if desktop::is_wayland() {
+        let area = desktop::cursor_area();
+        // On Wayland, compositor coordinates (hyprctl/swaymsg) are already in logical pixels.
+        let (x, y, width, height) = popup_geometry(window.label(), area, 1.0);
+        let _ = window.set_focus();
+        desktop::configure_wayland_popup(&title(window.label()), x, y, width, height);
+        return;
+    }
     focus(&window);
 }
 
@@ -489,4 +523,27 @@ pub fn launcher_copy(app: AppHandle, text: String) {
 #[tauri::command]
 pub fn clear_history(app: AppHandle) {
     clip_clear(app.state::<Tools>());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn popup_geometry_clamps_clipboard_inside_work_area() {
+        let area = (1900, 1050, 0, 32, 1920, 1080);
+        let (x, y, w, h) = popup_geometry(CLIPBOARD, area, 1.0);
+        assert_eq!((w, h), (380, 480));
+        assert_eq!((x, y), (1920 - 380, 1080 - 480));
+    }
+
+    #[test]
+    fn popup_geometry_places_launcher_in_upper_third_at_compact_height() {
+        let area = (100, 100, 0, 0, 1920, 1080);
+        let (x, y, w, h) = popup_geometry(LAUNCHER, area, 1.0);
+        assert_eq!(w, LAUNCHER_WIDTH as u32);
+        assert_eq!(h, LAUNCHER_COMPACT as u32);
+        assert_eq!(x, (1920 - LAUNCHER_WIDTH as i32) / 2);
+        assert_eq!(y, (1080 - LAUNCHER_HEIGHT as i32) / 3);
+    }
 }
