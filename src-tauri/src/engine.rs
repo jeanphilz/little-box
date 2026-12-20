@@ -114,11 +114,11 @@ mod platform {
     }
 }
 
-/// Linux: the keyboard modules do not exist yet.
+/// Linux keyboard engine and platform queries.
 #[cfg(target_os = "linux")]
 mod platform {
     use super::{Combo, Config};
-    pub use lb_linux::key_chars;
+    pub use lb_linux::{KeyReport, Listener, key_chars};
 
     pub fn quick_accent_running() -> bool {
         false
@@ -134,17 +134,12 @@ mod platform {
 
     pub fn restore_windows_settings() {}
 
-    #[derive(Clone, Copy)]
-    pub struct KeyReport {
-        pub key: u32,
-        pub pressed: bool,
-        pub time: u32,
-    }
-
-    pub type Listener = Box<dyn Fn(KeyReport) + Send>;
-
+    /// (id, language, first letters) of the installed keyboard layouts.
     pub fn layouts() -> Vec<(String, String, String)> {
-        Vec::new()
+        lb_linux::layouts()
+            .into_iter()
+            .map(|l| (l.id, l.locale, l.sample))
+            .collect()
     }
 
     /// (id, name) of the open applications.
@@ -152,22 +147,36 @@ mod platform {
         lb_linux::running_apps()
     }
 
-    pub struct Keyboard;
+    pub struct Keyboard(lb_linux::Engine);
 
     impl Keyboard {
-        pub fn start(_config: Config) -> Result<Self, String> {
-            Err("unsupported platform".into())
+        pub fn start(config: Config) -> Result<Self, String> {
+            let options = lb_linux::Options {
+                accept_injected: cfg!(debug_assertions)
+                    && std::env::var_os("LITTLE_BOX_ACCEPT_INJECTED").is_some(),
+            };
+            lb_linux::Engine::start(config, options).map(Self)
         }
 
-        pub fn set_config(&self, _config: Config) {}
+        pub fn set_config(&self, config: Config) {
+            self.0.set_config(config);
+        }
 
-        pub fn set_capture(&self, _listener: Option<Listener>) {}
+        pub fn set_capture(&self, listener: Option<Listener>) {
+            self.0.set_capture(listener);
+        }
 
-        pub fn preview_sound(&self, _sound: &str, _volume: u32) {}
+        pub fn preview_sound(&self, sound: &str, volume: u32) {
+            self.0.preview_sound(sound, volume);
+        }
 
-        pub fn set_custom_sound(&self, _samples: Vec<i16>) {}
+        pub fn set_custom_sound(&self, samples: Vec<i16>) {
+            self.0.set_custom_sound(samples);
+        }
 
-        pub fn set_shortcuts(&self, _window: isize, _combos: Vec<(usize, Combo)>) {}
+        pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) {
+            self.0.set_shortcuts(window, combos);
+        }
     }
 }
 

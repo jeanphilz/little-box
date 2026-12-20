@@ -75,8 +75,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let above = PredefinedMenuItem::separator(app)?;
     let below = PredefinedMenuItem::separator(app)?;
     let mut entries: Vec<&dyn IsMenuItem<Wry>> = vec![&open];
-    // The keyboard modules only exist on Windows.
-    if cfg!(windows) {
+    // Show keyboard module toggles whenever the keyboard engine is active.
+    if cfg!(windows) || app.state::<AppState>().has_keyboard() {
         entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap, &key_display]);
     }
     entries.push(&hot_coffee);

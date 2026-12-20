@@ -9,6 +9,10 @@ mod apps;
 mod awake;
 mod desktop;
 mod files;
+mod foreground;
+mod inject;
+mod keyboard;
+mod layout;
 mod memory;
 mod session;
 mod x11;
@@ -17,9 +21,11 @@ pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
-    activate_window, cursor_area, key_chars, open_target, paste_into, reveal,
+    activate_window, cursor_area, open_target, paste_into, reveal,
 };
 pub use files::{Drive, drives, recycle};
+pub use keyboard::{Engine, KeyReport, Listener, Options};
+pub use layout::{Layout, evdev_to_scancode, key_chars, layouts, scancode_to_evdev};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, listing, memory_status, own_mark,
     resume, running_apps, running_services, suspend, wait_for_exit,
