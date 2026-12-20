@@ -19,6 +19,7 @@ version. It can be changed later on the status service.
 - New logo, app icon and favicons.
 - A consistent set of icons in the menu, the home page, the launcher and the clipboard, in place of letters and emoji.
 - Linux global shortcuts: added `org.freedesktop.portal.GlobalShortcuts` support on Wayland, XInput2 raw-key fallback for system-grabbed shortcuts on X11, and extended X11 keycode coverage for media, browser, power, and F13-F24 keys.
+- Linux/Wayland clipboard: native event-driven Wayland clipboard monitoring and writing (`wl-paste --watch` / `wl-copy`) with pure-Wayland startup (no XWayland required), Wayland (`wtype`/`ydotool`) and X11 CLI auto-paste, broader password-manager exclusion hints, and BMP/JPEG/WebP image format detection.
 
 ### Fixes
 

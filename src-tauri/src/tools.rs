@@ -214,7 +214,12 @@ pub fn request(app: &AppHandle, label: &'static str) {
         config.launcher.enabled
     };
     if enabled {
-        toggle(app, label, 0);
+        let target = if label == CLIPBOARD {
+            desktop::active_window()
+        } else {
+            0
+        };
+        toggle(app, label, target);
     }
 }
 
@@ -418,7 +423,10 @@ pub async fn clip_paste(app: AppHandle, id: u64) -> Result<(), String> {
     let desktop = tools.desktop.as_ref().ok_or("unavailable")?;
     let copied = match &item.image {
         Some(image) => {
+            #[cfg(windows)]
             let dib = picture::png_to_dib(&image.png).ok_or("unreadable image")?;
+            #[cfg(not(windows))]
+            let dib: Vec<u8> = Vec::new();
             desktop.copy(Content::Image {
                 png: &image.png,
                 dib: &dib,

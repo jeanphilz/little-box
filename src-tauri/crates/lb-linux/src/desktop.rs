@@ -6,8 +6,9 @@
 //! `little-box --clipboard` or `--launcher`.
 
 use std::borrow::Cow;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -33,9 +34,78 @@ use crate::x11::Display;
 /// Beyond this, a text is not kept.
 const MAX_TEXT: usize = 200_000;
 const MAX_FILES: usize = 500;
-/// Marker set by password managers.
-const SECRET: &str = "x-kde-passwordManagerHint";
+/// Markers set by password managers across KDE, Freedesktop, and Windows-compat apps.
+const SECRET_FORMATS: &[&str] = &[
+    "x-kde-passwordmanagerhint",
+    "application/x-kde-passwordmanagerhint",
+    "x-freedesktop-passwordmanagerhint",
+    "application/x-password",
+    "excludeclipboardcontentfrommonitorprocessing",
+    "canincludeinclipboardhistory",
+];
 const ANSWER_WAIT: Duration = Duration::from_millis(500);
+
+fn is_secret_format(format: &str) -> bool {
+    let lower = format.trim().to_ascii_lowercase();
+    SECRET_FORMATS.contains(&lower.as_str())
+}
+
+fn offered_image_mime(formats: &[String]) -> Option<&str> {
+    const SUPPORTED: &[&str] = &[
+        "image/png",
+        "image/bmp",
+        "image/x-bmp",
+        "image/jpeg",
+        "image/webp",
+    ];
+    SUPPORTED.iter().copied().find(|&wanted| {
+        formats
+            .iter()
+            .any(|f| f.trim().eq_ignore_ascii_case(wanted))
+    })
+}
+
+fn decode_percent(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+            && let Ok(val) = u8::from_str_radix(hex, 16)
+        {
+            out.push(val);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn parse_uri_list(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let rest = line.strip_prefix("file://")?;
+            let path = rest.strip_prefix("localhost").unwrap_or(rest);
+            path.starts_with('/').then(|| decode_percent(path))
+        })
+        .take(MAX_FILES)
+        .collect()
+}
+
+fn bmp_to_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    // Standard BMP file header is 14 bytes starting with "BM", followed by the DIB.
+    if bytes.len() > 14 && &bytes[..2] == b"BM" {
+        picture::dib_to_png(&bytes[14..]).map(|png| png.data)
+    } else {
+        picture::dib_to_png(bytes).map(|png| png.data)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shortcut {
@@ -105,6 +175,7 @@ struct Wanted {
 
 enum Job {
     Changed,
+    WaylandChanged,
     Copy(Owned, Sender<bool>),
 }
 
@@ -113,18 +184,42 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub struct Desktop {
-    display: Arc<Display>,
+    display: Option<Arc<Display>>,
     wanted: Arc<Mutex<Wanted>>,
     jobs: Sender<Job>,
     portal: Option<PortalShortcuts>,
     raw_input: bool,
+    wayland_watcher: Mutex<Option<Child>>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        if let Some(mut child) = lock(&self.wayland_watcher).take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 
 impl Desktop {
     pub fn start(listener: DesktopListener) -> Result<Self, String> {
-        let display = Arc::new(Display::open().ok_or("no X server")?);
-        watch_clipboard(&display).ok_or("no XFixes extension")?;
-        let raw_input = !is_wayland() && enable_raw_keyboard(&display).is_some();
+        let display = Display::open().map(Arc::new);
+        let x11_ok = if let Some(ref d) = display {
+            watch_clipboard(d).is_some()
+        } else {
+            false
+        };
+        if !is_wayland() && !x11_ok {
+            return Err(if display.is_none() {
+                "no X server".into()
+            } else {
+                "no XFixes extension".into()
+            });
+        }
+        let raw_input = !is_wayland()
+            && display
+                .as_ref()
+                .is_some_and(|display| enable_raw_keyboard(display).is_some());
         let wanted = Arc::new(Mutex::new(Wanted::default()));
         let listener = Arc::new(Mutex::new(listener));
         let portal = if is_wayland() {
@@ -140,19 +235,28 @@ impl Desktop {
                 .spawn(move || clipboard_thread(&received, &wanted, &listener))
                 .map_err(|error| error.to_string())?;
         }
+        if let Some(ref d) = display
+            && x11_ok
         {
-            let (display, wanted, jobs) = (display.clone(), wanted.clone(), jobs.clone());
+            let (display, wanted, jobs) = (d.clone(), wanted.clone(), jobs.clone());
+            let listener = listener.clone();
             std::thread::Builder::new()
                 .name("lb-desktop".into())
                 .spawn(move || event_thread(&display, &wanted, &jobs, &listener))
                 .map_err(|error| error.to_string())?;
         }
+        let wayland_watcher = if is_wayland() {
+            start_wayland_watcher(jobs.clone())
+        } else {
+            None
+        };
         Ok(Self {
             display,
             wanted,
             jobs,
             portal,
             raw_input,
+            wayland_watcher: Mutex::new(wayland_watcher),
         })
     }
 
@@ -178,8 +282,11 @@ impl Desktop {
                 None => Vec::new(),
             };
         }
-        let connection = &self.display.connection;
-        let root = self.display.root;
+        let Some(ref display) = self.display else {
+            return Vec::new();
+        };
+        let connection = &display.connection;
+        let root = display.root;
         if let Ok(cookie) = connection.ungrab_key(Grab::ANY, root, ModMask::ANY) {
             let _ = cookie.check();
         }
@@ -192,7 +299,7 @@ impl Desktop {
             let parsed = Combo::parse(ids)
                 .and_then(|combo| x_keycode(combo.key).map(|code| (combo, code, mask(&combo))));
             match parsed {
-                Some((_, code, mask)) if self.grab(code, mask) => {
+                Some((_, code, mask)) if self.grab(display, code, mask) => {
                     wanted.combos.push((shortcut, code, mask));
                 }
                 Some((combo, code, mask)) if self.raw_input && !combo.is_reserved() => {
@@ -206,9 +313,9 @@ impl Desktop {
     }
 
     /// Grabs the key, with or without the locks (Caps Lock, Num Lock).
-    fn grab(&self, code: u8, mask: u16) -> bool {
-        let connection = &self.display.connection;
-        let root = self.display.root;
+    fn grab(&self, display: &Display, code: u8, mask: u16) -> bool {
+        let connection = &display.connection;
+        let root = display.root;
         let locks = [0, u16::from(ModMask::LOCK), u16::from(ModMask::M2)];
         let variants = [locks[0], locks[1], locks[2], locks[1] | locks[2]];
         let done = variants.iter().all(|&extra| {
@@ -430,6 +537,137 @@ fn targets(display: &Display) -> Option<Vec<String>> {
     formats
 }
 
+/// Event-driven Wayland clipboard watcher using `wl-paste --watch`
+/// (`ext-data-control-v1` / `zwlr_data_control_manager_v1`).
+fn start_wayland_watcher(jobs: Sender<Job>) -> Option<Child> {
+    let mut child = Command::new("wl-paste")
+        .args(["--watch", "sh", "-c", "printf '\\n'"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let _ = std::thread::Builder::new()
+        .name("lb-wl-clipboard".into())
+        .spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines() {
+                if line.is_err() || jobs.send(Job::WaylandChanged).is_err() {
+                    break;
+                }
+            }
+        });
+    Some(child)
+}
+
+fn wl_paste_bytes(mime: Option<&str>) -> Option<Vec<u8>> {
+    let mut cmd = Command::new("wl-paste");
+    cmd.arg("--no-newline");
+    if let Some(mime) = mime {
+        cmd.args(["--type", mime]);
+    }
+    let output = cmd.output().ok()?;
+    output.status.success().then_some(output.stdout)
+}
+
+fn read_wayland(images: bool) -> Option<DesktopEvent> {
+    let output = Command::new("wl-paste").arg("--list-types").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let formats: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
+    if formats.is_empty() || formats.iter().any(|f| is_secret_format(f)) {
+        return None;
+    }
+    let offers = |name: &str| formats.iter().any(|f| f.eq_ignore_ascii_case(name));
+    if offers("text/uri-list")
+        && let Some(raw) = wl_paste_bytes(Some("text/uri-list"))
+    {
+        let files = parse_uri_list(&String::from_utf8_lossy(&raw));
+        if !files.is_empty() {
+            return Some(DesktopEvent::Copied {
+                text: String::new(),
+                files,
+                picture: None,
+            });
+        }
+    }
+    let text_mime = [
+        "text/plain;charset=utf-8",
+        "text/plain",
+        "UTF8_STRING",
+        "STRING",
+    ]
+    .into_iter()
+    .find(|mime| offers(mime));
+    let text = text_mime
+        .and_then(|mime| wl_paste_bytes(Some(mime)))
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|t| t.len() <= MAX_TEXT)
+        .unwrap_or_default();
+    let picture = if text.trim().is_empty()
+        && images
+        && let Some(mime) = offered_image_mime(&formats)
+        && let Some(raw) = wl_paste_bytes(Some(mime))
+    {
+        if mime.eq_ignore_ascii_case("image/png") {
+            (raw.len() <= picture::MAX_PNG).then_some(Picture::Png(raw))
+        } else if mime.eq_ignore_ascii_case("image/bmp") || mime.eq_ignore_ascii_case("image/x-bmp")
+        {
+            bmp_to_png(&raw).map(Picture::Png)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    (!text.is_empty() || picture.is_some()).then(|| DesktopEvent::Copied {
+        text,
+        files: Vec::new(),
+        picture,
+    })
+}
+
+fn write_wayland(content: &Owned) -> bool {
+    let mut cmd = Command::new("wl-copy");
+    let payload: Vec<u8> = match content {
+        Owned::Text(text) => text.as_bytes().to_vec(),
+        Owned::Files(files) => {
+            cmd.args(["--type", "text/uri-list"]);
+            files
+                .iter()
+                .map(|path| format!("{}\r\n", file_uri(path)))
+                .collect::<String>()
+                .into_bytes()
+        }
+        Owned::Image(png) => {
+            cmd.args(["--type", "image/png"]);
+            png.clone()
+        }
+    };
+    let Ok(mut child) = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take()
+        && stdin.write_all(&payload).is_err()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+    }
+    child.wait().is_ok_and(|status| status.success())
+}
+
 /// Files first, otherwise text, otherwise an image.
 fn read(
     clipboard: &mut arboard::Clipboard,
@@ -438,7 +676,7 @@ fn read(
 ) -> Option<DesktopEvent> {
     // Without the list of formats, a password cannot be recognized.
     let formats = targets(display)?;
-    if formats.iter().any(|format| format == SECRET) {
+    if formats.iter().any(|format| is_secret_format(format)) {
         return None;
     }
     let offers = |name: &str| formats.iter().any(|format| format == name);
@@ -461,7 +699,7 @@ fn read(
         .ok()
         .filter(|text| text.len() <= MAX_TEXT)
         .unwrap_or_default();
-    let picture = if text.trim().is_empty() && images && offers("image/png") {
+    let picture = if text.trim().is_empty() && images && offered_image_mime(&formats).is_some() {
         clipboard.get_image().ok().and_then(|image| {
             let width = u32::try_from(image.width).ok()?;
             let height = u32::try_from(image.height).ok()?;
@@ -502,9 +740,11 @@ fn clipboard_thread(
     wanted: &Mutex<Wanted>,
     listener: &Mutex<DesktopListener>,
 ) {
-    let (Ok(mut clipboard), Some(display)) = (arboard::Clipboard::new(), Display::open()) else {
+    let mut clipboard = arboard::Clipboard::new().ok();
+    let display = Display::open();
+    if clipboard.is_none() && !is_wayland() {
         return;
-    };
+    }
     let mut pending = None;
     loop {
         let Some(job) = pending.take().or_else(|| jobs.recv().ok()) else {
@@ -512,7 +752,33 @@ fn clipboard_thread(
         };
         match job {
             Job::Copy(content, done) => {
-                let _ = done.send(write(&mut clipboard, content));
+                let ok = if is_wayland() && write_wayland(&content) {
+                    true
+                } else if let Some(ref mut cb) = clipboard {
+                    write(cb, content)
+                } else {
+                    false
+                };
+                let _ = done.send(ok);
+            }
+            Job::WaylandChanged => {
+                loop {
+                    match jobs.recv_timeout(Duration::from_millis(80)) {
+                        Ok(Job::WaylandChanged) => {}
+                        Ok(other) => {
+                            pending = Some(other);
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let (watch, images) = {
+                    let wanted = lock(wanted);
+                    (wanted.watch, wanted.images)
+                };
+                if watch && let Some(event) = read_wayland(images) {
+                    (lock(listener))(event);
+                }
             }
             Job::Changed => {
                 // Some programs change owner several times in a row: wait for
@@ -532,7 +798,10 @@ fn clipboard_thread(
                     let wanted = lock(wanted);
                     (wanted.watch, wanted.images)
                 };
-                if watch && let Some(event) = read(&mut clipboard, &display, images) {
+                if watch
+                    && let (Some(cb), Some(disp)) = (clipboard.as_mut(), display.as_ref())
+                    && let Some(event) = read(cb, disp, images)
+                {
                     (lock(listener))(event);
                 }
             }
@@ -804,13 +1073,37 @@ pub fn activate_window(title: &str) {
     });
 }
 
-/// Goes back to `window` and sends Ctrl+V to it. On Wayland, only copying is
-/// possible: pasting is left to the user.
+/// Currently focused X11 window ID, or 0 on Wayland / when unavailable.
+pub fn active_window() -> isize {
+    if is_wayland() {
+        return 0;
+    }
+    Display::open().map_or(0, |display| display.active_window() as isize)
+}
+
+/// Goes back to `window` and sends Ctrl+V to it. On Wayland, sends Ctrl+V to
+/// the newly focused window after the popup closes via `wtype` or `ydotool`
+/// when available.
 pub fn paste_into(window: isize) {
+    if is_wayland() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(150));
+            let sent = Command::new("wtype")
+                .args(["-M", "ctrl", "-k", "v", "-m", "ctrl"])
+                .status()
+                .is_ok_and(|s| s.success());
+            if !sent {
+                let _ = Command::new("ydotool")
+                    .args(["key", "29:1", "47:1", "47:0", "29:0"])
+                    .status();
+            }
+        });
+        return;
+    }
     let Ok(window) = u32::try_from(window) else {
         return;
     };
-    if window == 0 || is_wayland() {
+    if window == 0 {
         return;
     }
     std::thread::spawn(move || {
@@ -1040,6 +1333,34 @@ mod tests {
     }
 
     #[test]
+    fn secret_formats_and_image_mimes_are_recognized() {
+        assert!(is_secret_format("x-kde-passwordManagerHint"));
+        assert!(is_secret_format("application/x-kde-passwordManagerHint"));
+        assert!(is_secret_format("x-freedesktop-passwordManagerHint"));
+        assert!(is_secret_format("application/x-password"));
+        assert!(is_secret_format(
+            "ExcludeClipboardContentFromMonitorProcessing"
+        ));
+        assert!(is_secret_format("CanIncludeInClipboardHistory"));
+        assert!(!is_secret_format("text/plain"));
+
+        let formats = vec!["text/html".into(), "image/bmp".into()];
+        assert_eq!(offered_image_mime(&formats), Some("image/bmp"));
+        let png_and_bmp = vec!["image/bmp".into(), "image/png".into()];
+        assert_eq!(offered_image_mime(&png_and_bmp), Some("image/png"));
+        assert_eq!(offered_image_mime(&["text/plain".into()]), None);
+    }
+
+    #[test]
+    fn uri_list_decodes_local_files_and_skips_comments() {
+        let list = "# comment\r\nfile:///home/user/My%20File.txt\r\nhttps://example.com\r\nfile://localhost/tmp/a%2Bb.png\r\n";
+        assert_eq!(
+            parse_uri_list(list),
+            vec!["/home/user/My File.txt", "/tmp/a+b.png"]
+        );
+    }
+
+    #[test]
     fn sway_cursor_area_picks_focused_output() {
         let outputs = r#"[
             {"focused": false, "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}},
@@ -1076,5 +1397,20 @@ mod tests {
             cmd,
             "[pid=42 title=\"^little-box clipboard$\"] floating enable, resize set 380 480, move position 10 20, focus"
         );
+    }
+
+    #[test]
+    fn bmp_header_is_converted_to_png() {
+        let rgba = [255u8, 0, 0, 255];
+        let png = picture::rgba_to_png(1, 1, &rgba).unwrap();
+        let dib = picture::png_to_dib(&png.data).unwrap();
+        let mut bmp = Vec::with_capacity(14 + dib.len());
+        bmp.extend_from_slice(b"BM");
+        bmp.extend_from_slice(&((14 + dib.len()) as u32).to_le_bytes());
+        bmp.extend_from_slice(&[0u8; 4]);
+        bmp.extend_from_slice(&54u32.to_le_bytes());
+        bmp.extend_from_slice(&dib);
+        let converted = bmp_to_png(&bmp).expect("valid BMP must convert to PNG");
+        assert!(converted.starts_with(b"\x89PNG"));
     }
 }

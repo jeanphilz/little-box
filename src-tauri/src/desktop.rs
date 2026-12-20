@@ -45,6 +45,10 @@ mod platform {
         command.args(arguments);
         Ok(command)
     }
+
+    pub fn active_window() -> isize {
+        0
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -58,8 +62,8 @@ mod platform {
         restore_priority, resume, reveal, running_services, suspend, wait_for_exit,
     };
     pub use lb_linux::{
-        activate_window, application_icon, applications, configure_wayland_popup, is_wayland,
-        own_program, user_folders,
+        activate_window, active_window, application_icon, applications, configure_wayland_popup,
+        is_wayland, own_program, portal_shortcuts_available, user_folders,
     };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;
