@@ -14,11 +14,11 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- None yet.
+- Linux Memory module: reversible Efficiency mode (`SCHED_BATCH` + idle I/O priority), Wayland window discovery, closing, and foreground detection (Hyprland and Sway), best-effort `process_madvise` RAM trimming on pause, and `.deb` uninstall recovery.
 
 ### Fixes
 
-- None yet.
+- Linux: deterministic `.desktop` display-name matching, `.desktop` ID normalization, `--resume-paused` XDG config lookup, and Linux service sanitization.
 
 ## 0.3.0
 

@@ -2148,6 +2148,7 @@ dependencies = [
  "arboard",
  "lb-core",
  "libc",
+ "serde_json",
  "x11rb",
 ]
 

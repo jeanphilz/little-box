@@ -29,6 +29,35 @@ fn requested_popup(arguments: &[String]) -> Option<&'static str> {
         })
 }
 
+/// Configuration folder for `--resume-paused` when running without Tauri's
+/// full runtime (e.g. from an uninstaller hook).
+fn resume_config_folder(identifier: &str) -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|folder| std::path::PathBuf::from(folder).join(identifier))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+            return Some(std::path::PathBuf::from(xdg).join(identifier));
+        }
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(|home| {
+                std::path::PathBuf::from(home)
+                    .join(".config")
+                    .join(identifier)
+            })
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = identifier;
+        None
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Called by the uninstaller: restore the Windows settings that were changed.
@@ -53,8 +82,7 @@ pub fn run() {
         .iter()
         .any(|argument| argument == "--resume-paused")
     {
-        if let Some(folder) = std::env::var_os("APPDATA") {
-            let folder = std::path::PathBuf::from(folder).join(&context.config().identifier);
+        if let Some(folder) = resume_config_folder(&context.config().identifier) {
             memory::recover(&memory::journal_path(&folder));
         }
         return;
