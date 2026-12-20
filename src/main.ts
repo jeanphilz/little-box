@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { installIcons } from "./icons";
 import { initAccents } from "./modules/accents";
 import { initCustomKeys } from "./modules/custom-keys";
 import { initDashboard } from "./modules/dashboard";
@@ -21,6 +22,8 @@ import { initRemap } from "./modules/remap";
 // import { initSounds } from "./modules/sounds";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { element, load, showError } from "./state";
+
+installIcons();
 
 const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-module]"));
 const tracked = new Set([

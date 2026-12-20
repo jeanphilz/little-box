@@ -108,6 +108,11 @@
   padding: 4px 10px 12px;
 }
 
+:root[data-style="flat"] .brand-logo {
+  width: 156px;
+  height: 34px;
+}
+
 :root[data-style="flat"] .brand strong {
   font-size: 1.25rem;
   font-weight: 600;
@@ -369,18 +374,25 @@
 
 :root[data-style="flat"] body.popup {
   background: var(--lb-bg-canvas);
-  border: 1px solid var(--lb-line-strong);
-  border-radius: 14px;
+  border: 0;
 }
 
 :root[data-style="flat"] .result {
   background: var(--lb-bg-surface);
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--lb-radius-field);
+}
+
+/* The search field of the launcher is the window itself: no box inside it. */
+:root[data-style="flat"] #query {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
 }
 
 :root[data-style="flat"] .lb-app .result.is-selected {
   color: var(--lb-ink-primary);
   background: var(--lb-bg-hover);
-  border-color: var(--lb-line-strong);
+  border: 0;
 }

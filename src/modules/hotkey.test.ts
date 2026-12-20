@@ -82,7 +82,14 @@ describe("hotkeyField", () => {
       },
       sound: { enabled: false, sound: "thock", volume: 80, release: false, excludedApps: [] },
       clipboard: { enabled: true, hotkey: [0x38, 0x2a, 0x2f], maxItems: 50, images: true },
-      launcher: { enabled: true, hotkey: [0x1d, 0x38, 0x39], folders: [], minimized: true },
+      launcher: {
+        enabled: true,
+        hotkey: [0x1d, 0x38, 0x39],
+        folders: [],
+        minimized: true,
+        searchEngine: "google",
+        searchUrl: "",
+      },
       memory: { apps: [], services: [] },
       hotCoffee: { enabled: false, keepDisplay: true },
     };

@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { t, translate } from "./i18n";
+import { engineLogo, fileIcon, iconElement, installIcons, type IconName } from "./icons";
+import { engineInfo } from "./search-engines";
 import { applyAppearance, element, type Config } from "./state";
 
 interface Item {
@@ -126,17 +128,23 @@ async function clipboard() {
 
   function content(item: Item) {
     if (item.image) return picture(item.id, item.image);
-    const names = item.files.map((path) => path.split(/[\\/]/).pop() ?? path);
-    const clip = block("clip-text", item.files.length ? `📄 ${names.join("\n📄 ")}` : item.text.slice(0, 600));
+    if (item.files.length) {
+      const files = item.files.map((path) => {
+        const name = path.split(/[\\/]/).pop() ?? path;
+        return block("clip-file", iconElement(fileIcon(name)), text("span", name));
+      });
+      return block("text", block("clip-files", ...files));
+    }
+    const clip = block("clip-text", item.text.slice(0, 600));
     clip.dir = "auto";
     return block("text", clip);
   }
 
-  function icon(symbol: string, label: string, pressed: boolean, action: () => void) {
+  function icon(name: IconName, label: string, pressed: boolean, action: () => void) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "icon";
-    button.textContent = symbol;
+    button.append(iconElement(name));
     button.title = label;
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-pressed", String(pressed));
@@ -166,8 +174,8 @@ async function clipboard() {
             content(item),
             block(
               "actions",
-              icon("✕", t("clipboard.remove"), false, () => update("clip_remove", item.id)),
-              icon("📌", t("clipboard.pin"), item.pinned, () => update("clip_pin", item.id)),
+              icon("close", t("clipboard.remove"), false, () => update("clip_remove", item.id)),
+              icon("pin", t("clipboard.pin"), item.pinned, () => update("clip_pin", item.id)),
             ),
           ),
           run: () => invoke("clip_paste", { id: item.id }),
@@ -199,18 +207,62 @@ function followHeight(section: HTMLElement) {
   }).observe(section);
 }
 
-async function launcher() {
+/** Icons of the applications, read once: a path never changes its icon. */
+const appIcons = new Map<string, Promise<string | null>>();
+
+function appIcon(path: string) {
+  let url = appIcons.get(path);
+  if (!url) {
+    url = invoke<ArrayBuffer>("launcher_icon", { path }).then(
+      (bytes) => {
+        // A PNG starts with 0x89; an SVG file is text.
+        const png = new Uint8Array(bytes)[0] === 0x89;
+        return URL.createObjectURL(new Blob([bytes], { type: png ? "image/png" : "image/svg+xml" }));
+      },
+      () => null,
+    );
+    appIcons.set(path, url);
+  }
+  return url;
+}
+
+/** Icon of an application: the generic one at once, replaced by its own. */
+function applicationBadge(path: string) {
+  const badge = text("span", "", "badge");
+  badge.append(iconElement("app"));
+  appIcon(path).then((url) => {
+    if (!url) return;
+    const image = document.createElement("img");
+    image.className = "app-icon";
+    image.alt = "";
+    image.addEventListener("load", () => badge.replaceChildren(image));
+    image.src = url;
+  });
+  return badge;
+}
+
+function badgeOf(node: Node) {
+  const badge = text("span", "", "badge");
+  badge.append(node);
+  return badge;
+}
+
+async function launcher(config: Config) {
   const section = element("launcher");
   const query = element<HTMLInputElement>("query");
   const choose = chooser(element("found"));
-  const badges = { app: "◆", folder: "▣", file: "▤" };
+  const engine = engineInfo(config.launcher);
   let sequence = 0;
 
-  function line(badge: string, title: string, detail: string) {
-    return row(
-      text("span", badge, "badge"),
-      block("text", text("strong", title), text("small", detail)),
-    );
+  query.before(iconElement("search", "line-icon search-glyph"));
+
+  function line(badge: Node, title: string, detail: string) {
+    return row(badge, block("text", text("strong", title), text("small", detail)));
+  }
+
+  function badgeFor(entry: Entry) {
+    if (entry.kind === "app") return applicationBadge(entry.path);
+    return badgeOf(iconElement(entry.kind === "folder" ? "folder" : fileIcon(entry.name)));
   }
 
   async function search() {
@@ -223,19 +275,23 @@ async function launcher() {
     if (current !== sequence) return;
     element("indexing").hidden = !results.indexing;
     const rows = results.entries.map((entry) => ({
-      row: line(badges[entry.kind], entry.name, entry.path),
+      row: line(badgeFor(entry), entry.name, entry.path),
       run: (reveal: boolean) => void invoke("launcher_open", { path: entry.path, reveal }),
     }));
     const calculation = results.calculation;
     if (calculation !== null) {
       rows.unshift({
-        row: line("=", calculation, t("launcher.copy")),
+        row: line(badgeOf(iconElement("calculator")), calculation, t("launcher.copy")),
         run: () => void invoke("launcher_copy", { text: calculation }),
       });
     }
     if (value) {
       rows.push({
-        row: line("G", t("launcher.web", value), "google.com"),
+        row: line(
+          badgeOf(engineLogo(engine.id)),
+          t("launcher.web", value),
+          `${engine.name} · ${engine.host}`,
+        ),
         run: () => void invoke("launcher_web", { query: value }),
       });
     }
@@ -253,11 +309,13 @@ async function launcher() {
   // The bar shown at startup does not close by itself.
   const close = element("close");
   close.hidden = !new URLSearchParams(location.search).has("bar");
+  close.replaceChildren(iconElement("close"));
   close.addEventListener("click", () => invoke("popup_close"));
   followHeight(section);
 }
 
 async function start() {
+  installIcons();
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") invoke("popup_close");
   });
@@ -267,7 +325,7 @@ async function start() {
   translate(language);
   element(view).hidden = false;
   document.body.classList.add(`is-${view}`);
-  await (view === "launcher" ? launcher() : clipboard());
+  await (view === "launcher" ? launcher(config) : clipboard());
   await invoke("popup_ready");
   if (view === "launcher") element("query").focus();
 }

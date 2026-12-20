@@ -8,6 +8,8 @@ pub struct DesktopEntry {
     pub name: String,
     /// Program of the `Exec` line, without its arguments.
     pub program: String,
+    /// `Icon`: an icon name of the theme, or an absolute path.
+    pub icon: String,
     /// `NoDisplay`: can be launched, but absent from the menus.
     pub hidden: bool,
     pub only_show_in: Vec<String>,
@@ -104,6 +106,7 @@ pub fn parse_desktop_entry(text: &str, locale: &str) -> Option<DesktopEntry> {
         match key {
             "Type" => application = value == "Application",
             "Exec" => entry.program = program(&unescape(value)),
+            "Icon" => entry.icon = unescape(value),
             "NoDisplay" => entry.hidden = value == "true",
             "Hidden" if value == "true" => return None,
             "OnlyShowIn" => entry.only_show_in = list(),
@@ -126,6 +129,55 @@ pub fn parse_desktop_entry(text: &str, locale: &str) -> Option<DesktopEntry> {
         }
     }
     (application && !entry.name.is_empty()).then_some(entry)
+}
+
+/// Sizes tried for an icon, closest to a 32 to 48 pixel display first. `0` is
+/// the scalable folder.
+const ICON_SIZES: [u32; 8] = [48, 64, 32, 96, 128, 256, 512, 0];
+
+/// Where the file of an icon may be, best first. `name` is the `Icon` value of
+/// a launcher; `data_dirs` are the `share` folders in order of precedence and
+/// `themes` the icon themes to look into (`hicolor` first). Nothing is read
+/// here: the caller keeps the first candidate that exists.
+pub fn icon_candidates(name: &str, data_dirs: &[String], themes: &[String]) -> Vec<String> {
+    let name = name.trim();
+    if name.is_empty() || name.contains("..") {
+        return Vec::new();
+    }
+    if name.starts_with('/') {
+        return vec![name.to_string()];
+    }
+    if name.contains('/') {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for size in ICON_SIZES {
+        for dir in data_dirs {
+            let dir = dir.trim_end_matches('/');
+            for theme in themes {
+                let folders = if size == 0 {
+                    vec![format!("{dir}/icons/{theme}/scalable/apps")]
+                } else {
+                    vec![
+                        format!("{dir}/icons/{theme}/{size}x{size}/apps"),
+                        format!("{dir}/icons/{theme}/apps/{size}"),
+                    ]
+                };
+                let extension = if size == 0 { "svg" } else { "png" };
+                found.extend(
+                    folders
+                        .into_iter()
+                        .map(|folder| format!("{folder}/{name}.{extension}")),
+                );
+            }
+        }
+    }
+    for dir in data_dirs {
+        let dir = dir.trim_end_matches('/');
+        found.push(format!("{dir}/pixmaps/{name}.png"));
+        found.push(format!("{dir}/pixmaps/{name}.svg"));
+    }
+    found
 }
 
 /// Personal folders declared by `~/.config/user-dirs.dirs` (their names are
@@ -183,6 +235,40 @@ mod tests {
         assert_eq!(parse_desktop_entry(FILE, "de_DE").unwrap().name, "Files");
         assert!(entry.shown_on("ubuntu:GNOME"));
         assert!(!entry.shown_on("KDE"));
+    }
+
+    #[test]
+    fn reads_the_icon() {
+        let text = "[Desktop Entry]\nType=Application\nName=a\nIcon=org.gnome.Files";
+        assert_eq!(
+            parse_desktop_entry(text, "en").unwrap().icon,
+            "org.gnome.Files"
+        );
+        assert_eq!(parse_desktop_entry(FILE, "en").unwrap().icon, "");
+    }
+
+    #[test]
+    fn icon_candidates_follow_the_theme_layout() {
+        let dirs = ["/usr/share".to_string()];
+        let themes = ["hicolor".to_string(), "Adwaita".to_string()];
+        let found = icon_candidates("files", &dirs, &themes);
+        assert_eq!(found[0], "/usr/share/icons/hicolor/48x48/apps/files.png");
+        assert!(found.contains(&"/usr/share/icons/Adwaita/apps/64/files.png".to_string()));
+        assert!(found.contains(&"/usr/share/icons/hicolor/scalable/apps/files.svg".to_string()));
+        assert_eq!(found.last().unwrap(), "/usr/share/pixmaps/files.svg");
+    }
+
+    #[test]
+    fn icon_names_cannot_leave_the_icon_folders() {
+        let dirs = ["/usr/share".to_string()];
+        let themes = ["hicolor".to_string()];
+        assert_eq!(
+            icon_candidates("/opt/app/icon.png", &dirs, &themes),
+            ["/opt/app/icon.png"]
+        );
+        assert!(icon_candidates("../../etc/passwd", &dirs, &themes).is_empty());
+        assert!(icon_candidates("a/b", &dirs, &themes).is_empty());
+        assert!(icon_candidates("", &dirs, &themes).is_empty());
     }
 
     #[test]

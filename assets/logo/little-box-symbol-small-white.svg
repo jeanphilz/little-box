@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">little-box</title>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M 44 10 H 168 A 32 32 0 0 1 200 42 V 166 A 32 32 0 0 1 168 198 H 44 A 32 32 0 0 1 12 166 V 42 A 32 32 0 0 1 44 10 Z M 66 52 H 146 A 12 12 0 0 1 158 64 V 144 A 12 12 0 0 1 146 156 H 66 A 12 12 0 0 1 54 144 V 64 A 12 12 0 0 1 66 52 Z"/>
+  <path fill="#FFFFFF" d="M 166 148 H 224 A 16 16 0 0 1 240 164 V 222 A 16 16 0 0 1 224 238 H 166 A 16 16 0 0 1 150 222 V 164 A 16 16 0 0 1 166 148 Z"/>
+</svg>

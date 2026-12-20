@@ -443,6 +443,20 @@ pub async fn launcher_search(app: AppHandle, query: String) -> Results {
     }
 }
 
+/// Icon of an application row: PNG (Windows) or PNG/SVG file (Linux).
+#[tauri::command]
+pub async fn launcher_icon(app: AppHandle, path: String) -> Result<ipc::Response, String> {
+    let index = app.state::<Tools>().index.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        index
+            .icon(&path, desktop::application_icon)
+            .map(|icon| ipc::Response::new(icon.to_vec()))
+            .ok_or_else(|| "no icon".to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub fn launcher_open(app: AppHandle, path: String, reveal: bool) -> bool {
     let done = if reveal {
@@ -456,17 +470,9 @@ pub fn launcher_open(app: AppHandle, path: String, reveal: bool) -> bool {
 
 #[tauri::command]
 pub fn launcher_web(app: AppHandle, query: String) -> bool {
-    // Strict encoding: the input cannot change the address.
-    let encoded: String = query
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
-                (byte as char).to_string()
-            }
-            other => format!("%{other:02X}"),
-        })
-        .collect();
-    let done = desktop::open_target(&format!("https://www.google.com/search?q={encoded}"));
+    let launcher = app.state::<AppState>().config().launcher;
+    let address = lb_core::websearch::url(&launcher.search_engine, &launcher.search_url, &query);
+    let done = desktop::open_target(&address);
     close(&app, LAUNCHER);
     done
 }
