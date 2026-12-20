@@ -14,7 +14,7 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- None yet.
+- Linux/Wayland clipboard: native event-driven Wayland clipboard monitoring and writing (`wl-paste --watch` / `wl-copy`) with pure-Wayland startup (no XWayland required), Wayland (`wtype`/`ydotool`) and X11 CLI auto-paste, broader password-manager exclusion hints, and BMP/JPEG/WebP image format detection.
 
 ### Fixes
 

@@ -17,7 +17,7 @@ pub use apps::{Application, applications, user_folders};
 pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
-    activate_window, cursor_area, key_chars, open_target, paste_into, reveal,
+    activate_window, active_window, cursor_area, key_chars, open_target, paste_into, reveal,
 };
 pub use files::{Drive, drives, recycle};
 pub use memory::{
