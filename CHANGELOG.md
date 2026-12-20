@@ -18,7 +18,7 @@ version. It can be changed later on the status service.
 
 ### Fixes
 
-- None yet.
+- Linux/Wayland: Clipboard and Launcher popups now float, size, position near the cursor / upper third of the active monitor, and receive keyboard focus on Hyprland and Sway.
 
 ## 0.3.0
 

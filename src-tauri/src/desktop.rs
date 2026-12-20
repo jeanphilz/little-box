@@ -52,7 +52,10 @@ mod platform {
         memory_status, open_target, own_command, own_mark, paste_into, resume, reveal,
         running_services, suspend, wait_for_exit,
     };
-    pub use lb_linux::{activate_window, applications, is_wayland, own_program, user_folders};
+    pub use lb_linux::{
+        activate_window, applications, configure_wayland_popup, is_wayland, own_program,
+        user_folders,
+    };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;
 

@@ -449,15 +449,253 @@ fn clipboard_thread(
     }
 }
 
+fn has_hyprland() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty())
+}
+
+fn has_sway() -> bool {
+    std::env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty())
+}
+
+fn run_json(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+fn valid_hyprland_address(address: &str) -> bool {
+    address
+        .strip_prefix("0x")
+        .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn find_hyprland_client_address(json: &str, pid: u32, title: &str) -> Option<String> {
+    let serde_json::Value::Array(clients) = serde_json::from_str::<serde_json::Value>(json).ok()?
+    else {
+        return None;
+    };
+    clients.into_iter().find_map(|client| {
+        let client_pid = u32::try_from(client.get("pid")?.as_i64()?).ok()?;
+        let client_title = client.get("title")?.as_str()?;
+        let address = client.get("address")?.as_str()?;
+        (client_pid == pid && client_title == title && valid_hyprland_address(address))
+            .then(|| address.to_string())
+    })
+}
+
+fn hyprland_popup_batch(address: &str, x: i32, y: i32, width: u32, height: u32) -> String {
+    format!(
+        "dispatch setfloating address:{address} ; \
+         dispatch resizewindowpixel exact {width} {height},address:{address} ; \
+         dispatch movewindowpixel exact {x} {y},address:{address} ; \
+         dispatch focuswindow address:{address}"
+    )
+}
+
+fn escape_sway_regex(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if matches!(
+            ch,
+            '\\' | '"'
+                | '.'
+                | '+'
+                | '*'
+                | '?'
+                | '('
+                | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | '^'
+                | '$'
+                | '|'
+        ) {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
+
+fn sway_popup_command(pid: u32, title: &str, x: i32, y: i32, width: u32, height: u32) -> String {
+    let escaped = escape_sway_regex(title);
+    format!(
+        "[pid={pid} title=\"^{escaped}$\"] floating enable, resize set {width} {height}, move position {x} {y}, focus"
+    )
+}
+
+fn parse_hyprland_cursor_area(
+    cursor_json: &str,
+    monitors_json: &str,
+) -> Option<(i32, i32, i32, i32, i32, i32)> {
+    let cursor: serde_json::Value = serde_json::from_str(cursor_json).ok()?;
+    let x = i32::try_from(cursor.get("x")?.as_i64()?).ok()?;
+    let y = i32::try_from(cursor.get("y")?.as_i64()?).ok()?;
+    let serde_json::Value::Array(monitors) =
+        serde_json::from_str::<serde_json::Value>(monitors_json).ok()?
+    else {
+        return None;
+    };
+
+    let parse_monitor = |m: &serde_json::Value| -> Option<(i32, i32, i32, i32, bool)> {
+        let mx = i32::try_from(m.get("x")?.as_i64()?).ok()?;
+        let my = i32::try_from(m.get("y")?.as_i64()?).ok()?;
+        let raw_w = m.get("width")?.as_f64()?;
+        let raw_h = m.get("height")?.as_f64()?;
+        let scale = m
+            .get("scale")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|&s| s > 0.0)
+            .unwrap_or(1.0);
+        let logical_w = (raw_w / scale).round() as i32;
+        let logical_h = (raw_h / scale).round() as i32;
+        let reserved = m
+            .get("reserved")
+            .and_then(serde_json::Value::as_array)
+            .map(|r| {
+                let get = |idx: usize| {
+                    r.get(idx)
+                        .and_then(serde_json::Value::as_i64)
+                        .and_then(|v| i32::try_from(v).ok())
+                        .unwrap_or(0)
+                };
+                (get(0), get(1), get(2), get(3))
+            })
+            .unwrap_or((0, 0, 0, 0));
+        let left = mx + reserved.0;
+        let top = my + reserved.1;
+        let right = mx + logical_w - reserved.2;
+        let bottom = my + logical_h - reserved.3;
+        let focused = m
+            .get("focused")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        (right > left && bottom > top).then_some((left, top, right, bottom, focused))
+    };
+
+    let parsed: Vec<(i32, i32, i32, i32, bool)> =
+        monitors.iter().filter_map(parse_monitor).collect();
+    let (left, top, right, bottom, _) = parsed
+        .iter()
+        .copied()
+        .find(|&(l, t, r, b, _)| x >= l && x < r && y >= t && y < b)
+        .or_else(|| {
+            parsed
+                .iter()
+                .copied()
+                .find(|&(_, _, _, _, focused)| focused)
+        })
+        .or_else(|| parsed.first().copied())?;
+    Some((x, y, left, top, right, bottom))
+}
+
+fn parse_sway_cursor_area(outputs_json: &str) -> Option<(i32, i32, i32, i32, i32, i32)> {
+    let serde_json::Value::Array(outputs) =
+        serde_json::from_str::<serde_json::Value>(outputs_json).ok()?
+    else {
+        return None;
+    };
+    let chosen = outputs
+        .iter()
+        .find(|o| o.get("focused").and_then(serde_json::Value::as_bool) == Some(true))
+        .or_else(|| outputs.first())?;
+    let rect = chosen.get("rect")?;
+    let left = i32::try_from(rect.get("x")?.as_i64()?).ok()?;
+    let top = i32::try_from(rect.get("y")?.as_i64()?).ok()?;
+    let width = i32::try_from(rect.get("width")?.as_i64()?).ok()?;
+    let height = i32::try_from(rect.get("height")?.as_i64()?).ok()?;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let right = left + width;
+    let bottom = top + height;
+    // Sway does not expose global pointer coordinates via IPC; center on the focused output.
+    Some((left + width / 2, top + height / 2, left, top, right, bottom))
+}
+
+/// Floats, sizes, positions, and focuses a popup window on Wayland compositors
+/// that expose window management IPC (Hyprland and Sway).
+pub fn configure_wayland_popup(title: &str, x: i32, y: i32, width: u32, height: u32) {
+    if !is_wayland() {
+        activate_window(title);
+        return;
+    }
+    let title = title.to_string();
+    std::thread::spawn(move || {
+        let ours = std::process::id();
+        if has_hyprland() {
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(30));
+                if let Some(json) = run_json("hyprctl", &["-j", "clients"])
+                    && let Some(address) = find_hyprland_client_address(&json, ours, &title)
+                {
+                    let batch = hyprland_popup_batch(&address, x, y, width, height);
+                    let _ = Command::new("hyprctl").args(["--batch", &batch]).status();
+                    return;
+                }
+            }
+            return;
+        }
+        if has_sway() {
+            let cmd = sway_popup_command(ours, &title, x, y, width, height);
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(30));
+                if Command::new("swaymsg")
+                    .arg(&cmd)
+                    .status()
+                    .is_ok_and(|s| s.success())
+                {
+                    return;
+                }
+            }
+        }
+    });
+}
+
 /// Asks for the keyboard for our window with this title, once it is shown.
-/// No effect on a Wayland window, invisible from here.
 pub fn activate_window(title: &str) {
     let title = title.to_string();
     std::thread::spawn(move || {
+        let ours = std::process::id();
+        if is_wayland() {
+            if has_hyprland() {
+                for _ in 0..20 {
+                    std::thread::sleep(Duration::from_millis(30));
+                    if let Some(json) = run_json("hyprctl", &["-j", "clients"])
+                        && let Some(address) = find_hyprland_client_address(&json, ours, &title)
+                    {
+                        let arg = format!("address:{address}");
+                        let _ = Command::new("hyprctl")
+                            .args(["dispatch", "focuswindow", &arg])
+                            .status();
+                        return;
+                    }
+                }
+                return;
+            }
+            if has_sway() {
+                let escaped = escape_sway_regex(&title);
+                let cmd = format!("[pid={ours} title=\"^{escaped}$\"] focus");
+                for _ in 0..10 {
+                    std::thread::sleep(Duration::from_millis(30));
+                    if Command::new("swaymsg")
+                        .arg(&cmd)
+                        .status()
+                        .is_ok_and(|s| s.success())
+                    {
+                        return;
+                    }
+                }
+                return;
+            }
+        }
         let Some(display) = Display::open() else {
             return;
         };
-        let ours = std::process::id();
         // Time for the window manager to know about it.
         for _ in 0..20 {
             std::thread::sleep(Duration::from_millis(30));
@@ -514,8 +752,25 @@ pub fn paste_into(window: isize) {
 }
 
 /// Pointer position and work area of its screen: (x, y, left, top, right,
-/// bottom), in physical pixels.
+/// bottom), in physical pixels (or compositor logical coordinates on Wayland).
 pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
+    if is_wayland() {
+        if has_hyprland()
+            && let (Some(cursor), Some(monitors)) = (
+                run_json("hyprctl", &["-j", "cursorpos"]),
+                run_json("hyprctl", &["-j", "monitors"]),
+            )
+            && let Some(area) = parse_hyprland_cursor_area(&cursor, &monitors)
+        {
+            return area;
+        }
+        if has_sway()
+            && let Some(outputs) = run_json("swaymsg", &["-t", "get_outputs"])
+            && let Some(area) = parse_sway_cursor_area(&outputs)
+        {
+            return area;
+        }
+    }
     let fallback = (0, 0, 0, 0, 1920, 1080);
     let Some(display) = Display::open() else {
         return fallback;
@@ -678,6 +933,57 @@ mod tests {
         assert_eq!(
             lb_core::memory::unit_app(&format!("{unit}.scope")).as_deref(),
             Some("org.gnome.a-b")
+        );
+    }
+
+    #[test]
+    fn hyprland_cursor_area_applies_scale_and_reserved_insets() {
+        let cursor = r#"{"x": 400, "y": 300}"#;
+        let monitors = r#"[
+            {"x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 2.0, "reserved": [0, 32, 0, 0], "focused": true}
+        ]"#;
+        assert_eq!(
+            parse_hyprland_cursor_area(cursor, monitors),
+            Some((400, 300, 0, 32, 1280, 720))
+        );
+    }
+
+    #[test]
+    fn sway_cursor_area_picks_focused_output() {
+        let outputs = r#"[
+            {"focused": false, "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}},
+            {"focused": true, "rect": {"x": 1920, "y": 0, "width": 2560, "height": 1440}}
+        ]"#;
+        assert_eq!(
+            parse_sway_cursor_area(outputs),
+            Some((3200, 720, 1920, 0, 4480, 1440))
+        );
+    }
+
+    #[test]
+    fn hyprland_client_lookup_validates_address_and_formats_batch() {
+        let clients = r#"[
+            {"pid": 99, "title": "little-box clipboard", "address": "0x55ab12"},
+            {"pid": 99, "title": "bad", "address": "0x12; rm -rf /"}
+        ]"#;
+        assert_eq!(
+            find_hyprland_client_address(clients, 99, "little-box clipboard").as_deref(),
+            Some("0x55ab12")
+        );
+        assert_eq!(find_hyprland_client_address(clients, 99, "bad"), None);
+        let batch = hyprland_popup_batch("0x55ab12", 100, 200, 380, 480);
+        assert!(batch.contains("dispatch setfloating address:0x55ab12"));
+        assert!(batch.contains("dispatch resizewindowpixel exact 380 480,address:0x55ab12"));
+        assert!(batch.contains("dispatch movewindowpixel exact 100 200,address:0x55ab12"));
+        assert!(batch.contains("dispatch focuswindow address:0x55ab12"));
+    }
+
+    #[test]
+    fn sway_popup_command_escapes_title_regex() {
+        let cmd = sway_popup_command(42, "little-box clipboard", 10, 20, 380, 480);
+        assert_eq!(
+            cmd,
+            "[pid=42 title=\"^little-box clipboard$\"] floating enable, resize set 380 480, move position 10 20, focus"
         );
     }
 }
