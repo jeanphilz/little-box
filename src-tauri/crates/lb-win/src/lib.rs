@@ -12,6 +12,7 @@ mod desktop;
 mod files;
 mod foreground;
 mod hook;
+mod icons;
 mod inject;
 mod layout;
 mod memory;
@@ -28,6 +29,7 @@ pub use desktop::{
 pub use files::{Drive, drives, pick_folder, recycle};
 pub use foreground::{RunningApp, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
+pub use icons::icon_png;
 pub use layout::{Layout, key_chars, layouts};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, lower, memory_status, own_mark,

@@ -61,6 +61,10 @@ export interface Config {
     hotkey: number[];
     folders: string[];
     minimized: boolean;
+    /** Id of a preset engine, or `custom`. */
+    searchEngine: string;
+    /** Address of the `custom` engine, with `{query}` in it. */
+    searchUrl: string;
   };
   memory: {
     apps: string[];

@@ -13,7 +13,7 @@ mod memory;
 mod session;
 mod x11;
 
-pub use apps::{Application, applications, user_folders};
+pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,

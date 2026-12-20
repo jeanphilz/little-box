@@ -2,6 +2,7 @@
 //! is built in the background when the launcher first opens, then refreshed when
 //! it gets old.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -36,6 +37,8 @@ struct State {
     built: Option<Instant>,
     building: bool,
     folders: Vec<String>,
+    /// Icons already read, by application path (`None`: it has none).
+    icons: HashMap<String, Option<Arc<Vec<u8>>>>,
 }
 
 #[derive(Clone, Default)]
@@ -74,6 +77,32 @@ impl Index {
 
     pub fn is_building(&self) -> bool {
         self.lock().building
+    }
+
+    /// Icon of an application of the index. Read once, then kept; a path that
+    /// is not an application of the index is refused.
+    pub fn icon(
+        &self,
+        path: &str,
+        read: impl FnOnce(&str) -> Option<Vec<u8>>,
+    ) -> Option<Arc<Vec<u8>>> {
+        {
+            let state = self.lock();
+            if let Some(known) = state.icons.get(path) {
+                return known.clone();
+            }
+            if !state
+                .entries
+                .iter()
+                .any(|entry| entry.kind == "app" && entry.path == path)
+            {
+                return None;
+            }
+        }
+        // Read outside of the lock: the shell can be slow.
+        let icon = read(path).map(Arc::new);
+        self.lock().icons.insert(path.to_string(), icon.clone());
+        icon
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Vec<Entry> {

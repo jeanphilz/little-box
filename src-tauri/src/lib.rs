@@ -101,6 +101,7 @@ pub fn run() {
             tools::clip_remove,
             tools::clip_clear,
             tools::launcher_search,
+            tools::launcher_icon,
             tools::launcher_open,
             tools::launcher_web,
             tools::launcher_copy,
