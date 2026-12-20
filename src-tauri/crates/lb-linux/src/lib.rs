@@ -10,6 +10,7 @@ mod awake;
 mod desktop;
 mod files;
 mod memory;
+mod portal_shortcuts;
 mod session;
 mod x11;
 
@@ -24,4 +25,5 @@ pub use memory::{
     busy_pids, close_windows, control_services, file_description, listing, memory_status, own_mark,
     resume, running_apps, running_services, suspend, wait_for_exit,
 };
+pub use portal_shortcuts::available as portal_shortcuts_available;
 pub use session::{is_wayland, own_command, own_program};

@@ -9,5 +9,6 @@ description = "Linux integration for little-box"
 lb-core = { path = "../lb-core" }
 # Clipboard through X11, including on Wayland thanks to XWayland.
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
-x11rb = { version = "0.13", features = ["randr", "xfixes", "xtest"] }
+x11rb = { version = "0.13", features = ["randr", "xfixes", "xinput", "xtest"] }
 libc = "0.2"
+zbus = { version = "5", default-features = false, features = ["blocking-api"] }

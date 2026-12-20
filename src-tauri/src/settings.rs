@@ -134,9 +134,11 @@ pub fn open(app: &AppHandle) {
 
 /// What differs from one system to another, for the page.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Platform {
     os: &'static str,
     wayland: bool,
+    portal_shortcuts: bool,
     /// Command to give to a shortcut created in the system.
     command: String,
 }
@@ -146,6 +148,7 @@ fn platform() -> Platform {
     Platform {
         os: "windows",
         wayland: false,
+        portal_shortcuts: false,
         command: String::new(),
     }
 }
@@ -155,9 +158,11 @@ fn platform() -> Platform {
     let command = crate::desktop::own_program()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "little-box".into());
+    let wayland = crate::desktop::is_wayland();
     Platform {
         os: "linux",
-        wayland: crate::desktop::is_wayland(),
+        wayland,
+        portal_shortcuts: wayland && crate::desktop::portal_shortcuts_available(),
         command: if command.contains(' ') {
             format!("\"{command}\"")
         } else {

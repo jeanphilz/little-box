@@ -135,6 +135,13 @@ pub fn configure(app: &AppHandle, config: &Config) {
             refused.push(name);
         }
     }
+    #[cfg(target_os = "linux")]
+    for shortcut in desktop.overridden() {
+        let name = label(shortcut);
+        if !overridden.contains(&name) {
+            overridden.push(name);
+        }
+    }
     *lock(&tools.refused) = refused;
     *lock(&tools.overridden) = overridden;
 }

@@ -16,8 +16,8 @@ const SPACE = 0x39;
 
 /** Short form, without the side: "Alt + ⇧ + V". */
 function shortcut(keys: number[]) {
-  // On Wayland, the shortcut is the one created in the system settings.
-  if (state.platform.wayland) return t("dashboard.wayland");
+  // On Wayland without the GlobalShortcuts portal, shortcuts are configured in system settings.
+  if (state.platform.wayland && !state.platform.portalShortcuts) return t("dashboard.wayland");
   return keys.map((id) => (id === SPACE ? t("keys.space") : keyLabel(id))).join(" + ");
 }
 

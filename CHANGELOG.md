@@ -14,7 +14,7 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- None yet.
+- Linux global shortcuts: added `org.freedesktop.portal.GlobalShortcuts` support on Wayland, XInput2 raw-key fallback for system-grabbed shortcuts on X11, and extended X11 keycode coverage for media, browser, power, and F13-F24 keys.
 
 ### Fixes
 
