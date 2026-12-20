@@ -94,6 +94,7 @@ export interface SettingsState {
   quickAccent: boolean;
   version: string;
   error: string | null;
+  hotCoffeeError: string | null;
 }
 
 export const state = {} as SettingsState;
@@ -157,10 +158,9 @@ export async function load() {
 
 export async function save() {
   try {
-    const saved = await invoke<Pick<SettingsState, "config" | "language" | "refused" | "overridden">>(
-      "save_config",
-      { config: state.config },
-    );
+    const saved = await invoke<
+      Pick<SettingsState, "config" | "language" | "refused" | "overridden" | "hotCoffeeError">
+    >("save_config", { config: state.config });
     Object.assign(state, saved);
     showError();
   } catch (error) {

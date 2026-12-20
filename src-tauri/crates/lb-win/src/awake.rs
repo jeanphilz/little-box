@@ -36,20 +36,21 @@ impl Awake {
     }
 
     /// Turns the state on or off; `keep_display` also keeps the screen on.
-    pub fn set(&mut self, enabled: bool, keep_display: bool) {
+    pub fn set(&mut self, enabled: bool, keep_display: bool) -> Result<(), String> {
         if let Some(holder) = &self.holder
             && enabled
             && holder.keep_display == keep_display
         {
-            return;
+            return Ok(());
         }
         self.stop();
         if enabled {
-            self.start(keep_display);
+            self.start(keep_display)?;
         }
+        Ok(())
     }
 
-    fn start(&mut self, keep_display: bool) {
+    fn start(&mut self, keep_display: bool) -> Result<(), String> {
         let (release, wait) = channel::<()>();
         let spawned = std::thread::Builder::new()
             .name("lb-awake".into())
@@ -72,8 +73,12 @@ impl Awake {
                     release,
                     thread,
                 });
+                Ok(())
             }
-            Err(error) => eprintln!("Hot Coffee: {error}"),
+            Err(error) => {
+                eprintln!("Hot Coffee: {error}");
+                Err(error.to_string())
+            }
         }
     }
 

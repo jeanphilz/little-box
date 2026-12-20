@@ -39,13 +39,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl AppState {
     pub fn load(path: PathBuf) -> Self {
-        let config = config_store::load(&path);
+        let mut config = config_store::load(&path);
         let keyboard = Keyboard::start(config.clone());
         if let (Ok(keyboard), Some(samples)) = (&keyboard, config_store::load_sound(&path)) {
             keyboard.set_custom_sound(samples);
         }
         let awake = engine::Awake::new();
-        awake.apply(&config.hot_coffee);
+        if awake.apply(&config.hot_coffee).is_err() {
+            config.hot_coffee.enabled = false;
+        }
         Self {
             path,
             config: Mutex::new(config),
@@ -74,12 +76,14 @@ impl AppState {
 pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     let state = app.state::<AppState>();
     let previous = state.config();
-    let config = config.sanitized();
+    let mut config = config.sanitized();
+    if state.awake.apply(&config.hot_coffee).is_err() {
+        config.hot_coffee.enabled = false;
+    }
     *lock(&state.config) = config.clone();
     if let Ok(keyboard) = &state.keyboard {
         keyboard.set_config(config.clone());
     }
-    state.awake.apply(&config.hot_coffee);
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
     app.set_theme(window_theme(config.general.theme));
@@ -179,6 +183,8 @@ pub struct SettingsState {
     custom_sound: bool,
     version: &'static str,
     error: Option<String>,
+    /// Failure reason if Hot Coffee could not acquire an inhibit lock.
+    hot_coffee_error: Option<String>,
     /// Shortcuts that could not be taken.
     refused: Vec<&'static str>,
     /// Shortcuts taken over from Windows.
@@ -187,11 +193,13 @@ pub struct SettingsState {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Saved {
     config: Config,
     language: &'static str,
     refused: Vec<&'static str>,
     overridden: Vec<&'static str>,
+    hot_coffee_error: Option<String>,
 }
 
 #[tauri::command]
@@ -213,6 +221,7 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
             .err()
             .filter(|_| cfg!(windows))
             .cloned(),
+        hot_coffee_error: state.awake.last_error(),
         refused: crate::tools::refused(&app),
         overridden: crate::tools::overridden(&app),
         quick_accent: engine::quick_accent_running(),
@@ -222,11 +231,13 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
 #[tauri::command]
 pub fn save_config(app: AppHandle, config: Config) -> Result<Saved, String> {
     let config = update(&app, config)?;
+    let hot_coffee_error = app.state::<AppState>().awake.last_error();
     Ok(Saved {
         language: i18n::language(&config),
         config,
         refused: crate::tools::refused(&app),
         overridden: crate::tools::overridden(&app),
+        hot_coffee_error,
     })
 }
 

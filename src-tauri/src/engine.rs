@@ -11,19 +11,35 @@ use lb_win::Awake as Inner;
 #[cfg(target_os = "linux")]
 use lb_linux::Awake as Inner;
 
+struct AwakeState {
+    inner: Inner,
+    last_error: Option<String>,
+}
+
 /// Hot Coffee: keeps the computer awake while it is on.
-pub struct Awake(Mutex<Inner>);
+pub struct Awake(Mutex<AwakeState>);
 
 impl Awake {
     pub fn new() -> Self {
-        Self(Mutex::new(Inner::new()))
+        Self(Mutex::new(AwakeState {
+            inner: Inner::new(),
+            last_error: None,
+        }))
     }
 
-    pub fn apply(&self, config: &lb_core::config::HotCoffeeConfig) {
+    pub fn apply(&self, config: &lb_core::config::HotCoffeeConfig) -> Result<(), String> {
+        let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let result = guard.inner.set(config.enabled, config.keep_display);
+        guard.last_error = result.as_ref().err().cloned();
+        result
+    }
+
+    pub fn last_error(&self) -> Option<String> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .set(config.enabled, config.keep_display);
+            .last_error
+            .clone()
     }
 }
 

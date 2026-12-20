@@ -179,7 +179,8 @@ Button at the bottom of the menu.
   The previous value is noted and put back if you uncheck or uninstall.
 
 Settings open from the notification area icon and are saved in
-`%APPDATA%\com.little-box.app\config.json`.
+`%APPDATA%\com.little-box.app\config.json` on Windows or
+`~/.config/com.little-box.app/config.json` on Linux.
 
 ## Linux
 

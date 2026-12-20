@@ -99,6 +99,7 @@ describe("state", () => {
         quickAccent: false,
         version: "0.2.7",
         error: null,
+        hotCoffeeError: null,
       })
       .mockRejectedValueOnce("disk full");
 

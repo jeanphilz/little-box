@@ -14,9 +14,13 @@ export function initHotCoffee() {
     const config = coffee();
     enabled.checked = config.enabled;
     display.checked = config.keepDisplay;
-    status.textContent = config.enabled
-      ? t(config.keepDisplay ? "hotcoffee.onDisplay" : "hotcoffee.onSystem")
-      : t("hotcoffee.off");
+    if (state.hotCoffeeError && !config.enabled) {
+      status.textContent = `${t("hotcoffee.failed")} (${state.hotCoffeeError})`;
+    } else {
+      status.textContent = config.enabled
+        ? t(config.keepDisplay ? "hotcoffee.onDisplay" : "hotcoffee.onSystem")
+        : t("hotcoffee.off");
+    }
   });
 
   enabled.addEventListener("change", () => {
