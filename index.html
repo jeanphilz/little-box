@@ -532,12 +532,12 @@
               <div class="column">
                 <details class="panel">
                   <summary><h2 data-i18n="clipboard.sec.hotkey"></h2></summary>
-                  <div class="line" data-session="direct">
+                  <div class="line" data-shortcuts="direct">
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="clipboard-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-session="direct" data-i18n="tool.hotkeyHint"></p>
-                  <div data-session="wayland" hidden>
+                  <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <div data-shortcuts="manual" hidden>
                     <p class="hint" data-i18n="tool.wayland"></p>
                     <code class="command" data-command="--clipboard" dir="ltr"></code>
                   </div>
@@ -580,12 +580,12 @@
               <div class="column">
                 <details class="panel">
                   <summary><h2 data-i18n="launcher.sec.hotkey"></h2></summary>
-                  <div class="line" data-session="direct">
+                  <div class="line" data-shortcuts="direct">
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="launcher-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-session="direct" data-i18n="tool.hotkeyHint"></p>
-                  <div data-session="wayland" hidden>
+                  <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <div data-shortcuts="manual" hidden>
                     <p class="hint" data-i18n="tool.wayland"></p>
                     <code class="command" data-command="--launcher" dir="ltr"></code>
                   </div>
@@ -862,7 +862,7 @@
                   </label>
                 </details>
 
-                <details class="panel" id="windows-panel">
+                <details class="panel" id="windows-panel" data-platform="windows">
                   <summary><h2 data-i18n="windows.title"></h2></summary>
                   <p class="hint" data-i18n="windows.hint"></p>
                   <label class="line">

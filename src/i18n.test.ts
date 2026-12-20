@@ -17,6 +17,12 @@ describe("i18n", () => {
 
     setPlatform("linux");
     expect(t("disk.reveal")).toBe("Show in the file manager");
+    expect(t("disk.about")).toContain("Trash");
+    expect(t("disk.about")).not.toContain("Recycle Bin");
+    expect(t("disk.hint")).toContain("elevated privileges");
+    expect(t("disk.hint")).not.toContain("administrator");
+    expect(t("hotcoffee.limitsText")).toContain("Super+L");
+    expect(t("hotcoffee.limitsText")).not.toContain("Win+L");
   });
 
   it("falls back to English for unknown languages and sets RTL for Arabic", () => {

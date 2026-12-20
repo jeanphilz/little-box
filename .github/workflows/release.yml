@@ -125,7 +125,9 @@ jobs:
           cp src-tauri/target/release/bundle/appimage/*.AppImage dist-release/
           cp src-tauri/target/release/bundle/appimage/*.sig dist-release/
           cp src-tauri/target/release/bundle/deb/*.deb dist-release/
-          grep -q . < <(find dist-release -maxdepth 1 -name '*.sig')
+          cp src-tauri/target/release/bundle/deb/*.sig dist-release/
+          grep -q . < <(find dist-release -maxdepth 1 -name '*.AppImage.sig')
+          grep -q . < <(find dist-release -maxdepth 1 -name '*.deb.sig')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-packages
@@ -178,5 +180,8 @@ jobs:
           windows_sig=$(find windows -maxdepth 1 -name '*.sig' | head -n 1)
           linux_image=$(basename linux/*.AppImage)
           linux_sig=$(find linux -maxdepth 1 -name '*.AppImage.sig' | head -n 1)
+          linux_deb=$(basename linux/*.deb)
+          linux_deb_sig=$(find linux -maxdepth 1 -name '*.deb.sig' | head -n 1)
           node scripts/publish-status.mjs notes/release-notes.json \
-            "$windows_exe" "$windows_sig" "$linux_image" "$linux_sig"
+            "$windows_exe" "$windows_sig" "$linux_image" "$linux_sig" \
+            "$linux_deb" "$linux_deb_sig"

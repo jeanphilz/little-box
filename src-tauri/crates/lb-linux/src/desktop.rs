@@ -6,8 +6,9 @@
 //! `little-box --clipboard` or `--launcher`.
 
 use std::borrow::Cow;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -18,6 +19,7 @@ use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
+use x11rb::protocol::xinput::{ConnectionExt as _, EventMask as XiEventMask, XIEventMask};
 use x11rb::protocol::xproto::{
     AtomEnum, ConnectionExt as _, CreateWindowAux, Grab, GrabMode, KEY_PRESS_EVENT,
     KEY_RELEASE_EVENT, ModMask, WindowClass,
@@ -25,15 +27,85 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 
+use crate::portal_shortcuts::PortalShortcuts;
 use crate::session::{detached, is_wayland, launch};
 use crate::x11::Display;
 
 /// Beyond this, a text is not kept.
 const MAX_TEXT: usize = 200_000;
 const MAX_FILES: usize = 500;
-/// Marker set by password managers.
-const SECRET: &str = "x-kde-passwordManagerHint";
+/// Markers set by password managers across KDE, Freedesktop, and Windows-compat apps.
+const SECRET_FORMATS: &[&str] = &[
+    "x-kde-passwordmanagerhint",
+    "application/x-kde-passwordmanagerhint",
+    "x-freedesktop-passwordmanagerhint",
+    "application/x-password",
+    "excludeclipboardcontentfrommonitorprocessing",
+    "canincludeinclipboardhistory",
+];
 const ANSWER_WAIT: Duration = Duration::from_millis(500);
+
+fn is_secret_format(format: &str) -> bool {
+    let lower = format.trim().to_ascii_lowercase();
+    SECRET_FORMATS.contains(&lower.as_str())
+}
+
+fn offered_image_mime(formats: &[String]) -> Option<&str> {
+    const SUPPORTED: &[&str] = &[
+        "image/png",
+        "image/bmp",
+        "image/x-bmp",
+        "image/jpeg",
+        "image/webp",
+    ];
+    SUPPORTED.iter().copied().find(|&wanted| {
+        formats
+            .iter()
+            .any(|f| f.trim().eq_ignore_ascii_case(wanted))
+    })
+}
+
+fn decode_percent(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+            && let Ok(val) = u8::from_str_radix(hex, 16)
+        {
+            out.push(val);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn parse_uri_list(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let rest = line.strip_prefix("file://")?;
+            let path = rest.strip_prefix("localhost").unwrap_or(rest);
+            path.starts_with('/').then(|| decode_percent(path))
+        })
+        .take(MAX_FILES)
+        .collect()
+}
+
+fn bmp_to_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    // Standard BMP file header is 14 bytes starting with "BM", followed by the DIB.
+    if bytes.len() > 14 && &bytes[..2] == b"BM" {
+        picture::dib_to_png(&bytes[14..]).map(|png| png.data)
+    } else {
+        picture::dib_to_png(bytes).map(|png| png.data)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shortcut {
@@ -93,12 +165,17 @@ pub struct DesktopSettings {
 struct Wanted {
     watch: bool,
     images: bool,
-    /// Shortcut, key code and modifiers.
+    /// Grabbed shortcuts: shortcut, key code and modifiers.
     combos: Vec<(Shortcut, u8, u16)>,
+    /// System-grabbed shortcuts monitored via XInput2 raw key events.
+    raw_combos: Vec<(Shortcut, u8, u16)>,
+    /// Shortcuts handled via XInput2 raw override fallback.
+    overridden: Vec<Shortcut>,
 }
 
 enum Job {
     Changed,
+    WaylandChanged,
     Copy(Owned, Sender<bool>),
 }
 
@@ -107,17 +184,49 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub struct Desktop {
-    display: Arc<Display>,
+    display: Option<Arc<Display>>,
     wanted: Arc<Mutex<Wanted>>,
     jobs: Sender<Job>,
+    portal: Option<PortalShortcuts>,
+    raw_input: bool,
+    wayland_watcher: Mutex<Option<Child>>,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        if let Some(mut child) = lock(&self.wayland_watcher).take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 
 impl Desktop {
     pub fn start(listener: DesktopListener) -> Result<Self, String> {
-        let display = Arc::new(Display::open().ok_or("no X server")?);
-        watch_clipboard(&display).ok_or("no XFixes extension")?;
+        let display = Display::open().map(Arc::new);
+        let x11_ok = if let Some(ref d) = display {
+            watch_clipboard(d).is_some()
+        } else {
+            false
+        };
+        if !is_wayland() && !x11_ok {
+            return Err(if display.is_none() {
+                "no X server".into()
+            } else {
+                "no XFixes extension".into()
+            });
+        }
+        let raw_input = !is_wayland()
+            && display
+                .as_ref()
+                .is_some_and(|display| enable_raw_keyboard(display).is_some());
         let wanted = Arc::new(Mutex::new(Wanted::default()));
         let listener = Arc::new(Mutex::new(listener));
+        let portal = if is_wayland() {
+            PortalShortcuts::start(listener.clone())
+        } else {
+            None
+        };
         let (jobs, received) = channel();
         {
             let (wanted, listener) = (wanted.clone(), listener.clone());
@@ -126,18 +235,35 @@ impl Desktop {
                 .spawn(move || clipboard_thread(&received, &wanted, &listener))
                 .map_err(|error| error.to_string())?;
         }
+        if let Some(ref d) = display
+            && x11_ok
         {
-            let (display, wanted, jobs) = (display.clone(), wanted.clone(), jobs.clone());
+            let (display, wanted, jobs) = (d.clone(), wanted.clone(), jobs.clone());
+            let listener = listener.clone();
             std::thread::Builder::new()
                 .name("lb-desktop".into())
                 .spawn(move || event_thread(&display, &wanted, &jobs, &listener))
                 .map_err(|error| error.to_string())?;
         }
+        let wayland_watcher = if is_wayland() {
+            start_wayland_watcher(jobs.clone())
+        } else {
+            None
+        };
         Ok(Self {
             display,
             wanted,
             jobs,
+            portal,
+            raw_input,
+            wayland_watcher: Mutex::new(wayland_watcher),
         })
+    }
+
+    /// Shortcuts that were refused by X11 `grab_key` (e.g. taken by the WM)
+    /// and are instead intercepted via XInput2 raw key events.
+    pub fn overridden(&self) -> Vec<Shortcut> {
+        lock(&self.wanted).overridden.clone()
     }
 
     /// Applies the settings and returns the shortcuts already taken elsewhere.
@@ -146,12 +272,21 @@ impl Desktop {
         wanted.watch = settings.clipboard.is_some();
         wanted.images = settings.images;
         wanted.combos.clear();
-        // On Wayland, an X11 grab would see almost nothing.
+        wanted.raw_combos.clear();
+        wanted.overridden.clear();
+        // On Wayland, use the XDG GlobalShortcuts portal when available.
         if is_wayland() {
-            return Vec::new();
+            drop(wanted);
+            return match &self.portal {
+                Some(portal) => portal.configure(settings),
+                None => Vec::new(),
+            };
         }
-        let connection = &self.display.connection;
-        let root = self.display.root;
+        let Some(ref display) = self.display else {
+            return Vec::new();
+        };
+        let connection = &display.connection;
+        let root = display.root;
         if let Ok(cookie) = connection.ungrab_key(Grab::ANY, root, ModMask::ANY) {
             let _ = cookie.check();
         }
@@ -161,11 +296,15 @@ impl Desktop {
             (Shortcut::Launcher, &settings.launcher),
         ] {
             let Some(ids) = ids else { continue };
-            let combo = Combo::parse(ids)
-                .and_then(|combo| x_keycode(combo.key).map(|code| (code, mask(&combo))));
-            match combo {
-                Some((code, mask)) if self.grab(code, mask) => {
+            let parsed = Combo::parse(ids)
+                .and_then(|combo| x_keycode(combo.key).map(|code| (combo, code, mask(&combo))));
+            match parsed {
+                Some((_, code, mask)) if self.grab(display, code, mask) => {
                     wanted.combos.push((shortcut, code, mask));
+                }
+                Some((combo, code, mask)) if self.raw_input && !combo.is_reserved() => {
+                    wanted.raw_combos.push((shortcut, code, mask));
+                    wanted.overridden.push(shortcut);
                 }
                 _ => refused.push(shortcut),
             }
@@ -174,9 +313,9 @@ impl Desktop {
     }
 
     /// Grabs the key, with or without the locks (Caps Lock, Num Lock).
-    fn grab(&self, code: u8, mask: u16) -> bool {
-        let connection = &self.display.connection;
-        let root = self.display.root;
+    fn grab(&self, display: &Display, code: u8, mask: u16) -> bool {
+        let connection = &display.connection;
+        let root = display.root;
         let locks = [0, u16::from(ModMask::LOCK), u16::from(ModMask::M2)];
         let variants = [locks[0], locks[1], locks[2], locks[1] | locks[2]];
         let done = variants.iter().all(|&extra| {
@@ -248,6 +387,24 @@ fn watch_clipboard(display: &Display) -> Option<()> {
         .ok()
 }
 
+fn enable_raw_keyboard(display: &Display) -> Option<()> {
+    let connection = &display.connection;
+    connection
+        .xinput_xi_query_version(2, 0)
+        .ok()?
+        .reply()
+        .ok()?;
+    let mask = XiEventMask {
+        deviceid: 1, // XIAllMasterDevices
+        mask: vec![XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_KEY_RELEASE],
+    };
+    connection
+        .xinput_xi_select_events(display.root, &[mask])
+        .ok()?
+        .check()
+        .ok()
+}
+
 fn event_thread(
     display: &Display,
     wanted: &Mutex<Wanted>,
@@ -257,6 +414,8 @@ fn event_thread(
     // Time of the last release: auto-repeat sends a release and a press within
     // the same millisecond.
     let mut released = (0u8, 0u32);
+    let mut raw_released = (0u8, 0u32);
+    let relevant = ModMask::SHIFT | ModMask::CONTROL | ModMask::M1 | ModMask::M4;
     while let Ok(event) = display.connection.wait_for_event() {
         match event {
             Event::XfixesSelectionNotify(_) => {
@@ -269,12 +428,51 @@ fn event_thread(
                 if released == (key.detail, key.time) {
                     continue;
                 }
-                let relevant = ModMask::SHIFT | ModMask::CONTROL | ModMask::M1 | ModMask::M4;
                 let held = u16::from(key.state) & u16::from(relevant);
                 let found = lock(wanted)
                     .combos
                     .iter()
                     .find(|(_, code, mask)| *code == key.detail && *mask == held)
+                    .map(|(shortcut, _, _)| *shortcut);
+                if let Some(shortcut) = found {
+                    let window = display.active_window() as isize;
+                    (lock(listener))(DesktopEvent::Shortcut { shortcut, window });
+                }
+            }
+            Event::XinputRawKeyRelease(raw) => {
+                if let Ok(code) = u8::try_from(raw.detail) {
+                    raw_released = (code, raw.time);
+                }
+            }
+            Event::XinputRawKeyPress(raw) => {
+                let Ok(code) = u8::try_from(raw.detail) else {
+                    continue;
+                };
+                if raw_released == (code, raw.time) {
+                    continue;
+                }
+                let has_candidate = lock(wanted)
+                    .raw_combos
+                    .iter()
+                    .any(|(_, wanted_code, _)| *wanted_code == code);
+                if !has_candidate {
+                    continue;
+                }
+                let Some(pointer) = display
+                    .connection
+                    .query_pointer(display.root)
+                    .ok()
+                    .and_then(|c| c.reply().ok())
+                else {
+                    continue;
+                };
+                let held = u16::from(pointer.mask) & u16::from(relevant);
+                let found = lock(wanted)
+                    .raw_combos
+                    .iter()
+                    .find(|(_, wanted_code, wanted_mask)| {
+                        *wanted_code == code && *wanted_mask == held
+                    })
                     .map(|(shortcut, _, _)| *shortcut);
                 if let Some(shortcut) = found {
                     let window = display.active_window() as isize;
@@ -339,6 +537,137 @@ fn targets(display: &Display) -> Option<Vec<String>> {
     formats
 }
 
+/// Event-driven Wayland clipboard watcher using `wl-paste --watch`
+/// (`ext-data-control-v1` / `zwlr_data_control_manager_v1`).
+fn start_wayland_watcher(jobs: Sender<Job>) -> Option<Child> {
+    let mut child = Command::new("wl-paste")
+        .args(["--watch", "sh", "-c", "printf '\\n'"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let _ = std::thread::Builder::new()
+        .name("lb-wl-clipboard".into())
+        .spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines() {
+                if line.is_err() || jobs.send(Job::WaylandChanged).is_err() {
+                    break;
+                }
+            }
+        });
+    Some(child)
+}
+
+fn wl_paste_bytes(mime: Option<&str>) -> Option<Vec<u8>> {
+    let mut cmd = Command::new("wl-paste");
+    cmd.arg("--no-newline");
+    if let Some(mime) = mime {
+        cmd.args(["--type", mime]);
+    }
+    let output = cmd.output().ok()?;
+    output.status.success().then_some(output.stdout)
+}
+
+fn read_wayland(images: bool) -> Option<DesktopEvent> {
+    let output = Command::new("wl-paste").arg("--list-types").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let formats: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect();
+    if formats.is_empty() || formats.iter().any(|f| is_secret_format(f)) {
+        return None;
+    }
+    let offers = |name: &str| formats.iter().any(|f| f.eq_ignore_ascii_case(name));
+    if offers("text/uri-list")
+        && let Some(raw) = wl_paste_bytes(Some("text/uri-list"))
+    {
+        let files = parse_uri_list(&String::from_utf8_lossy(&raw));
+        if !files.is_empty() {
+            return Some(DesktopEvent::Copied {
+                text: String::new(),
+                files,
+                picture: None,
+            });
+        }
+    }
+    let text_mime = [
+        "text/plain;charset=utf-8",
+        "text/plain",
+        "UTF8_STRING",
+        "STRING",
+    ]
+    .into_iter()
+    .find(|mime| offers(mime));
+    let text = text_mime
+        .and_then(|mime| wl_paste_bytes(Some(mime)))
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|t| t.len() <= MAX_TEXT)
+        .unwrap_or_default();
+    let picture = if text.trim().is_empty()
+        && images
+        && let Some(mime) = offered_image_mime(&formats)
+        && let Some(raw) = wl_paste_bytes(Some(mime))
+    {
+        if mime.eq_ignore_ascii_case("image/png") {
+            (raw.len() <= picture::MAX_PNG).then_some(Picture::Png(raw))
+        } else if mime.eq_ignore_ascii_case("image/bmp") || mime.eq_ignore_ascii_case("image/x-bmp")
+        {
+            bmp_to_png(&raw).map(Picture::Png)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    (!text.is_empty() || picture.is_some()).then(|| DesktopEvent::Copied {
+        text,
+        files: Vec::new(),
+        picture,
+    })
+}
+
+fn write_wayland(content: &Owned) -> bool {
+    let mut cmd = Command::new("wl-copy");
+    let payload: Vec<u8> = match content {
+        Owned::Text(text) => text.as_bytes().to_vec(),
+        Owned::Files(files) => {
+            cmd.args(["--type", "text/uri-list"]);
+            files
+                .iter()
+                .map(|path| format!("{}\r\n", file_uri(path)))
+                .collect::<String>()
+                .into_bytes()
+        }
+        Owned::Image(png) => {
+            cmd.args(["--type", "image/png"]);
+            png.clone()
+        }
+    };
+    let Ok(mut child) = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take()
+        && stdin.write_all(&payload).is_err()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+    }
+    child.wait().is_ok_and(|status| status.success())
+}
+
 /// Files first, otherwise text, otherwise an image.
 fn read(
     clipboard: &mut arboard::Clipboard,
@@ -347,7 +676,7 @@ fn read(
 ) -> Option<DesktopEvent> {
     // Without the list of formats, a password cannot be recognized.
     let formats = targets(display)?;
-    if formats.iter().any(|format| format == SECRET) {
+    if formats.iter().any(|format| is_secret_format(format)) {
         return None;
     }
     let offers = |name: &str| formats.iter().any(|format| format == name);
@@ -370,7 +699,7 @@ fn read(
         .ok()
         .filter(|text| text.len() <= MAX_TEXT)
         .unwrap_or_default();
-    let picture = if text.trim().is_empty() && images && offers("image/png") {
+    let picture = if text.trim().is_empty() && images && offered_image_mime(&formats).is_some() {
         clipboard.get_image().ok().and_then(|image| {
             let width = u32::try_from(image.width).ok()?;
             let height = u32::try_from(image.height).ok()?;
@@ -411,9 +740,11 @@ fn clipboard_thread(
     wanted: &Mutex<Wanted>,
     listener: &Mutex<DesktopListener>,
 ) {
-    let (Ok(mut clipboard), Some(display)) = (arboard::Clipboard::new(), Display::open()) else {
+    let mut clipboard = arboard::Clipboard::new().ok();
+    let display = Display::open();
+    if clipboard.is_none() && !is_wayland() {
         return;
-    };
+    }
     let mut pending = None;
     loop {
         let Some(job) = pending.take().or_else(|| jobs.recv().ok()) else {
@@ -421,7 +752,33 @@ fn clipboard_thread(
         };
         match job {
             Job::Copy(content, done) => {
-                let _ = done.send(write(&mut clipboard, content));
+                let ok = if is_wayland() && write_wayland(&content) {
+                    true
+                } else if let Some(ref mut cb) = clipboard {
+                    write(cb, content)
+                } else {
+                    false
+                };
+                let _ = done.send(ok);
+            }
+            Job::WaylandChanged => {
+                loop {
+                    match jobs.recv_timeout(Duration::from_millis(80)) {
+                        Ok(Job::WaylandChanged) => {}
+                        Ok(other) => {
+                            pending = Some(other);
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let (watch, images) = {
+                    let wanted = lock(wanted);
+                    (wanted.watch, wanted.images)
+                };
+                if watch && let Some(event) = read_wayland(images) {
+                    (lock(listener))(event);
+                }
             }
             Job::Changed => {
                 // Some programs change owner several times in a row: wait for
@@ -441,7 +798,10 @@ fn clipboard_thread(
                     let wanted = lock(wanted);
                     (wanted.watch, wanted.images)
                 };
-                if watch && let Some(event) = read(&mut clipboard, &display, images) {
+                if watch
+                    && let (Some(cb), Some(disp)) = (clipboard.as_mut(), display.as_ref())
+                    && let Some(event) = read(cb, disp, images)
+                {
                     (lock(listener))(event);
                 }
             }
@@ -449,15 +809,253 @@ fn clipboard_thread(
     }
 }
 
+fn has_hyprland() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty())
+}
+
+fn has_sway() -> bool {
+    std::env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty())
+}
+
+fn run_json(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+fn valid_hyprland_address(address: &str) -> bool {
+    address
+        .strip_prefix("0x")
+        .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn find_hyprland_client_address(json: &str, pid: u32, title: &str) -> Option<String> {
+    let serde_json::Value::Array(clients) = serde_json::from_str::<serde_json::Value>(json).ok()?
+    else {
+        return None;
+    };
+    clients.into_iter().find_map(|client| {
+        let client_pid = u32::try_from(client.get("pid")?.as_i64()?).ok()?;
+        let client_title = client.get("title")?.as_str()?;
+        let address = client.get("address")?.as_str()?;
+        (client_pid == pid && client_title == title && valid_hyprland_address(address))
+            .then(|| address.to_string())
+    })
+}
+
+fn hyprland_popup_batch(address: &str, x: i32, y: i32, width: u32, height: u32) -> String {
+    format!(
+        "dispatch setfloating address:{address} ; \
+         dispatch resizewindowpixel exact {width} {height},address:{address} ; \
+         dispatch movewindowpixel exact {x} {y},address:{address} ; \
+         dispatch focuswindow address:{address}"
+    )
+}
+
+fn escape_sway_regex(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if matches!(
+            ch,
+            '\\' | '"'
+                | '.'
+                | '+'
+                | '*'
+                | '?'
+                | '('
+                | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | '^'
+                | '$'
+                | '|'
+        ) {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
+
+fn sway_popup_command(pid: u32, title: &str, x: i32, y: i32, width: u32, height: u32) -> String {
+    let escaped = escape_sway_regex(title);
+    format!(
+        "[pid={pid} title=\"^{escaped}$\"] floating enable, resize set {width} {height}, move position {x} {y}, focus"
+    )
+}
+
+fn parse_hyprland_cursor_area(
+    cursor_json: &str,
+    monitors_json: &str,
+) -> Option<(i32, i32, i32, i32, i32, i32)> {
+    let cursor: serde_json::Value = serde_json::from_str(cursor_json).ok()?;
+    let x = i32::try_from(cursor.get("x")?.as_i64()?).ok()?;
+    let y = i32::try_from(cursor.get("y")?.as_i64()?).ok()?;
+    let serde_json::Value::Array(monitors) =
+        serde_json::from_str::<serde_json::Value>(monitors_json).ok()?
+    else {
+        return None;
+    };
+
+    let parse_monitor = |m: &serde_json::Value| -> Option<(i32, i32, i32, i32, bool)> {
+        let mx = i32::try_from(m.get("x")?.as_i64()?).ok()?;
+        let my = i32::try_from(m.get("y")?.as_i64()?).ok()?;
+        let raw_w = m.get("width")?.as_f64()?;
+        let raw_h = m.get("height")?.as_f64()?;
+        let scale = m
+            .get("scale")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|&s| s > 0.0)
+            .unwrap_or(1.0);
+        let logical_w = (raw_w / scale).round() as i32;
+        let logical_h = (raw_h / scale).round() as i32;
+        let reserved = m
+            .get("reserved")
+            .and_then(serde_json::Value::as_array)
+            .map(|r| {
+                let get = |idx: usize| {
+                    r.get(idx)
+                        .and_then(serde_json::Value::as_i64)
+                        .and_then(|v| i32::try_from(v).ok())
+                        .unwrap_or(0)
+                };
+                (get(0), get(1), get(2), get(3))
+            })
+            .unwrap_or((0, 0, 0, 0));
+        let left = mx + reserved.0;
+        let top = my + reserved.1;
+        let right = mx + logical_w - reserved.2;
+        let bottom = my + logical_h - reserved.3;
+        let focused = m
+            .get("focused")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        (right > left && bottom > top).then_some((left, top, right, bottom, focused))
+    };
+
+    let parsed: Vec<(i32, i32, i32, i32, bool)> =
+        monitors.iter().filter_map(parse_monitor).collect();
+    let (left, top, right, bottom, _) = parsed
+        .iter()
+        .copied()
+        .find(|&(l, t, r, b, _)| x >= l && x < r && y >= t && y < b)
+        .or_else(|| {
+            parsed
+                .iter()
+                .copied()
+                .find(|&(_, _, _, _, focused)| focused)
+        })
+        .or_else(|| parsed.first().copied())?;
+    Some((x, y, left, top, right, bottom))
+}
+
+fn parse_sway_cursor_area(outputs_json: &str) -> Option<(i32, i32, i32, i32, i32, i32)> {
+    let serde_json::Value::Array(outputs) =
+        serde_json::from_str::<serde_json::Value>(outputs_json).ok()?
+    else {
+        return None;
+    };
+    let chosen = outputs
+        .iter()
+        .find(|o| o.get("focused").and_then(serde_json::Value::as_bool) == Some(true))
+        .or_else(|| outputs.first())?;
+    let rect = chosen.get("rect")?;
+    let left = i32::try_from(rect.get("x")?.as_i64()?).ok()?;
+    let top = i32::try_from(rect.get("y")?.as_i64()?).ok()?;
+    let width = i32::try_from(rect.get("width")?.as_i64()?).ok()?;
+    let height = i32::try_from(rect.get("height")?.as_i64()?).ok()?;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let right = left + width;
+    let bottom = top + height;
+    // Sway does not expose global pointer coordinates via IPC; center on the focused output.
+    Some((left + width / 2, top + height / 2, left, top, right, bottom))
+}
+
+/// Floats, sizes, positions, and focuses a popup window on Wayland compositors
+/// that expose window management IPC (Hyprland and Sway).
+pub fn configure_wayland_popup(title: &str, x: i32, y: i32, width: u32, height: u32) {
+    if !is_wayland() {
+        activate_window(title);
+        return;
+    }
+    let title = title.to_string();
+    std::thread::spawn(move || {
+        let ours = std::process::id();
+        if has_hyprland() {
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(30));
+                if let Some(json) = run_json("hyprctl", &["-j", "clients"])
+                    && let Some(address) = find_hyprland_client_address(&json, ours, &title)
+                {
+                    let batch = hyprland_popup_batch(&address, x, y, width, height);
+                    let _ = Command::new("hyprctl").args(["--batch", &batch]).status();
+                    return;
+                }
+            }
+            return;
+        }
+        if has_sway() {
+            let cmd = sway_popup_command(ours, &title, x, y, width, height);
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(30));
+                if Command::new("swaymsg")
+                    .arg(&cmd)
+                    .status()
+                    .is_ok_and(|s| s.success())
+                {
+                    return;
+                }
+            }
+        }
+    });
+}
+
 /// Asks for the keyboard for our window with this title, once it is shown.
-/// No effect on a Wayland window, invisible from here.
 pub fn activate_window(title: &str) {
     let title = title.to_string();
     std::thread::spawn(move || {
+        let ours = std::process::id();
+        if is_wayland() {
+            if has_hyprland() {
+                for _ in 0..20 {
+                    std::thread::sleep(Duration::from_millis(30));
+                    if let Some(json) = run_json("hyprctl", &["-j", "clients"])
+                        && let Some(address) = find_hyprland_client_address(&json, ours, &title)
+                    {
+                        let arg = format!("address:{address}");
+                        let _ = Command::new("hyprctl")
+                            .args(["dispatch", "focuswindow", &arg])
+                            .status();
+                        return;
+                    }
+                }
+                return;
+            }
+            if has_sway() {
+                let escaped = escape_sway_regex(&title);
+                let cmd = format!("[pid={ours} title=\"^{escaped}$\"] focus");
+                for _ in 0..10 {
+                    std::thread::sleep(Duration::from_millis(30));
+                    if Command::new("swaymsg")
+                        .arg(&cmd)
+                        .status()
+                        .is_ok_and(|s| s.success())
+                    {
+                        return;
+                    }
+                }
+                return;
+            }
+        }
         let Some(display) = Display::open() else {
             return;
         };
-        let ours = std::process::id();
         // Time for the window manager to know about it.
         for _ in 0..20 {
             std::thread::sleep(Duration::from_millis(30));
@@ -475,13 +1073,37 @@ pub fn activate_window(title: &str) {
     });
 }
 
-/// Goes back to `window` and sends Ctrl+V to it. On Wayland, only copying is
-/// possible: pasting is left to the user.
+/// Currently focused X11 window ID, or 0 on Wayland / when unavailable.
+pub fn active_window() -> isize {
+    if is_wayland() {
+        return 0;
+    }
+    Display::open().map_or(0, |display| display.active_window() as isize)
+}
+
+/// Goes back to `window` and sends Ctrl+V to it. On Wayland, sends Ctrl+V to
+/// the newly focused window after the popup closes via `wtype` or `ydotool`
+/// when available.
 pub fn paste_into(window: isize) {
+    if is_wayland() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(150));
+            let sent = Command::new("wtype")
+                .args(["-M", "ctrl", "-k", "v", "-m", "ctrl"])
+                .status()
+                .is_ok_and(|s| s.success());
+            if !sent {
+                let _ = Command::new("ydotool")
+                    .args(["key", "29:1", "47:1", "47:0", "29:0"])
+                    .status();
+            }
+        });
+        return;
+    }
     let Ok(window) = u32::try_from(window) else {
         return;
     };
-    if window == 0 || is_wayland() {
+    if window == 0 {
         return;
     }
     std::thread::spawn(move || {
@@ -514,8 +1136,25 @@ pub fn paste_into(window: isize) {
 }
 
 /// Pointer position and work area of its screen: (x, y, left, top, right,
-/// bottom), in physical pixels.
+/// bottom), in physical pixels (or compositor logical coordinates on Wayland).
 pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
+    if is_wayland() {
+        if has_hyprland()
+            && let (Some(cursor), Some(monitors)) = (
+                run_json("hyprctl", &["-j", "cursorpos"]),
+                run_json("hyprctl", &["-j", "monitors"]),
+            )
+            && let Some(area) = parse_hyprland_cursor_area(&cursor, &monitors)
+        {
+            return area;
+        }
+        if has_sway()
+            && let Some(outputs) = run_json("swaymsg", &["-t", "get_outputs"])
+            && let Some(area) = parse_sway_cursor_area(&outputs)
+        {
+            return area;
+        }
+    }
     let fallback = (0, 0, 0, 0, 1920, 1080);
     let Some(display) = Display::open() else {
         return fallback;
@@ -679,5 +1318,99 @@ mod tests {
             lb_core::memory::unit_app(&format!("{unit}.scope")).as_deref(),
             Some("org.gnome.a-b")
         );
+    }
+
+    #[test]
+    fn hyprland_cursor_area_applies_scale_and_reserved_insets() {
+        let cursor = r#"{"x": 400, "y": 300}"#;
+        let monitors = r#"[
+            {"x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 2.0, "reserved": [0, 32, 0, 0], "focused": true}
+        ]"#;
+        assert_eq!(
+            parse_hyprland_cursor_area(cursor, monitors),
+            Some((400, 300, 0, 32, 1280, 720))
+        );
+    }
+
+    #[test]
+    fn secret_formats_and_image_mimes_are_recognized() {
+        assert!(is_secret_format("x-kde-passwordManagerHint"));
+        assert!(is_secret_format("application/x-kde-passwordManagerHint"));
+        assert!(is_secret_format("x-freedesktop-passwordManagerHint"));
+        assert!(is_secret_format("application/x-password"));
+        assert!(is_secret_format(
+            "ExcludeClipboardContentFromMonitorProcessing"
+        ));
+        assert!(is_secret_format("CanIncludeInClipboardHistory"));
+        assert!(!is_secret_format("text/plain"));
+
+        let formats = vec!["text/html".into(), "image/bmp".into()];
+        assert_eq!(offered_image_mime(&formats), Some("image/bmp"));
+        let png_and_bmp = vec!["image/bmp".into(), "image/png".into()];
+        assert_eq!(offered_image_mime(&png_and_bmp), Some("image/png"));
+        assert_eq!(offered_image_mime(&["text/plain".into()]), None);
+    }
+
+    #[test]
+    fn uri_list_decodes_local_files_and_skips_comments() {
+        let list = "# comment\r\nfile:///home/user/My%20File.txt\r\nhttps://example.com\r\nfile://localhost/tmp/a%2Bb.png\r\n";
+        assert_eq!(
+            parse_uri_list(list),
+            vec!["/home/user/My File.txt", "/tmp/a+b.png"]
+        );
+    }
+
+    #[test]
+    fn sway_cursor_area_picks_focused_output() {
+        let outputs = r#"[
+            {"focused": false, "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}},
+            {"focused": true, "rect": {"x": 1920, "y": 0, "width": 2560, "height": 1440}}
+        ]"#;
+        assert_eq!(
+            parse_sway_cursor_area(outputs),
+            Some((3200, 720, 1920, 0, 4480, 1440))
+        );
+    }
+
+    #[test]
+    fn hyprland_client_lookup_validates_address_and_formats_batch() {
+        let clients = r#"[
+            {"pid": 99, "title": "little-box clipboard", "address": "0x55ab12"},
+            {"pid": 99, "title": "bad", "address": "0x12; rm -rf /"}
+        ]"#;
+        assert_eq!(
+            find_hyprland_client_address(clients, 99, "little-box clipboard").as_deref(),
+            Some("0x55ab12")
+        );
+        assert_eq!(find_hyprland_client_address(clients, 99, "bad"), None);
+        let batch = hyprland_popup_batch("0x55ab12", 100, 200, 380, 480);
+        assert!(batch.contains("dispatch setfloating address:0x55ab12"));
+        assert!(batch.contains("dispatch resizewindowpixel exact 380 480,address:0x55ab12"));
+        assert!(batch.contains("dispatch movewindowpixel exact 100 200,address:0x55ab12"));
+        assert!(batch.contains("dispatch focuswindow address:0x55ab12"));
+    }
+
+    #[test]
+    fn sway_popup_command_escapes_title_regex() {
+        let cmd = sway_popup_command(42, "little-box clipboard", 10, 20, 380, 480);
+        assert_eq!(
+            cmd,
+            "[pid=42 title=\"^little-box clipboard$\"] floating enable, resize set 380 480, move position 10 20, focus"
+        );
+    }
+
+    #[test]
+    fn bmp_header_is_converted_to_png() {
+        let rgba = [255u8, 0, 0, 255];
+        let png = picture::rgba_to_png(1, 1, &rgba).unwrap();
+        let dib = picture::png_to_dib(&png.data).unwrap();
+        let mut bmp = Vec::with_capacity(14 + dib.len());
+        bmp.extend_from_slice(b"BM");
+        bmp.extend_from_slice(&((14 + dib.len()) as u32).to_le_bytes());
+        bmp.extend_from_slice(&[0u8; 4]);
+        bmp.extend_from_slice(&54u32.to_le_bytes());
+        bmp.extend_from_slice(&dib);
+        let converted = bmp_to_png(&bmp).expect("valid BMP must convert to PNG");
+        assert!(converted.starts_with(b"\x89PNG"));
     }
 }

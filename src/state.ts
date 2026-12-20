@@ -81,6 +81,7 @@ export interface Platform {
   os: "windows" | "linux";
   wayland: boolean;
   keyboardEngine?: boolean;
+  portalShortcuts?: boolean;
   /** Command to give to a shortcut created in the system settings. */
   command: string;
 }
@@ -99,6 +100,7 @@ export interface SettingsState {
   quickAccent: boolean;
   version: string;
   error: string | null;
+  hotCoffeeError: string | null;
 }
 
 export const state = {} as SettingsState;
@@ -134,8 +136,9 @@ darkSystem.addEventListener("change", () => state.config && applyAppearance(stat
 
 /** Shows what applies to this system and this session:
     `data-platform="windows|linux"`, `data-session="wayland|direct"`,
+    `data-shortcuts="direct|manual"` (portal shortcuts on Wayland),
     `data-keyboard-notice` (shown on Linux only when the keyboard engine is unavailable). */
-function showPlatform({ os, wayland, keyboardEngine, command }: Platform) {
+function showPlatform({ os, wayland, keyboardEngine, portalShortcuts, command }: Platform) {
   for (const node of document.querySelectorAll<HTMLElement>("[data-platform]")) {
     node.hidden = node.dataset.platform !== os;
   }
@@ -144,6 +147,10 @@ function showPlatform({ os, wayland, keyboardEngine, command }: Platform) {
   }
   for (const node of document.querySelectorAll<HTMLElement>("[data-keyboard-notice]")) {
     node.hidden = os !== "linux" || Boolean(keyboardEngine);
+  }
+  const directShortcuts = !wayland || Boolean(portalShortcuts);
+  for (const node of document.querySelectorAll<HTMLElement>("[data-shortcuts]")) {
+    node.hidden = (node.dataset.shortcuts === "direct") !== directShortcuts;
   }
   for (const node of document.querySelectorAll<HTMLElement>("[data-command]")) {
     node.textContent = `${command} ${node.dataset.command}`;
@@ -166,10 +173,9 @@ export async function load() {
 
 export async function save() {
   try {
-    const saved = await invoke<Pick<SettingsState, "config" | "language" | "refused" | "overridden">>(
-      "save_config",
-      { config: state.config },
-    );
+    const saved = await invoke<
+      Pick<SettingsState, "config" | "language" | "refused" | "overridden" | "hotCoffeeError">
+    >("save_config", { config: state.config });
     Object.assign(state, saved);
     showError();
   } catch (error) {

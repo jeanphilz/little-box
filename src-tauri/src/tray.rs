@@ -24,11 +24,12 @@ struct Items {
     quit: MenuItem<Wry>,
 }
 
-/// From the menu, the profile spares the application in use. On Wayland it
-/// cannot be known: the profile is then triggered from the window.
+/// From the menu, the profile spares the application in use. On Wayland, this
+/// requires compositor IPC (Hyprland or Sway); otherwise the profile is
+/// triggered from the window.
 fn knows_foreground() -> bool {
     #[cfg(target_os = "linux")]
-    return !crate::desktop::is_wayland();
+    return crate::desktop::knows_foreground();
     #[cfg(not(target_os = "linux"))]
     true
 }

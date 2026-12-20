@@ -1,6 +1,6 @@
 # little-box
 
-**Version 0.3.0.181226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
+**Version 1.4.0.201226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
 
 A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
 without their resource use.
@@ -179,7 +179,8 @@ Button at the bottom of the menu.
   The previous value is noted and put back if you uncheck or uninstall.
 
 Settings open from the notification area icon and are saved in
-`%APPDATA%\com.little-box.app\config.json`.
+`%APPDATA%\com.little-box.app\config.json` on Windows or
+`~/.config/com.little-box.app/config.json` on Linux.
 
 ## Linux
 

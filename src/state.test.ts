@@ -61,6 +61,8 @@ describe("state", () => {
       <section data-platform="linux">lin</section>
       <section data-session="wayland">wayland</section>
       <section data-session="direct">direct</section>
+      <section data-shortcuts="direct">direct-shortcuts</section>
+      <section data-shortcuts="manual">manual-shortcuts</section>
       <code data-command="--clipboard"></code>
     `;
   });
@@ -106,6 +108,7 @@ describe("state", () => {
         quickAccent: false,
         version: "0.2.7",
         error: null,
+        hotCoffeeError: null,
       })
       .mockRejectedValueOnce("disk full");
 
@@ -117,6 +120,8 @@ describe("state", () => {
     expect(document.querySelector<HTMLElement>('[data-platform="linux"]')?.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>('[data-session="wayland"]')?.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>('[data-session="direct"]')?.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>('[data-shortcuts="direct"]')?.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>('[data-shortcuts="manual"]')?.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>("[data-command]")?.textContent).toBe(
       "little-box --clipboard",
     );

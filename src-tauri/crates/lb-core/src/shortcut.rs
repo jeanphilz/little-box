@@ -68,30 +68,202 @@ pub fn x_keycode(id: u32) -> Option<u8> {
     let code = match id {
         // The kernel reuses the scancodes for the main block.
         0x01..=0x44 | 0x47..=0x53 | 0x56..=0x58 => id,
-        0x45 => 119,  // Pause
-        0x46 => 70,   // Scroll Lock
-        0x145 => 69,  // Num Lock
-        0x11C => 96,  // Keypad Enter
-        0x11D => 97,  // Right Ctrl
-        0x135 => 98,  // Keypad /
-        0x137 => 99,  // Print Screen
-        0x138 => 100, // Right Alt
-        0x147 => 102, // Home
-        0x148 => 103, // Up
-        0x149 => 104, // Page Up
-        0x14B => 105, // Left
-        0x14D => 106, // Right
-        0x14F => 107, // End
-        0x150 => 108, // Down
-        0x151 => 109, // Page Down
-        0x152 => 110, // Insert
-        0x153 => 111, // Delete
-        0x15B => 125, // Left Super
-        0x15C => 126, // Right Super
-        0x15D => 127, // Menu
+        0x45 => 119,                      // Pause
+        0x46 => 70,                       // Scroll Lock
+        0x64..=0x6B => 183 + (id - 0x64), // F13..F20
+        0x6C..=0x6F => 191 + (id - 0x6C), // F21..F24
+        0x110 | 0x2B1 => 165,             // Media Previous (KEY_PREVIOUSSONG)
+        0x119 | 0x2B0 => 163,             // Media Next (KEY_NEXTSONG)
+        0x11C => 96,                      // Keypad Enter
+        0x11D => 97,                      // Right Ctrl
+        0x120 | 0x2AD => 113,             // Volume Mute (KEY_MUTE)
+        0x121 => 140,                     // Calculator (KEY_CALC)
+        0x122 | 0x2B3 => 164,             // Media Play/Pause (KEY_PLAYPAUSE)
+        0x124 | 0x2B2 => 166,             // Media Stop (KEY_STOPCD)
+        0x12E | 0x2AE => 114,             // Volume Down (KEY_VOLUMEDOWN)
+        0x130 | 0x2AF => 115,             // Volume Up (KEY_VOLUMEUP)
+        0x132 => 172,                     // Browser Home (KEY_HOMEPAGE)
+        0x135 => 98,                      // Keypad /
+        0x137 => 99,                      // Print Screen
+        0x138 => 100,                     // Right Alt
+        0x145 => 69,                      // Num Lock
+        0x147 => 102,                     // Home
+        0x148 => 103,                     // Up
+        0x149 => 104,                     // Page Up
+        0x14B => 105,                     // Left
+        0x14D => 106,                     // Right
+        0x14F => 107,                     // End
+        0x150 => 108,                     // Down
+        0x151 => 109,                     // Page Down
+        0x152 => 110,                     // Insert
+        0x153 => 111,                     // Delete
+        0x15B => 125,                     // Left Super
+        0x15C => 126,                     // Right Super
+        0x15D => 127,                     // Menu
+        0x15E => 116,                     // Power (KEY_POWER)
+        0x15F => 142,                     // Sleep (KEY_SLEEP)
+        0x163 => 143,                     // Wake (KEY_WAKEUP)
+        0x165 => 217,                     // Browser Search (KEY_SEARCH)
+        0x166 => 156,                     // Browser Favorites (KEY_BOOKMARKS)
+        0x167 => 173,                     // Browser Refresh (KEY_REFRESH)
+        0x168 => 128,                     // Browser Stop (KEY_STOP)
+        0x169 => 159,                     // Browser Forward (KEY_FORWARD)
+        0x16A => 158,                     // Browser Back (KEY_BACK)
+        0x16C => 155,                     // Mail (KEY_MAIL)
+        0x16D => 226,                     // Media Select (KEY_MEDIA)
         _ => return None,
     };
     u8::try_from(code + 8).ok()
+}
+
+/// Formats a shortcut in the XDG GlobalShortcuts portal `preferred_trigger`
+/// syntax (e.g. `<CTRL><ALT>space`, `<ALT><SHIFT>v`, `<LOGO>v`).
+pub fn xdg_trigger(combo: &Combo) -> Option<String> {
+    let key = xkb_key_name(combo.key)?;
+    let mut out = String::new();
+    if combo.modifiers.ctrl {
+        out.push_str("<CTRL>");
+    }
+    if combo.modifiers.alt {
+        out.push_str("<ALT>");
+    }
+    if combo.modifiers.shift {
+        out.push_str("<SHIFT>");
+    }
+    if combo.modifiers.win {
+        out.push_str("<LOGO>");
+    }
+    out.push_str(key);
+    Some(out)
+}
+
+fn xkb_key_name(id: u32) -> Option<&'static str> {
+    let name = match id {
+        0x01 => "Escape",
+        0x02 => "1",
+        0x03 => "2",
+        0x04 => "3",
+        0x05 => "4",
+        0x06 => "5",
+        0x07 => "6",
+        0x08 => "7",
+        0x09 => "8",
+        0x0A => "9",
+        0x0B => "0",
+        0x0C => "minus",
+        0x0D => "equal",
+        0x0E => "BackSpace",
+        0x0F => "Tab",
+        0x10 => "q",
+        0x11 => "w",
+        0x12 => "e",
+        0x13 => "r",
+        0x14 => "t",
+        0x15 => "y",
+        0x16 => "u",
+        0x17 => "i",
+        0x18 => "o",
+        0x19 => "p",
+        0x1A => "bracketleft",
+        0x1B => "bracketright",
+        0x1C => "Return",
+        0x1E => "a",
+        0x1F => "s",
+        0x20 => "d",
+        0x21 => "f",
+        0x22 => "g",
+        0x23 => "h",
+        0x24 => "j",
+        0x25 => "k",
+        0x26 => "l",
+        0x27 => "semicolon",
+        0x28 => "apostrophe",
+        0x29 => "grave",
+        0x2B => "backslash",
+        0x2C => "z",
+        0x2D => "x",
+        0x2E => "c",
+        0x2F => "v",
+        0x30 => "b",
+        0x31 => "n",
+        0x32 => "m",
+        0x33 => "comma",
+        0x34 => "period",
+        0x35 => "slash",
+        0x37 => "KP_Multiply",
+        0x39 => "space",
+        0x3B => "F1",
+        0x3C => "F2",
+        0x3D => "F3",
+        0x3E => "F4",
+        0x3F => "F5",
+        0x40 => "F6",
+        0x41 => "F7",
+        0x42 => "F8",
+        0x43 => "F9",
+        0x44 => "F10",
+        0x45 => "Pause",
+        0x46 => "Scroll_Lock",
+        0x47 => "KP_7",
+        0x48 => "KP_8",
+        0x49 => "KP_9",
+        0x4A => "KP_Subtract",
+        0x4B => "KP_4",
+        0x4C => "KP_5",
+        0x4D => "KP_6",
+        0x4E => "KP_Add",
+        0x4F => "KP_1",
+        0x50 => "KP_2",
+        0x51 => "KP_3",
+        0x52 => "KP_0",
+        0x53 => "KP_Decimal",
+        0x56 => "less",
+        0x57 => "F11",
+        0x58 => "F12",
+        0x64 => "F13",
+        0x65 => "F14",
+        0x66 => "F15",
+        0x67 => "F16",
+        0x68 => "F17",
+        0x69 => "F18",
+        0x6A => "F19",
+        0x6B => "F20",
+        0x6C => "F21",
+        0x6D => "F22",
+        0x6E => "F23",
+        0x6F => "F24",
+        0x110 | 0x2B1 => "XF86AudioPrev",
+        0x119 | 0x2B0 => "XF86AudioNext",
+        0x11C => "KP_Enter",
+        0x120 | 0x2AD => "XF86AudioMute",
+        0x121 => "XF86Calculator",
+        0x122 | 0x2B3 => "XF86AudioPlay",
+        0x124 | 0x2B2 => "XF86AudioStop",
+        0x12E | 0x2AE => "XF86AudioLowerVolume",
+        0x130 | 0x2AF => "XF86AudioRaiseVolume",
+        0x132 => "XF86HomePage",
+        0x135 => "KP_Divide",
+        0x137 => "Print",
+        0x145 => "Num_Lock",
+        0x147 => "Home",
+        0x148 => "Up",
+        0x149 => "Page_Up",
+        0x14B => "Left",
+        0x14D => "Right",
+        0x14F => "End",
+        0x150 => "Down",
+        0x151 => "Page_Down",
+        0x152 => "Insert",
+        0x153 => "Delete",
+        0x15D => "Menu",
+        0x165 => "XF86Search",
+        0x167 => "XF86Refresh",
+        0x169 => "XF86Forward",
+        0x16A => "XF86Back",
+        0x16C => "XF86Mail",
+        _ => return None,
+    };
+    Some(name)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,7 +398,27 @@ mod tests {
         assert_eq!(x_keycode(0x39), Some(65), "Space");
         assert_eq!(x_keycode(0x15B), Some(133), "Super");
         assert_eq!(x_keycode(0x148), Some(111), "Up");
+        assert_eq!(x_keycode(0x120), Some(121), "Mute");
+        assert_eq!(x_keycode(0x2AD), Some(121), "Mute virtual");
+        assert_eq!(x_keycode(0x122), Some(172), "Play/Pause");
+        assert_eq!(x_keycode(0x2B3), Some(172), "Play/Pause virtual");
+        assert_eq!(x_keycode(0x12E), Some(122), "Vol Down");
+        assert_eq!(x_keycode(0x130), Some(123), "Vol Up");
+        assert_eq!(x_keycode(0x64), Some(191), "F13");
+        assert_eq!(x_keycode(0x6F), Some(202), "F24");
         assert_eq!(x_keycode(0x999), None);
+    }
+
+    #[test]
+    fn xdg_trigger_formats_shortcuts() {
+        let clip = Combo::parse(&[0x38, 0x2A, 0x2F]).unwrap();
+        assert_eq!(xdg_trigger(&clip).as_deref(), Some("<ALT><SHIFT>v"));
+        let launcher = Combo::parse(&[0x1D, 0x38, 0x39]).unwrap();
+        assert_eq!(xdg_trigger(&launcher).as_deref(), Some("<CTRL><ALT>space"));
+        let win_v = Combo::parse(&WIN_V).unwrap();
+        assert_eq!(xdg_trigger(&win_v).as_deref(), Some("<LOGO>v"));
+        let media = Combo::parse(&[0x1D, 0x122]).unwrap();
+        assert_eq!(xdg_trigger(&media).as_deref(), Some("<CTRL>XF86AudioPlay"));
     }
 
     #[test]
