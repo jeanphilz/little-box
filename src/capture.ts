@@ -43,8 +43,11 @@ export async function startCapture(next: (event: KeyEvent) => void) {
   handler = next;
   release?.();
   release = null;
-  if (state.platform.os === "linux") release = capturePage();
-  else await invoke("set_key_capture", { active: true });
+  if (state.platform.os === "linux" && !state.platform.keyboardEngine) {
+    release = capturePage();
+  } else {
+    await invoke("set_key_capture", { active: true });
+  }
 }
 
 export async function stopCapture() {

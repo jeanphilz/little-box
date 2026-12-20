@@ -58,6 +58,10 @@ impl AppState {
         lock(&self.config).clone()
     }
 
+    pub fn has_keyboard(&self) -> bool {
+        self.keyboard.is_ok()
+    }
+
     /// Hands shortcuts over to the keyboard hook. False if it did not start.
     pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) -> bool {
         match &self.keyboard {
@@ -134,30 +138,34 @@ pub fn open(app: &AppHandle) {
 
 /// What differs from one system to another, for the page.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Platform {
     os: &'static str,
     wayland: bool,
+    keyboard_engine: bool,
     /// Command to give to a shortcut created in the system.
     command: String,
 }
 
 #[cfg(windows)]
-fn platform() -> Platform {
+fn platform(keyboard_engine: bool) -> Platform {
     Platform {
         os: "windows",
         wayland: false,
+        keyboard_engine,
         command: String::new(),
     }
 }
 
 #[cfg(target_os = "linux")]
-fn platform() -> Platform {
+fn platform(keyboard_engine: bool) -> Platform {
     let command = crate::desktop::own_program()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "little-box".into());
     Platform {
         os: "linux",
         wayland: crate::desktop::is_wayland(),
+        keyboard_engine,
         command: if command.contains(' ') {
             format!("\"{command}\"")
         } else {
@@ -198,7 +206,7 @@ pub struct Saved {
 pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
     let config = state.config();
     SettingsState {
-        platform: platform(),
+        platform: platform(state.has_keyboard()),
         language: i18n::language(&config),
         config,
         accent_languages: LANGUAGES.iter().map(|l| l.id).collect(),

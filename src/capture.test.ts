@@ -71,4 +71,17 @@ describe("capture", () => {
     await stopCapture();
     expect(invokeMock).toHaveBeenCalledWith("set_key_capture", { active: false });
   });
+
+  it("delegates capture to backend hook on Linux when keyboardEngine is available", async () => {
+    state.platform = { os: "linux", wayland: true, keyboardEngine: true, command: "little-box" };
+    const received: { key: number; pressed: boolean; time: number }[] = [];
+    await startCapture((event) => received.push(event));
+
+    expect(invokeMock).toHaveBeenCalledWith("set_key_capture", { active: true });
+    getKeyListener()?.({ payload: { key: 0x15b, pressed: true, time: 456 } });
+    expect(received).toEqual([{ key: 0x15b, pressed: true, time: 456 }]);
+
+    await stopCapture();
+    expect(invokeMock).toHaveBeenCalledWith("set_key_capture", { active: false });
+  });
 });

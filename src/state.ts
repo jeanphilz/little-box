@@ -76,6 +76,7 @@ export interface Config {
 export interface Platform {
   os: "windows" | "linux";
   wayland: boolean;
+  keyboardEngine?: boolean;
   /** Command to give to a shortcut created in the system settings. */
   command: string;
 }
@@ -128,13 +129,17 @@ export function applyAppearance(config: Config) {
 darkSystem.addEventListener("change", () => state.config && applyAppearance(state.config));
 
 /** Shows what applies to this system and this session:
-    `data-platform="windows|linux"`, `data-session="wayland|direct"`. */
-function showPlatform({ os, wayland, command }: Platform) {
+    `data-platform="windows|linux"`, `data-session="wayland|direct"`,
+    `data-keyboard-notice` (shown on Linux only when the keyboard engine is unavailable). */
+function showPlatform({ os, wayland, keyboardEngine, command }: Platform) {
   for (const node of document.querySelectorAll<HTMLElement>("[data-platform]")) {
     node.hidden = node.dataset.platform !== os;
   }
   for (const node of document.querySelectorAll<HTMLElement>("[data-session]")) {
     node.hidden = (node.dataset.session === "wayland") !== wayland;
+  }
+  for (const node of document.querySelectorAll<HTMLElement>("[data-keyboard-notice]")) {
+    node.hidden = os !== "linux" || Boolean(keyboardEngine);
   }
   for (const node of document.querySelectorAll<HTMLElement>("[data-command]")) {
     node.textContent = `${command} ${node.dataset.command}`;

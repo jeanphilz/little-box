@@ -14,7 +14,7 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- None yet.
+- Linux keyboard engine: implemented `evdev` + X11 `XInput2` keyboard engine powering Keyboard Test native capture, Remapping, Accents, Key Display, keyboard layout enumeration, and sound preview, and enabled Keyboard modules and tray toggles on Linux.
 
 ### Fixes
 
