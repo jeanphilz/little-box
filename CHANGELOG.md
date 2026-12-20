@@ -25,6 +25,11 @@ version. It can be changed later on the status service.
 - Launcher and clipboard windows no longer have a frame or boxed rows; the selected row has a tint and an accent bar.
 - Linux: Hot Coffee now verifies `systemd-inhibit` startup (reaping failed processes), falls back to XDG Portal and ScreenSaver D-Bus inhibit interfaces, and surfaces activation errors instead of leaving the switch falsely enabled.
 - Linux: use Linux-appropriate UI copy (Trash, elevated privileges, Super+L) and default excluded app names, and publish `.deb` updater artifacts alongside AppImage.
+- Linux Memory module: reversible Efficiency mode (`SCHED_BATCH` + idle I/O priority), Wayland window discovery, closing, and foreground detection (Hyprland and Sway), best-effort `process_madvise` RAM trimming on pause, and `.deb` uninstall recovery.
+
+### Fixes
+
+- Linux: deterministic `.desktop` display-name matching, `.desktop` ID normalization, `--resume-paused` XDG config lookup, and Linux service sanitization.
 
 ## 0.3.0
 

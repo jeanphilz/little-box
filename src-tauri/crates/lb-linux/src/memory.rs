@@ -1,11 +1,9 @@
-//! Processes, memory and services: reading, pausing, closing, and stopping
-//! services. The choices (what to touch) are in `lb_core::memory`.
-//!
-//! No efficiency mode: without privileges, a lowered priority can never be
-//! raised again.
+//! Processes, memory and services: reading, pausing, efficiency mode, closing,
+//! and stopping services. The choices (what to touch) are in `lb_core::memory`.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::env;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -13,6 +11,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use lb_core::memory::{self, App, Mark, Process};
+use serde_json::Value;
 
 use crate::apps::{Application, applications};
 use crate::session::is_wayland;
@@ -20,6 +19,10 @@ use crate::x11::Display;
 
 /// Prefix of the user session's services.
 const USER: &str = "user:";
+const IOPRIO_WHO_PROCESS: libc::c_int = 1;
+/// `IOPRIO_CLASS_IDLE` (3) shifted into the class bits (13..15).
+const IOPRIO_CLASS_IDLE: libc::c_int = 3 << 13;
+const MAX_TRIM_IOVECS: usize = 512;
 
 struct Stat {
     state: char,
@@ -73,16 +76,116 @@ fn memory_of(pid: u32) -> u64 {
         * 1024
 }
 
+fn has_hyprland() -> bool {
+    env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty())
+}
+
+fn has_sway() -> bool {
+    env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty())
+}
+
+/// Whether the foreground window can be identified in this session.
+pub fn knows_foreground() -> bool {
+    !is_wayland() || has_hyprland() || has_sway()
+}
+
+fn run_json(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+fn parse_hyprland_clients(json: &str) -> Vec<(u32, String)> {
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(json) else {
+        return Vec::new();
+    };
+    items
+        .into_iter()
+        .filter_map(|item| {
+            let pid = u32::try_from(item.get("pid")?.as_i64()?).ok()?;
+            if pid == 0 {
+                return None;
+            }
+            let address = item
+                .get("address")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            Some((pid, address))
+        })
+        .collect()
+}
+
+fn parse_hyprland_active_pid(json: &str) -> Option<u32> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let pid = u32::try_from(value.get("pid")?.as_i64()?).ok()?;
+    (pid > 0).then_some(pid)
+}
+
+fn walk_sway_node(node: &Value, pids: &mut HashSet<u32>, focused: &mut Option<u32>) {
+    if let Some(pid) = node
+        .get("pid")
+        .and_then(Value::as_i64)
+        .and_then(|p| u32::try_from(p).ok())
+        .filter(|&p| p > 0)
+    {
+        pids.insert(pid);
+        if node.get("focused").and_then(Value::as_bool) == Some(true) {
+            *focused = Some(pid);
+        }
+    }
+    for key in ["nodes", "floating_nodes"] {
+        if let Some(children) = node.get(key).and_then(Value::as_array) {
+            for child in children {
+                walk_sway_node(child, pids, focused);
+            }
+        }
+    }
+}
+
+fn parse_sway_tree(json: &str) -> (HashSet<u32>, Option<u32>) {
+    let mut pids = HashSet::new();
+    let mut focused = None;
+    if let Ok(root) = serde_json::from_str::<Value>(json) {
+        walk_sway_node(&root, &mut pids, &mut focused);
+    }
+    (pids, focused)
+}
+
+fn wayland_window_pids() -> HashSet<u32> {
+    if has_hyprland()
+        && let Some(json) = run_json("hyprctl", &["-j", "clients"])
+    {
+        return parse_hyprland_clients(&json)
+            .into_iter()
+            .map(|(pid, _)| pid)
+            .collect();
+    }
+    if has_sway()
+        && let Some(json) = run_json("swaymsg", &["-t", "get_tree"])
+    {
+        return parse_sway_tree(&json).0;
+    }
+    HashSet::new()
+}
+
 fn window_pids() -> HashSet<u32> {
-    Display::open()
+    let mut pids: HashSet<u32> = Display::open()
         .map(|display| {
             display
                 .windows()
                 .into_iter()
                 .map(|window| display.window_pid(window))
+                .filter(|&pid| pid != 0)
                 .collect()
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if is_wayland() {
+        pids.extend(wayland_window_pids());
+    }
+    pids
 }
 
 /// The user's processes, without their memory.
@@ -117,6 +220,25 @@ fn processes() -> Vec<Process> {
         .collect()
 }
 
+/// Deterministically resolves an application ID (systemd desktop ID or binary
+/// name) to its `.desktop` entry. When multiple entries launch the same binary
+/// (e.g. `org.xfce.mousepad.desktop` and `org.xfce.mousepad-settings.desktop`),
+/// prefers an exact desktop ID, then a reverse-DNS last segment match, then the
+/// shortest desktop ID.
+fn match_application<'a>(installed: &'a [Application], id: &str) -> Option<&'a Application> {
+    if let Some(exact) = installed.iter().find(|a| a.id == id) {
+        return Some(exact);
+    }
+    installed
+        .iter()
+        .filter(|a| a.program == id && a.shown)
+        .min_by_key(|a| {
+            let last_segment = a.id.rsplit('.').next().unwrap_or(&a.id);
+            let segment_mismatch = usize::from(last_segment != id);
+            (segment_mismatch, a.id.len(), a.id.as_str())
+        })
+}
+
 /// Desktop applications, matched with the `.desktop` file that names them, and
 /// all of the user's live processes.
 pub fn listing() -> (Vec<App>, HashSet<Mark>) {
@@ -127,16 +249,20 @@ pub fn listing() -> (Vec<App>, HashSet<Mark>) {
         .collect();
     let mut apps = memory::desktop_apps(&processes, &units, std::process::id());
     let installed = applications();
-    let named = |id: &str| -> Option<&Application> {
-        installed
-            .iter()
-            .find(|a| a.id == id)
-            .or_else(|| installed.iter().find(|a| a.program == id && a.shown))
-    };
+    let existing_ids: HashSet<String> = apps.iter().map(|a| a.id.clone()).collect();
+    let mut assigned_ids: HashSet<String> = HashSet::new();
     for app in &mut apps {
         app.memory = app.processes.iter().map(|mark| memory_of(mark.pid)).sum();
-        if let Some(known) = named(&app.id) {
+        if let Some(known) = match_application(&installed, &app.id) {
             app.path = known.path.clone();
+            // Normalize non-unit executable IDs to their .desktop ID when unique,
+            // so app-picker .desktop selections match consistently.
+            if known.id != app.id
+                && !existing_ids.contains(&known.id)
+                && assigned_ids.insert(known.id.clone())
+            {
+                app.id = known.id.clone();
+            }
         }
     }
     apps.sort_by_key(|app| Reverse(app.memory));
@@ -196,40 +322,266 @@ fn signal(mark: Mark, signal: libc::c_int) -> bool {
     pid > 1 && alive(mark) && unsafe { libc::kill(pid, signal) } == 0
 }
 
+fn parse_private_anon_maps(maps: &str) -> Vec<(usize, usize)> {
+    let mut regions = Vec::new();
+    for line in maps.lines() {
+        if regions.len() >= MAX_TRIM_IOVECS {
+            break;
+        }
+        let mut parts = line.split_ascii_whitespace();
+        let Some(range) = parts.next() else {
+            continue;
+        };
+        let Some(perms) = parts.next() else {
+            continue;
+        };
+        let _offset = parts.next();
+        let Some(dev) = parts.next() else {
+            continue;
+        };
+        let Some(inode) = parts.next() else {
+            continue;
+        };
+        let pathname = parts.next().unwrap_or("");
+        // Only private writable anonymous memory (excludes file-backed code/data and stacks).
+        if perms != "rw-p" || dev != "00:00" || inode != "0" {
+            continue;
+        }
+        if !pathname.is_empty() && pathname != "[heap]" && !pathname.starts_with("[anon:") {
+            continue;
+        }
+        let Some((start_hex, end_hex)) = range.split_once('-') else {
+            continue;
+        };
+        let (Ok(start), Ok(end)) = (
+            usize::from_str_radix(start_hex, 16),
+            usize::from_str_radix(end_hex, 16),
+        ) else {
+            continue;
+        };
+        if end > start {
+            regions.push((start, end - start));
+        }
+    }
+    regions
+}
+
+/// Best-effort working-set reclamation on Linux 5.10+ via `process_madvise(MADV_PAGEOUT)`.
+/// Silently ignored if unsupported or restricted by `yama.ptrace_scope`.
+fn trim_memory(mark: Mark) {
+    let Ok(pid) = libc::pid_t::try_from(mark.pid) else {
+        return;
+    };
+    if pid <= 1 || !alive(mark) {
+        return;
+    }
+    let Ok(maps) = fs::read_to_string(format!("/proc/{pid}/maps")) else {
+        return;
+    };
+    let regions = parse_private_anon_maps(&maps);
+    if regions.is_empty() {
+        return;
+    }
+    let iovecs: Vec<libc::iovec> = regions
+        .into_iter()
+        .map(|(start, len)| libc::iovec {
+            iov_base: start as *mut libc::c_void,
+            iov_len: len,
+        })
+        .collect();
+    // SAFETY: `pidfd_open` and `process_madvise` take valid scalar arguments and
+    // a slice of initialized `iovec` descriptors; `pidfd` is always closed.
+    unsafe {
+        let pidfd = libc::syscall(libc::SYS_pidfd_open, pid, 0 as libc::c_uint) as libc::c_int;
+        if pidfd < 0 {
+            return;
+        }
+        let _ = libc::syscall(
+            libc::SYS_process_madvise,
+            pidfd,
+            iovecs.as_ptr(),
+            iovecs.len(),
+            libc::MADV_PAGEOUT,
+            0 as libc::c_uint,
+        );
+        libc::close(pidfd);
+    }
+}
+
 pub fn suspend(mark: Mark) -> bool {
-    signal(mark, libc::SIGSTOP)
+    if !signal(mark, libc::SIGSTOP) {
+        return false;
+    }
+    trim_memory(mark);
+    true
 }
 
 pub fn resume(mark: Mark) -> bool {
     signal(mark, libc::SIGCONT)
 }
 
-/// Asks to close, like the window's close button. Impossible on Wayland.
-/// Returns the number of windows notified.
-pub fn close_windows(marks: &[Mark]) -> usize {
-    let Some(display) = Display::open().filter(|_| !is_wayland()) else {
-        return 0;
+/// Packs the current CPU scheduling policy (low 16 bits) and I/O priority
+/// (high 16 bits) so efficiency mode can restore both without root privileges.
+pub fn priority(mark: Mark) -> Option<u32> {
+    let pid = libc::pid_t::try_from(mark.pid).ok()?;
+    if pid <= 1 || !alive(mark) {
+        return None;
+    }
+    // SAFETY: read-only kernel queries for a live process ID.
+    let policy = unsafe { libc::sched_getscheduler(pid) };
+    if policy < 0 {
+        return None;
+    }
+    let ioprio = unsafe { libc::syscall(libc::SYS_ioprio_get, IOPRIO_WHO_PROCESS, pid) };
+    let io_bits = if ioprio >= 0 {
+        (ioprio as u32) & 0xFFFF
+    } else {
+        0
     };
-    let pids: HashSet<u32> = marks
-        .iter()
-        .filter(|&&mark| alive(mark))
-        .map(|mark| mark.pid)
-        .collect();
-    display
-        .windows()
-        .into_iter()
-        .filter(|&window| pids.contains(&display.window_pid(window)))
-        .filter(|&window| display.ask(window, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]))
-        .count()
+    Some(((policy as u32) & 0xFFFF) | (io_bits << 16))
 }
 
-/// Processes of the active window and of the first window below ours.
-/// Unknown on Wayland.
+/// Switches a process to unprivileged, reversible efficiency mode:
+/// `SCHED_BATCH` for CPU scheduling and `IOPRIO_CLASS_IDLE` for disk I/O.
+pub fn lower(mark: Mark) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(mark.pid) else {
+        return false;
+    };
+    if pid <= 1 || !alive(mark) {
+        return false;
+    }
+    let param = libc::sched_param { sched_priority: 0 };
+    // SAFETY: `sched_setscheduler` and `ioprio_set` operate on a validated PID.
+    let cpu_ok = unsafe { libc::sched_setscheduler(pid, libc::SCHED_BATCH, &param) } == 0;
+    let io_ok = unsafe {
+        libc::syscall(
+            libc::SYS_ioprio_set,
+            IOPRIO_WHO_PROCESS,
+            pid,
+            IOPRIO_CLASS_IDLE,
+        )
+    } == 0;
+    cpu_ok || io_ok
+}
+
+/// Restores the CPU scheduling policy and I/O priority saved by `priority()`.
+pub fn restore_priority(mark: Mark, saved: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(mark.pid) else {
+        return false;
+    };
+    if pid <= 1 || !alive(mark) {
+        return false;
+    }
+    let policy = (saved & 0xFFFF) as libc::c_int;
+    let ioprio = ((saved >> 16) & 0xFFFF) as libc::c_int;
+    let param = libc::sched_param { sched_priority: 0 };
+    // SAFETY: restoring previously observed policy and ioprio for a live PID.
+    let cpu_ok = unsafe { libc::sched_setscheduler(pid, policy, &param) } == 0;
+    let io_ok =
+        unsafe { libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, pid, ioprio) } == 0;
+    cpu_ok || io_ok
+}
+
+/// Asks to close, like the window's close button. Supports X11/XWayland
+/// (`_NET_CLOSE_WINDOW`), Hyprland (`hyprctl dispatch closewindow`), Sway
+/// (`swaymsg [pid=...] kill`), and falls back to graceful `SIGTERM` on other
+/// Wayland compositors. Returns the number of windows/processes notified.
+pub fn close_windows(marks: &[Mark]) -> usize {
+    let live: Vec<Mark> = marks.iter().copied().filter(|&mark| alive(mark)).collect();
+    if live.is_empty() {
+        return 0;
+    }
+    let pids: HashSet<u32> = live.iter().map(|mark| mark.pid).collect();
+
+    if is_wayland() {
+        if has_hyprland()
+            && let Some(json) = run_json("hyprctl", &["-j", "clients"])
+        {
+            let mut closed = 0;
+            for (pid, address) in parse_hyprland_clients(&json) {
+                if pids.contains(&pid) && !address.is_empty() {
+                    let arg = format!("address:{address}");
+                    if Command::new("hyprctl")
+                        .args(["dispatch", "closewindow", &arg])
+                        .status()
+                        .is_ok_and(|s| s.success())
+                    {
+                        closed += 1;
+                    }
+                }
+            }
+            if closed > 0 {
+                return closed;
+            }
+        }
+        if has_sway()
+            && let Some(json) = run_json("swaymsg", &["-t", "get_tree"])
+        {
+            let (window_pids, _) = parse_sway_tree(&json);
+            let mut closed = 0;
+            for pid in pids.iter().copied().filter(|p| window_pids.contains(p)) {
+                let criteria = format!("[pid={pid}]");
+                if Command::new("swaymsg")
+                    .args([&criteria, "kill"])
+                    .status()
+                    .is_ok_and(|s| s.success())
+                {
+                    closed += 1;
+                }
+            }
+            if closed > 0 {
+                return closed;
+            }
+        }
+    }
+
+    if let Some(display) = Display::open() {
+        let closed = display
+            .windows()
+            .into_iter()
+            .filter(|&window| pids.contains(&display.window_pid(window)))
+            .filter(|&window| display.ask(window, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]))
+            .count();
+        if closed > 0 {
+            return closed;
+        }
+    }
+
+    if is_wayland() {
+        return live
+            .into_iter()
+            .filter(|&mark| signal(mark, libc::SIGTERM))
+            .count();
+    }
+    0
+}
+
+/// Processes of the active window (and on X11, the first window below ours).
 pub fn busy_pids() -> Vec<u32> {
-    let Some(display) = Display::open().filter(|_| !is_wayland()) else {
+    let ours = std::process::id();
+    if is_wayland() {
+        if has_hyprland()
+            && let Some(json) = run_json("hyprctl", &["-j", "activewindow"])
+        {
+            return parse_hyprland_active_pid(&json)
+                .into_iter()
+                .filter(|&pid| pid != ours)
+                .collect();
+        }
+        if has_sway()
+            && let Some(json) = run_json("swaymsg", &["-t", "get_tree"])
+        {
+            return parse_sway_tree(&json)
+                .1
+                .into_iter()
+                .filter(|&pid| pid != ours)
+                .collect();
+        }
+        return Vec::new();
+    }
+    let Some(display) = Display::open() else {
         return Vec::new();
     };
-    let ours = std::process::id();
     let active = display.window_pid(display.active_window());
     let beneath = display
         .windows()
@@ -425,6 +777,100 @@ mod tests {
             "must finish after being resumed"
         );
         wait_for_exit(mark);
+    }
+
+    #[test]
+    fn efficiency_mode_lowers_and_restores_without_root() {
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mark = Mark {
+            pid: child.id(),
+            started: stat(child.id()).unwrap().started,
+        };
+        let original = priority(mark).expect("priority must be readable for own child");
+        assert!(lower(mark), "efficiency mode must succeed without root");
+        let lowered = priority(mark).unwrap();
+        assert_eq!((lowered & 0xFFFF) as libc::c_int, libc::SCHED_BATCH);
+        assert_eq!(((lowered >> 16) & 0xFFFF) as libc::c_int, IOPRIO_CLASS_IDLE);
+        assert!(
+            restore_priority(mark, original),
+            "restoring original priority must succeed without root"
+        );
+        assert_eq!(priority(mark).unwrap(), original);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn match_application_prefers_main_desktop_entry_over_settings_entry() {
+        let installed = vec![
+            Application {
+                id: "org.xfce.mousepad-settings".into(),
+                name: "Text Editor Settings".into(),
+                path: "/usr/share/applications/org.xfce.mousepad-settings.desktop".into(),
+                program: "mousepad".into(),
+                shown: true,
+            },
+            Application {
+                id: "org.xfce.mousepad".into(),
+                name: "Mousepad".into(),
+                path: "/usr/share/applications/org.xfce.mousepad.desktop".into(),
+                program: "mousepad".into(),
+                shown: true,
+            },
+        ];
+        let matched = match_application(&installed, "mousepad").unwrap();
+        assert_eq!(matched.id, "org.xfce.mousepad");
+        assert_eq!(matched.name, "Mousepad");
+    }
+
+    #[test]
+    fn parse_hyprland_clients_and_active_window() {
+        let clients = r#"[
+            {"address": "0x55a1", "pid": 1234, "class": "ghostty"},
+            {"address": "0x55a2", "pid": 0, "class": "ignored"}
+        ]"#;
+        assert_eq!(
+            parse_hyprland_clients(clients),
+            vec![(1234, "0x55a1".into())]
+        );
+        assert_eq!(
+            parse_hyprland_active_pid(r#"{"address":"0x55a1","pid":1234}"#),
+            Some(1234)
+        );
+        assert_eq!(parse_hyprland_active_pid("{}"), None);
+    }
+
+    #[test]
+    fn parse_sway_tree_windows_and_focused_pid() {
+        let tree = r#"{
+            "nodes": [
+                {"pid": 100, "focused": false, "nodes": []},
+                {"nodes": [], "floating_nodes": [{"pid": 200, "focused": true}]}
+            ]
+        }"#;
+        let (pids, focused) = parse_sway_tree(tree);
+        assert!(pids.contains(&100) && pids.contains(&200));
+        assert_eq!(focused, Some(200));
+    }
+
+    #[test]
+    fn parse_private_anon_maps_selects_only_rw_anonymous_regions() {
+        let maps = "\
+555555554000-555555556000 r-xp 00000000 08:01 12345 /usr/bin/app
+555555558000-555555579000 rw-p 00000000 00:00 0     [heap]
+7f0000000000-7f0000020000 rw-p 00000000 00:00 0
+7f0000020000-7f0000040000 rw-s 00000000 00:00 0
+7ffffffde000-7ffffffff000 rw-p 00000000 00:00 0     [stack]
+";
+        let regions = parse_private_anon_maps(maps);
+        assert_eq!(
+            regions,
+            vec![(0x555555558000, 0x21000), (0x7f0000000000, 0x20000),]
+        );
     }
 
     #[test]

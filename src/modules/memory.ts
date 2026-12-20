@@ -145,11 +145,8 @@ export function initMemory() {
       close.disabled = true;
       close.title = t("memory.noWindow");
     }
-    // No efficiency mode on Linux, and no closing on Wayland.
     const actions = node("div", "memory-actions");
-    actions.append(pause);
-    if (state.platform.os === "windows") actions.append(slow);
-    if (!state.platform.wayland) actions.append(close);
+    actions.append(pause, slow, close);
 
     item.append(text, node("span", "disk-size", gigabytes(app.memory)), actions);
     return item;

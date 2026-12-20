@@ -8,7 +8,8 @@
     "linux": {
       "deb": {
         "section": "utils",
-        "depends": ["libglib2.0-bin", "xdg-utils", "pkexec | policykit-1"]
+        "depends": ["libglib2.0-bin", "xdg-utils", "pkexec | policykit-1"],
+        "preRemoveScript": "linux-prerm.sh"
       }
     }
   }

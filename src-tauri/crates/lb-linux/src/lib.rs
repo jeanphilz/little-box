@@ -27,7 +27,8 @@ pub use files::{Drive, drives, recycle};
 pub use keyboard::{Engine, KeyReport, Listener, Options};
 pub use layout::{Layout, evdev_to_scancode, key_chars, layouts, scancode_to_evdev};
 pub use memory::{
-    busy_pids, close_windows, control_services, file_description, listing, memory_status, own_mark,
-    resume, running_apps, running_services, suspend, wait_for_exit,
+    busy_pids, close_windows, control_services, file_description, knows_foreground, listing, lower,
+    memory_status, own_mark, priority, restore_priority, resume, running_apps, running_services,
+    suspend, wait_for_exit,
 };
 pub use session::{is_wayland, own_command, own_program};

@@ -134,7 +134,7 @@ impl Default for KeyDisplayConfig {
 pub struct MemoryConfig {
     /// Executable names, in lowercase.
     pub apps: Vec<String>,
-    /// Identifiers from `memory::WINDOWS_SERVICES`.
+    /// Identifiers from `memory::WINDOWS_SERVICES` (Windows) or `memory::LINUX_SERVICES` (Linux).
     pub services: Vec<String>,
 }
 
@@ -577,7 +577,11 @@ impl Config {
 
         self.memory.apps = clean_apps(&self.memory.apps);
         let chosen = std::mem::take(&mut self.memory.services);
-        self.memory.services = crate::memory::WINDOWS_SERVICES
+        #[cfg(target_os = "linux")]
+        let offered = crate::memory::LINUX_SERVICES;
+        #[cfg(not(target_os = "linux"))]
+        let offered = crate::memory::WINDOWS_SERVICES;
+        self.memory.services = offered
             .iter()
             .filter(|group| chosen.iter().any(|id| id == group.id))
             .map(|group| group.id.to_string())
@@ -812,6 +816,28 @@ mod tests {
                     .excluded_apps
                     .iter()
                     .any(|app| app == "searchhost.exe")
+            );
+        }
+    }
+
+    #[test]
+    fn memory_services_are_sanitized_for_the_current_platform() {
+        let mut config = Config::default();
+        config.memory.services = vec![
+            "xbox".into(),
+            "maps".into(),
+            "preload".into(),
+            "search".into(),
+            "printing".into(),
+            "unknown".into(),
+        ];
+        let config = config.sanitized();
+        if cfg!(target_os = "linux") {
+            assert_eq!(config.memory.services, ["search", "printing"]);
+        } else {
+            assert_eq!(
+                config.memory.services,
+                ["search", "preload", "printing", "xbox", "maps"]
             );
         }
     }

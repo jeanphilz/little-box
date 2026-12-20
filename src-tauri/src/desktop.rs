@@ -53,9 +53,9 @@ mod platform {
 
     pub use lb_linux::{
         Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut, busy_pids,
-        close_windows, control_services, cursor_area, drives, file_description, listing,
-        memory_status, open_target, own_command, own_mark, paste_into, resume, reveal,
-        running_services, suspend, wait_for_exit,
+        close_windows, control_services, cursor_area, drives, file_description, knows_foreground,
+        listing, lower, memory_status, open_target, own_command, own_mark, paste_into, priority,
+        restore_priority, resume, reveal, running_services, suspend, wait_for_exit,
     };
     pub use lb_linux::{
         activate_window, application_icon, applications, is_wayland, own_program, user_folders,
@@ -65,18 +65,6 @@ mod platform {
 
     pub fn recycle(path: &std::path::Path, _owner: isize) -> Result<(), String> {
         lb_linux::recycle(path)
-    }
-
-    // No efficiency mode: a lowered priority cannot be raised again without
-    // special privileges.
-    pub fn priority(_mark: memory::Mark) -> Option<u32> {
-        None
-    }
-    pub fn lower(_mark: memory::Mark) -> bool {
-        false
-    }
-    pub fn restore_priority(_mark: memory::Mark, _priority: u32) -> bool {
-        false
     }
 }
 
