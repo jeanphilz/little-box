@@ -5,7 +5,8 @@
 A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
 without their resource use.
 
-<img width="1858" height="1314" alt="image" src="https://github.com/user-attachments/assets/777f9812-0e62-4f06-8287-8e2375db86b3" />
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/9ef06933-5814-41bd-ae72-cb82c8a95ad6" />
+
 
 ## Why
 
