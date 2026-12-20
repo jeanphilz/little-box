@@ -14,12 +14,26 @@ version. It can be changed later on the status service.
 
 ### Features
 
+- None yet.
+
+### Fixes
+
+- None yet.
+
+## 1.4.0
+
+<!-- status force="false" min="0.0.0" message="" beta="true" -->
+
+### Features
+
 - Launcher: the web search engine can be chosen (Google, DuckDuckGo, Bing, Brave, Ecosia, Startpage, Qwant, or any address with `{query}`), and its logo is shown on the search row.
 - Launcher: applications show their own icon; folders, files and calculations have icons too.
 - New logo, app icon and favicons.
 - A consistent set of icons in the menu, the home page, the launcher and the clipboard, in place of letters and emoji.
+- Linux: keyboard engine and keyboard modules (accents, remapping, key display, keyboard test, layouts).
 - Linux global shortcuts: added `org.freedesktop.portal.GlobalShortcuts` support on Wayland, XInput2 raw-key fallback for system-grabbed shortcuts on X11, and extended X11 keycode coverage for media, browser, power, and F13-F24 keys.
 - Linux/Wayland clipboard: native event-driven Wayland clipboard monitoring and writing (`wl-paste --watch` / `wl-copy`) with pure-Wayland startup (no XWayland required), Wayland (`wtype`/`ydotool`) and X11 CLI auto-paste, broader password-manager exclusion hints, and BMP/JPEG/WebP image format detection.
+- Linux Memory module: reversible Efficiency mode (`SCHED_BATCH` + idle I/O priority), Wayland window discovery, closing, and foreground detection (Hyprland and Sway), best-effort `process_madvise` RAM trimming on pause, and `.deb` uninstall recovery.
 
 ### Fixes
 
@@ -27,12 +41,9 @@ version. It can be changed later on the status service.
 - Launcher and clipboard windows no longer have a frame or boxed rows; the selected row has a tint and an accent bar.
 - Linux: Hot Coffee now verifies `systemd-inhibit` startup (reaping failed processes), falls back to XDG Portal and ScreenSaver D-Bus inhibit interfaces, and surfaces activation errors instead of leaving the switch falsely enabled.
 - Linux: use Linux-appropriate UI copy (Trash, elevated privileges, Super+L) and default excluded app names, and publish `.deb` updater artifacts alongside AppImage.
-- Linux Memory module: reversible Efficiency mode (`SCHED_BATCH` + idle I/O priority), Wayland window discovery, closing, and foreground detection (Hyprland and Sway), best-effort `process_madvise` RAM trimming on pause, and `.deb` uninstall recovery.
-
-### Fixes
-
 - Linux: deterministic `.desktop` display-name matching, `.desktop` ID normalization, `--resume-paused` XDG config lookup, and Linux service sanitization.
 - Linux/Wayland: Clipboard and Launcher popups now float, size, position near the cursor / upper third of the active monitor, and receive keyboard focus on Hyprland and Sway.
+- Docker: the Linux build image keeps an executable `pnpm` binary.
 
 ## 0.3.0
 
