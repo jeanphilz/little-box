@@ -14,11 +14,15 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- None yet.
+- Launcher: the web search engine can be chosen (Google, DuckDuckGo, Bing, Brave, Ecosia, Startpage, Qwant, or any address with `{query}`), and its logo is shown on the search row.
+- Launcher: applications show their own icon; folders, files and calculations have icons too.
+- New logo, app icon and favicons.
+- A consistent set of icons in the menu, the home page, the launcher and the clipboard, in place of letters and emoji.
 
 ### Fixes
 
-- None yet.
+- Keyboard test: keys already tested are now clearly different from keys never pressed (solid fill and a check mark), in every colour theme.
+- Launcher and clipboard windows no longer have a frame or boxed rows; the selected row has a tint and an accent bar.
 
 ## 0.3.0
 

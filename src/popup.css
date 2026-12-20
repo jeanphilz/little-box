@@ -1,9 +1,9 @@
 /* Floating windows: clipboard and launcher. */
 
+/* No frame: the window has its own shadow, and the content its own surface. */
 body.popup {
   height: 100vh;
   overflow: hidden;
-  border: var(--lb-stroke-width) solid var(--lb-border-strong);
 }
 
 .popup section {
@@ -41,6 +41,7 @@ body.popup {
 }
 
 .result {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -48,7 +49,7 @@ body.popup {
   padding: 10px 12px;
   cursor: pointer;
   background: var(--lb-bg-surface);
-  border: var(--lb-stroke-width) solid var(--lb-border);
+  border: 0;
   border-radius: var(--lb-radius-md);
   transition: background-color var(--lb-fast) var(--lb-ease);
 }
@@ -57,12 +58,23 @@ body.popup {
   background: var(--lb-bg-hover);
 }
 
-/* Selected: a tint and an accent edge. Text keeps full contrast. */
+/* Selected: a tint and an accent bar on the leading edge, not a frame. Text
+   keeps full contrast. */
 .lb-app .result.is-selected {
   color: var(--lb-ink-primary);
   background: var(--lb-accent-soft);
-  border-color: var(--lb-accent);
-  box-shadow: inset 0 0 0 1px var(--lb-accent);
+  border: 0;
+  box-shadow: none;
+}
+
+.result.is-selected::before {
+  content: "";
+  position: absolute;
+  inset-block: 9px;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--lb-accent);
+  border-radius: 2px;
 }
 
 .result .text {
@@ -87,6 +99,9 @@ body.popup {
 }
 
 .icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -110,10 +125,21 @@ body.popup {
   gap: 8px;
 }
 
+.search-glyph {
+  width: 22px;
+  height: 22px;
+  margin-inline-start: 4px;
+  color: var(--lb-ink-secondary);
+}
+
 #query {
   flex: 1;
   min-width: 0;
   font-size: 1.2rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* The launcher takes the height of its content: the window follows it. */
@@ -156,14 +182,64 @@ body.popup {
 }
 
 .popup .badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   margin: 0;
   padding: 0;
-  color: inherit;
+  color: var(--lb-ink-secondary);
   background: none;
   border: 0;
   width: 28px;
-  text-align: center;
-  font-size: 1.1rem;
+  height: 28px;
+}
+
+.popup .badge .line-icon,
+.popup .badge .engine-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.popup .badge .engine-logo {
+  width: 20px;
+  height: 20px;
+}
+
+.popup .badge .app-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.icon .line-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.clip-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clip-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clip-file .line-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--lb-ink-secondary);
+}
+
+.clip-file span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 #found .result {

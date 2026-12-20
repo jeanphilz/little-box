@@ -15,6 +15,13 @@ One look, the flat one, built on one set of tokens. The colour themes swap those
 theme colour), `blue`, `green`, `red`, `violet`, `orange` and `amber`; each is checked for
 contrast in light and dark (`design-system.css`).
 
+## Logo
+
+The official mark is the overlap symbol: a large rounded-square ring with a smaller
+solid rounded square on the bottom-right corner. Masters, lockups and usage live in
+`assets/logo/`. The interface paints the lockup with `--lb-ink-primary` (ink on light,
+`#C5C6C8` on dark). App icons use the paper mark `#F6F7F9` on the ink tile `#1A1C20`.
+
 ## Flat look
 
 The dark values were measured on screenshots of a flat blue-grey settings app for Windows.

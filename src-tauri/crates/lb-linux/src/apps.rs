@@ -112,3 +112,43 @@ pub fn user_folders() -> Vec<String> {
     let declared = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
     xdg::user_folders(&declared, &home.to_string_lossy())
 }
+
+/// Largest icon file read: a bigger one is not an icon.
+const MAX_ICON_BYTES: u64 = 1 << 20;
+
+/// Bytes (PNG or SVG) of the icon of a launcher, found in the icon themes.
+pub fn application_icon(desktop_file: &str) -> Option<Vec<u8>> {
+    let text = std::fs::read_to_string(desktop_file).ok()?;
+    let entry = xdg::parse_desktop_entry(&text, "")?;
+    let data_dirs: Vec<String> = folders()
+        .into_iter()
+        .filter_map(|folder| {
+            folder
+                .parent()
+                .map(|share| share.to_string_lossy().into_owned())
+        })
+        .collect();
+    let mut themes = vec!["hicolor".to_string()];
+    for dir in &data_dirs {
+        let Ok(listing) = std::fs::read_dir(Path::new(dir).join("icons")) else {
+            continue;
+        };
+        for item in listing.flatten() {
+            let theme = item.file_name().to_string_lossy().into_owned();
+            if !themes.contains(&theme) {
+                themes.push(theme);
+            }
+        }
+    }
+    // The user's own theme choice is not read: `hicolor`, then the others.
+    xdg::icon_candidates(&entry.icon, &data_dirs, &themes)
+        .into_iter()
+        .find_map(|candidate| {
+            let file = std::fs::File::open(&candidate).ok()?;
+            let size = file.metadata().ok()?.len();
+            if size == 0 || size > MAX_ICON_BYTES {
+                return None;
+            }
+            std::fs::read(&candidate).ok()
+        })
+}

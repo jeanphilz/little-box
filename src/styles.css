@@ -163,6 +163,17 @@ code.command {
   padding: 2px 10px 14px;
 }
 
+.brand-logo {
+  display: block;
+  flex: none;
+  width: 148px;
+  height: 32px;
+  background-color: currentColor;
+  color: var(--lb-ink-primary);
+  -webkit-mask: url("/logo/little-box-horizontal.svg") left center / contain no-repeat;
+  mask: url("/logo/little-box-horizontal.svg") left center / contain no-repeat;
+}
+
 .brand strong {
   font-size: 1.15rem;
   font-weight: 700;
@@ -264,7 +275,7 @@ code.command {
   height: 22px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -841,8 +852,10 @@ input[type="file"] {
   font-size: calc(var(--u) * 0.3);
 }
 
-/* Three states: paper, accent while pressed, then a soft hatch once tested. */
+/* Three states, told apart by more than a tint: paper (never pressed), accent
+   and sunk while pressed, solid ink with a check mark once tested. */
 .keycap {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -861,16 +874,28 @@ input[type="file"] {
     box-shadow var(--lb-fast) var(--lb-ease);
 }
 
-.keycap.is-tested {
-  background: repeating-linear-gradient(
-    45deg,
-    var(--lb-bg-hover) 0 4px,
-    color-mix(in srgb, var(--lb-ink-secondary) 24%, var(--lb-bg-hover)) 4px 6px
-  );
+.keycap.is-tested,
+:root[data-style="flat"] .keycap.is-tested {
+  background: var(--lb-ink-secondary);
+  color: var(--lb-bg-surface);
   border-color: var(--lb-ink-secondary);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--lb-ink-secondary) 70%, var(--lb-ink-primary));
 }
 
-.keycap.is-pressed {
+/* The check mark of a tested key. */
+.keycap.is-tested::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.keycap.is-pressed,
+:root[data-style="flat"] .keycap.is-pressed {
   background: var(--lb-accent);
   color: var(--lb-on-accent);
   border-color: var(--lb-accent);
@@ -1785,6 +1810,11 @@ i.family {
   .keycap.is-pressed {
     color: HighlightText;
     background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  /* Solid fill and check mark, as in the normal drawing. */
+  .keycap.is-tested {
     forced-color-adjust: none;
   }
 

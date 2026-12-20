@@ -163,6 +163,10 @@ pub struct LauncherConfig {
     pub folders: Vec<String>,
     /// At startup, stay among the hidden icons; otherwise, show the search bar.
     pub minimized: bool,
+    /// Engine of the web search row: an id of `websearch::ENGINES`, or `custom`.
+    pub search_engine: String,
+    /// Address template of the `custom` engine, with `{query}` in it.
+    pub search_url: String,
 }
 
 impl Default for LauncherConfig {
@@ -172,6 +176,8 @@ impl Default for LauncherConfig {
             hotkey: LAUNCHER_HOTKEY.into(),
             folders: Vec::new(),
             minimized: true,
+            search_engine: crate::websearch::DEFAULT.into(),
+            search_url: String::new(),
         }
     }
 }
@@ -526,6 +532,10 @@ impl Config {
         self.launcher
             .folders
             .retain(|folder| !folder.trim().is_empty());
+        if !crate::websearch::is_engine(&self.launcher.search_engine) {
+            self.launcher.search_engine = crate::websearch::DEFAULT.into();
+        }
+        self.launcher.search_url = self.launcher.search_url.trim().to_string();
 
         let mut rules: Vec<RemapRule> = Vec::new();
         for rule in self.remap.rules.drain(..) {
@@ -609,6 +619,23 @@ fn clean_apps(list: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_search_engine_is_kept_to_a_known_choice() {
+        let config: Config =
+            serde_json::from_str(r#"{"launcher":{"searchEngine":"nope"}}"#).unwrap();
+        assert_eq!(config.sanitized().launcher.search_engine, "google");
+        let config: Config = serde_json::from_str(
+            r#"{"launcher":{"searchEngine":"custom","searchUrl":" https://e.org/?q={query} "}}"#,
+        )
+        .unwrap();
+        let launcher = config.sanitized().launcher;
+        assert_eq!(launcher.search_engine, "custom");
+        assert_eq!(launcher.search_url, "https://e.org/?q={query}");
+        // An old configuration has neither field.
+        let config: Config = serde_json::from_str(r#"{"launcher":{"enabled":true}}"#).unwrap();
+        assert_eq!(config.launcher.search_engine, "google");
+    }
 
     #[test]
     fn an_old_style_setting_is_ignored_and_the_palette_is_kept_in_bounds() {

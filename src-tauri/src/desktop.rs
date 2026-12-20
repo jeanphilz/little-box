@@ -34,6 +34,11 @@ mod platform {
         (apps, alive)
     }
 
+    /// Icon (PNG) of an application entry of the launcher.
+    pub fn application_icon(path: &str) -> Option<Vec<u8>> {
+        lb_win::icon_png(path)
+    }
+
     /// Command that starts another little-box, with these arguments.
     pub fn own_command<S: AsRef<OsStr>>(arguments: &[S]) -> io::Result<Command> {
         let mut command = Command::new(std::env::current_exe()?);
@@ -52,7 +57,9 @@ mod platform {
         memory_status, open_target, own_command, own_mark, paste_into, resume, reveal,
         running_services, suspend, wait_for_exit,
     };
-    pub use lb_linux::{activate_window, applications, is_wayland, own_program, user_folders};
+    pub use lb_linux::{
+        activate_window, application_icon, applications, is_wayland, own_program, user_folders,
+    };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;
 
