@@ -135,14 +135,95 @@ pub fn parse_desktop_entry(text: &str, locale: &str) -> Option<DesktopEntry> {
 }
 
 /// Sizes tried for an icon, closest to a 32 to 48 pixel display first. `0` is
-/// the scalable folder.
-const ICON_SIZES: [u32; 8] = [48, 64, 32, 96, 128, 256, 512, 0];
+/// the scalable folder. Small sizes (`24`, `22`, `16`) are checked after
+/// scalable SVGs so crisp vectors beat blurry 16px PNGs.
+const ICON_SIZES: [u32; 11] = [48, 64, 32, 96, 128, 256, 512, 0, 24, 22, 16];
+
+/// Freedesktop icon theme contexts searched in priority order. `apps` comes
+/// first; `places`, `devices`, `categories`, and `legacy` cover standard system
+/// entries such as `user-desktop`, `computer`, and `system-file-manager`.
+const ICON_CONTEXTS: &[&str] = &[
+    "apps",
+    "places",
+    "devices",
+    "categories",
+    "legacy",
+    "actions",
+    "status",
+    "mimetypes",
+];
+
+/// Reads `gtk-icon-theme-name` from GTK 3/4 `settings.ini` or GTK 2 `.gtkrc-2.0`.
+pub fn parse_gtk_icon_theme(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('[') {
+            continue;
+        }
+        let Some((key, value)) = trimmed.split_once('=') else {
+            continue;
+        };
+        if key.trim() == "gtk-icon-theme-name" {
+            let theme = value.trim().trim_matches(['"', '\'']).trim();
+            if !theme.is_empty() {
+                return Some(theme.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Reads `Inherits=...` from the `[Icon Theme]` section of a theme's
+/// `index.theme` file.
+pub fn parse_theme_inherits(index_theme: &str) -> Vec<String> {
+    let mut inside = false;
+    for line in index_theme.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            inside = trimmed == "[Icon Theme]";
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if let Some((key, value)) = trimmed.split_once('=')
+            && key.trim() == "Inherits"
+        {
+            return value
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+                .collect();
+        }
+    }
+    Vec::new()
+}
 
 /// Where the file of an icon may be, best first. `name` is the `Icon` value of
 /// a launcher; `data_dirs` are the `share` folders in order of precedence and
-/// `themes` the icon themes to look into (`hicolor` first). Nothing is read
+/// `themes` the icon themes to look into in priority order. Nothing is read
 /// here: the caller keeps the first candidate that exists.
 pub fn icon_candidates(name: &str, data_dirs: &[String], themes: &[String]) -> Vec<String> {
+    let icon_roots: Vec<String> = data_dirs
+        .iter()
+        .map(|dir| format!("{}/icons", dir.trim_end_matches('/')))
+        .collect();
+    let pixmap_roots: Vec<String> = data_dirs
+        .iter()
+        .map(|dir| format!("{}/pixmaps", dir.trim_end_matches('/')))
+        .collect();
+    icon_candidates_in_roots(name, &icon_roots, &pixmap_roots, themes)
+}
+
+/// Like [`icon_candidates`], accepting explicit icon root directories (such as
+/// `~/.icons` and `/usr/share/icons`) and pixmap directories separately.
+pub fn icon_candidates_in_roots(
+    name: &str,
+    icon_roots: &[String],
+    pixmap_roots: &[String],
+    themes: &[String],
+) -> Vec<String> {
     let name = name.trim();
     if name.is_empty() || name.contains("..") {
         return Vec::new();
@@ -154,31 +235,47 @@ pub fn icon_candidates(name: &str, data_dirs: &[String], themes: &[String]) -> V
         return Vec::new();
     }
     let mut found = Vec::new();
-    for size in ICON_SIZES {
-        for dir in data_dirs {
-            let dir = dir.trim_end_matches('/');
-            for theme in themes {
-                let folders = if size == 0 {
-                    vec![format!("{dir}/icons/{theme}/scalable/apps")]
-                } else {
-                    vec![
-                        format!("{dir}/icons/{theme}/{size}x{size}/apps"),
-                        format!("{dir}/icons/{theme}/apps/{size}"),
-                    ]
-                };
-                let extension = if size == 0 { "svg" } else { "png" };
-                found.extend(
-                    folders
-                        .into_iter()
-                        .map(|folder| format!("{folder}/{name}.{extension}")),
-                );
+    // Search theme-by-theme (Freedesktop Icon Theme Spec) so the active theme
+    // and its inheritance chain beat lower-priority fallback themes.
+    for theme in themes {
+        for context in ICON_CONTEXTS {
+            for size in ICON_SIZES {
+                for root in icon_roots {
+                    let root = root.trim_end_matches('/');
+                    if size == 0 {
+                        found.push(format!("{root}/{theme}/scalable/{context}/{name}.svg"));
+                    } else {
+                        found.push(format!("{root}/{theme}/{size}x{size}/{context}/{name}.png"));
+                        found.push(format!("{root}/{theme}/{size}x{size}/{context}/{name}.svg"));
+                        found.push(format!("{root}/{theme}/{context}/{size}/{name}.png"));
+                        found.push(format!("{root}/{theme}/{context}/{size}/{name}.svg"));
+                    }
+                }
             }
         }
     }
-    for dir in data_dirs {
-        let dir = dir.trim_end_matches('/');
-        found.push(format!("{dir}/pixmaps/{name}.png"));
-        found.push(format!("{dir}/pixmaps/{name}.svg"));
+    // Full-color pixmaps before monochrome symbolic fallbacks.
+    for root in pixmap_roots {
+        let root = root.trim_end_matches('/');
+        found.push(format!("{root}/{name}.png"));
+        found.push(format!("{root}/{name}.svg"));
+    }
+    // Symbolic SVG fallback for modern themes (such as Adwaita 46+) where
+    // legacy names only ship as `-symbolic.svg`.
+    let symbolic_name = if name.ends_with("-symbolic") {
+        name.to_string()
+    } else {
+        format!("{name}-symbolic")
+    };
+    for theme in themes {
+        for context in ICON_CONTEXTS {
+            for root in icon_roots {
+                let root = root.trim_end_matches('/');
+                found.push(format!(
+                    "{root}/{theme}/symbolic/{context}/{symbolic_name}.svg"
+                ));
+            }
+        }
     }
     found
 }
@@ -253,12 +350,47 @@ mod tests {
     #[test]
     fn icon_candidates_follow_the_theme_layout() {
         let dirs = ["/usr/share".to_string()];
-        let themes = ["hicolor".to_string(), "Adwaita".to_string()];
+        let themes = ["Adwaita".to_string(), "hicolor".to_string()];
         let found = icon_candidates("files", &dirs, &themes);
-        assert_eq!(found[0], "/usr/share/icons/hicolor/48x48/apps/files.png");
+        assert_eq!(found[0], "/usr/share/icons/Adwaita/48x48/apps/files.png");
         assert!(found.contains(&"/usr/share/icons/Adwaita/apps/64/files.png".to_string()));
+        assert!(found.contains(&"/usr/share/icons/Adwaita/apps/48/files.svg".to_string()));
+        assert!(found.contains(&"/usr/share/icons/Adwaita/scalable/places/files.svg".to_string()));
+        assert!(found.contains(&"/usr/share/icons/Adwaita/48x48/legacy/files.png".to_string()));
         assert!(found.contains(&"/usr/share/icons/hicolor/scalable/apps/files.svg".to_string()));
-        assert_eq!(found.last().unwrap(), "/usr/share/pixmaps/files.svg");
+        assert!(found.contains(&"/usr/share/pixmaps/files.svg".to_string()));
+        assert!(
+            found.contains(
+                &"/usr/share/icons/Adwaita/symbolic/legacy/files-symbolic.svg".to_string()
+            )
+        );
+        // Active theme scalable icon must come before fallback theme icons.
+        let adwaita_svg = found
+            .iter()
+            .position(|p| p == "/usr/share/icons/Adwaita/scalable/apps/files.svg")
+            .unwrap();
+        let hicolor_png = found
+            .iter()
+            .position(|p| p == "/usr/share/icons/hicolor/48x48/apps/files.png")
+            .unwrap();
+        assert!(adwaita_svg < hicolor_png);
+    }
+
+    #[test]
+    fn parses_gtk_icon_theme_and_index_inherits() {
+        let gtk3 = "[Settings]\ngtk-theme-name=Adwaita-dark\ngtk-icon-theme-name=Papirus-Dark\n";
+        assert_eq!(parse_gtk_icon_theme(gtk3).as_deref(), Some("Papirus-Dark"));
+
+        let gtk2 = "# comment\ngtk-icon-theme-name = \"Adwaita\"\n";
+        assert_eq!(parse_gtk_icon_theme(gtk2).as_deref(), Some("Adwaita"));
+
+        assert_eq!(parse_gtk_icon_theme("[Settings]\n"), None);
+
+        let index = "[Icon Theme]\nName=Adwaita\nInherits=AdwaitaLegacy, hicolor\n[16x16/apps]\nInherits=ignored\n";
+        assert_eq!(
+            parse_theme_inherits(index),
+            vec!["AdwaitaLegacy".to_string(), "hicolor".to_string()]
+        );
     }
 
     #[test]

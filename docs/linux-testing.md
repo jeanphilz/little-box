@@ -38,6 +38,15 @@ chmod +x little-box_1.0.0_amd64.AppImage
 
 Start it from a terminal while testing: error messages show up there.
 
+The `.deb` package depends on `librsvg2-common` (for GTK/Adwaita SVG icons) and
+recommends `xdotool`, `wtype`, `wl-clipboard`, and `xclip` for auto-pasting, text
+expansion, and Wayland clipboard access.
+
+Note on memory usage: the `< 10 MB` private memory figure in `README.md` is measured on
+Windows (Win32/WebView2). On Linux, GTK + AppIndicator use roughly 50 to 60 MB RSS at
+rest before a window opens, and WebKitGTK allocates additional web/network process memory
+while Settings or a popup is open.
+
 ## Shortcuts
 
 | Window | Default shortcut |

@@ -12,6 +12,12 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Linux: add `librsvg2-common` dependency, `Recommends` for runtime helpers (`xdotool`, `wtype`, `wl-clipboard`, `xclip`), and updated keyboard/text-expander description to `.deb` packaging metadata; avoid `gtk_window_set_titlebar()` warnings on Wayland Settings and Update windows.
+- Linux: resolve Launcher app icons using the configured GTK icon theme, `index.theme` inheritance (`Adwaita`, `AdwaitaLegacy`, `hicolor`), non-`apps` freedesktop contexts (`places`, `devices`, `legacy`, `scalable`, `symbolic`), and system fallback directories when `XDG_DATA_DIRS` is empty.
+- Settings: pause inactive/hidden module demo timers and CSS animations immediately with CSS containment to reduce WebKit CPU/repaint overhead, and clarify Windows vs Linux memory footprint in docs.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

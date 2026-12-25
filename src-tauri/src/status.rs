@@ -587,10 +587,16 @@ pub fn open(app: &AppHandle) {
             .always_on_top(true)
             .decorations(false)
             .shadow(true)
+            // Build hidden first so tao sets the Wayland CSD titlebar before
+            // GTK realizes the window (avoids gtk_window_set_titlebar warning).
+            .visible(false)
             .center()
             .build();
-        if let Err(error) = built {
-            eprintln!("Update window: {error}");
+        match built {
+            Ok(window) => {
+                let _ = window.show();
+            }
+            Err(error) => eprintln!("Update window: {error}"),
         }
     });
 }
