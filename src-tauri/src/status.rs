@@ -776,26 +776,28 @@ mod tests {
         }
     }
 
-    #[test]
-    fn changelog_1_0_0_is_not_beta_and_feature_notes_are_not_truncated() {
-        let changelog = include_str!("../../CHANGELOG.md");
-        let start = changelog
-            .find("## 1.0.0\n")
-            .expect("CHANGELOG.md should contain ## 1.0.0");
-        let rest = &changelog[start + "## 1.0.0\n".len()..];
-        let section = rest.find("\n## ").map_or(rest, |next| &rest[..next]);
+    fn changelog_section<'a>(changelog: &'a str, version: &str) -> Option<Vec<&'a str>> {
+        let heading = format!("## {version}");
+        let mut lines = changelog.lines();
+        lines.find(|line| line.trim() == heading)?;
+        Some(lines.take_while(|line| !line.starts_with("## ")).collect())
+    }
+
+    fn assert_changelog_1_0_0_metadata_and_notes(changelog: &str) {
+        let section =
+            changelog_section(changelog, "1.0.0").expect("CHANGELOG.md should contain ## 1.0.0");
 
         assert!(
-            section.contains(r#"beta="false""#),
+            section.iter().any(|line| line.contains(r#"beta="false""#)),
             "1.0.0 status metadata must set beta=\"false\""
         );
         assert!(
-            !section.contains(r#"beta="true""#),
+            !section.iter().any(|line| line.contains(r#"beta="true""#)),
             "1.0.0 status metadata must not be marked beta=\"true\""
         );
 
         let bullets: Vec<String> = section
-            .lines()
+            .iter()
             .filter_map(|line| line.strip_prefix("- ").map(str::trim))
             .filter(|line| !line.is_empty())
             .map(ToString::to_string)
@@ -811,5 +813,20 @@ mod tests {
                     && line.ends_with("`?` lists them.")),
             "1.0.0 Launcher plugins feature note must not be truncated"
         );
+    }
+
+    #[test]
+    fn changelog_1_0_0_is_not_beta_and_feature_notes_are_not_truncated() {
+        let changelog = include_str!("../../CHANGELOG.md");
+        assert_changelog_1_0_0_metadata_and_notes(changelog);
+
+        let lf = changelog.replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(
+            changelog_section(&lf, "1.0.0"),
+            changelog_section(&crlf, "1.0.0")
+        );
+        assert_changelog_1_0_0_metadata_and_notes(&lf);
+        assert_changelog_1_0_0_metadata_and_notes(&crlf);
     }
 }
