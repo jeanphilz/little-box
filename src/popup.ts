@@ -10,6 +10,7 @@ import { fileIcon, iconElement, installIcons, type IconName } from "./icons";
 import type { Context } from "./launcher/plugins";
 import { launcher } from "./launcher/view";
 import { applyAppearance, element, type Config } from "./state";
+import { blockReload } from "./webview-guard";
 
 interface Item {
   id: number;
@@ -259,6 +260,7 @@ async function clipboard() {
 }
 
 async function start() {
+  blockReload();
   installIcons();
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") invoke("popup_close");

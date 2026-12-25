@@ -310,6 +310,8 @@ fn find(id: &str) -> Result<App, String> {
 pub struct Row {
     id: String,
     name: String,
+    /// Program, to read its icon; empty when it is not listed any more.
+    path: String,
     memory: u64,
     count: usize,
     window: bool,
@@ -370,6 +372,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
         .map(|app| Row {
             id: app.id.clone(),
             name: state.name(app),
+            path: app.path.clone(),
             memory: app.memory,
             count: app.processes.len(),
             window: app.has_window,
@@ -385,6 +388,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
             rows.push(Row {
                 id: id.clone(),
                 name: id.clone(),
+                path: String::new(),
                 memory: 0,
                 count: journal.paused[id].len(),
                 window: false,
@@ -394,6 +398,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
             });
         }
     }
+    crate::tools::allow_icons(app, apps.iter().map(|app| app.path.clone()));
     let services = desktop::SERVICES
         .iter()
         .map(|group| Service {

@@ -2132,7 +2132,7 @@ dependencies = [
 
 [[package]]
 name = "lb-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "png",
  "proptest",
@@ -2143,7 +2143,7 @@ dependencies = [
 
 [[package]]
 name = "lb-linux"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "arboard",
  "lb-core",
@@ -2155,7 +2155,7 @@ dependencies = [
 
 [[package]]
 name = "lb-win"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "lb-core",
  "windows",
@@ -2236,7 +2236,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "little-box"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "lb-core",
  "lb-linux",
