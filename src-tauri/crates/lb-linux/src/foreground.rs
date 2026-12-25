@@ -1,13 +1,12 @@
 //! Foreground window inspection on Linux: excluded-app matching, own-process
 //! detection, and fullscreen detection across X11 and Wayland (Hyprland/Sway).
 
-use std::env;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
 
+use crate::hyprland;
 use crate::session::is_wayland;
 use crate::x11::Display;
 
@@ -22,15 +21,10 @@ fn active_pid_x11() -> Option<u32> {
 }
 
 fn active_pid_wayland() -> Option<u32> {
-    if env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty()) {
-        let output = Command::new("hyprctl")
-            .args(["-j", "activewindow"])
-            .output()
-            .ok()?;
-        if output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout);
-            return extract_json_u32(&text, "\"pid\"");
-        }
+    if hyprland::is_active()
+        && let Some(text) = hyprland::run_json(&["-j", "activewindow"])
+    {
+        return extract_json_u32(&text, "\"pid\"");
     }
     None
 }
@@ -94,16 +88,11 @@ pub fn is_ours() -> bool {
 
 /// True if the foreground window is in fullscreen mode.
 pub fn is_fullscreen() -> bool {
-    if is_wayland() && env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty()) {
-        if let Ok(output) = Command::new("hyprctl")
-            .args(["-j", "activewindow"])
-            .output()
-            && output.status.success()
+    if is_wayland() && hyprland::is_active() {
+        if let Some(text) = hyprland::run_json(&["-j", "activewindow"])
+            && let Some(fs) = extract_json_u32(&text, "\"fullscreen\"")
         {
-            let text = String::from_utf8_lossy(&output.stdout);
-            if let Some(fs) = extract_json_u32(&text, "\"fullscreen\"") {
-                return fs > 0;
-            }
+            return fs > 0;
         }
         return false;
     }

@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Linux/Hyprland: support Hyprland 0.57+ Lua dispatch syntax (`hyprctl eval` / `hl.dispatch`) alongside legacy hyprlang dispatch for popup positioning, resizing, focusing, and closing windows, and disable compositor titlebar decorations on frameless Launcher and Clipboard popups.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

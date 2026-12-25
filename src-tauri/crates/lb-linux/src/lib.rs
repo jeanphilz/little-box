@@ -10,6 +10,7 @@ mod awake;
 mod desktop;
 mod files;
 mod foreground;
+mod hyprland;
 mod inject;
 mod keyboard;
 mod layout;
@@ -24,7 +25,7 @@ pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, OpenWindow, Picture,
     Shortcut, activate_window, active_window, clipboard_text, configure_wayland_popup, cursor_area,
-    focus_window, open_target, open_windows, paste_into, reveal,
+    focus_window, open_target, open_windows, paste_into, resize_wayland_popup, reveal,
 };
 pub use files::{Drive, drives, recycle};
 pub use keyboard::{Engine, KeyReport, Listener, Options};

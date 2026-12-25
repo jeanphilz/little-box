@@ -67,7 +67,7 @@ mod platform {
     pub use lb_linux::{
         activate_window, active_window, application_icon, applications, clipboard_text,
         configure_wayland_popup, focus_window, is_wayland, local_time, open_windows, own_program,
-        portal_shortcuts_available, session_command, user_folders,
+        portal_shortcuts_available, resize_wayland_popup, session_command, user_folders,
     };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;

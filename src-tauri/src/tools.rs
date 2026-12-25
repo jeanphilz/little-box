@@ -504,8 +504,17 @@ pub fn popup_state(state: State<'_, AppState>) -> PopupState {
 pub fn launcher_resize(window: WebviewWindow, height: f64) {
     if window.label() == LAUNCHER && height.is_finite() {
         let around = 2.0 * margin(LAUNCHER, is_bar(window.app_handle()));
+        let width = LAUNCHER_WIDTH + around;
         let height = height.clamp(LAUNCHER_COMPACT + around, LAUNCHER_HEIGHT + around);
-        let _ = window.set_size(LogicalSize::new(LAUNCHER_WIDTH + around, height));
+        let _ = window.set_size(LogicalSize::new(width, height));
+        #[cfg(target_os = "linux")]
+        if desktop::is_wayland() {
+            desktop::resize_wayland_popup(
+                &title(window.label()),
+                width.round() as u32,
+                height.round() as u32,
+            );
+        }
     }
 }
 
