@@ -9,6 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import { installIcons } from "./icons";
 import { initAccents } from "./modules/accents";
 import { initCustomKeys } from "./modules/custom-keys";
+import { initDemos } from "./modules/demos";
 import { initDashboard } from "./modules/dashboard";
 import { initDisk } from "./modules/disk";
 import { initGeneral } from "./modules/general";
@@ -20,10 +21,14 @@ import { initStatus } from "./modules/status";
 import { initRemap } from "./modules/remap";
 // Keyboard sounds are hidden for now (see index.html and the Rust hook).
 // import { initSounds } from "./modules/sounds";
+import { initLauncherPlugins } from "./modules/launcher-plugins";
+import { initSnippets } from "./modules/snippets";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { element, load, showError } from "./state";
+import { installTitleBar } from "./titlebar";
 
 installIcons();
+installTitleBar(element("titlebar"));
 
 const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-module]"));
 const tracked = new Set([
@@ -78,11 +83,22 @@ pages.general = initGeneral();
 pages.keytest = initKeytest();
 pages.remap = initRemap();
 pages.keydisplay = initKeyDisplay();
+pages.snippets = initSnippets();
 pages.clipboard = initClipboard();
 pages.launcher = initLauncher();
+initLauncherPlugins();
 pages.disk = initDisk();
 pages.memory = initMemory();
 initHotCoffee();
+initDemos();
 initStatus();
 listen("config-changed", load);
-load().catch((error) => showError("error.engine", error));
+
+/** Page asked by the launcher, at opening or later. */
+function openPage(page: string) {
+  if (buttons.some((button) => button.dataset.module === page)) open(page);
+}
+listen<string>("open-page", ({ payload }) => openPage(payload));
+load()
+  .then(() => openPage(new URLSearchParams(location.search).get("page") ?? ""))
+  .catch((error) => showError("error.engine", error));

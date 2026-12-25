@@ -6,6 +6,8 @@
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/flat.css" />
     <link rel="stylesheet" href="/src/palettes.css" />
+    <link rel="stylesheet" href="/src/color-icons.css" />
+    <link rel="stylesheet" href="/src/titlebar.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -14,77 +16,84 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
 
-  <body class="lb-app">
+  <body class="lb-app has-titlebar">
     <!-- The icon sprite is added by src/icons.ts. -->
+
+    <header id="titlebar" class="titlebar" data-tauri-drag-region="deep">
+    </header>
 
     <div id="shell" class="shell">
       <nav class="menu">
-        <div class="brand">
-          <span class="brand-logo" role="img" aria-label="little-box" dir="ltr"></span>
-          <small class="app-version" dir="ltr"></small>
+        <div class="menu-brand" dir="ltr" data-tauri-drag-region="deep">
+          <svg class="logo" viewBox="28 48 560 153" fill="currentColor" role="img" aria-label="little-box"><g transform="translate(18 40) scale(.6875)"><path fill="currentColor" fill-rule="evenodd" d="M 52 14 H 160 A 36 36 0 0 1 196 50 V 158 A 36 36 0 0 1 160 194 H 52 A 36 36 0 0 1 16 158 V 50 A 36 36 0 0 1 52 14 Z M 66 48 H 146 A 16 16 0 0 1 162 64 V 144 A 16 16 0 0 1 146 160 H 66 A 16 16 0 0 1 50 144 V 64 A 16 16 0 0 1 66 48 Z"/><path fill="currentColor" d="M 172 152 H 216 A 18 18 0 0 1 234 170 V 214 A 18 18 0 0 1 216 232 H 172 A 18 18 0 0 1 154 214 V 170 A 18 18 0 0 1 172 152 Z"/></g><g class="logo-word"><path fill="currentColor" d="M236.5 164.0H226.48828125V98.859375H236.5Z"/><path fill="currentColor" d="M257.90428125 164.0H247.8925625V120.0H257.90428125Z"/><path fill="currentColor" d="M 250.769 95.36 H 255.028 A 2.7104 2.7104 0 0 1 257.738 98.0704 V 102.33 A 2.7104 2.7104 0 0 1 255.028 105.04 H 250.769 A 2.7104 2.7104 0 0 1 248.058 102.33 V 98.0704 A 2.7104 2.7104 0 0 1 250.769 95.36 Z"/><path fill="currentColor" d="M292.49996875 163.52734375Q289.57809375 164.98828125 284.8085625 164.98828125Q272.003875 164.98828125 272.003875 152.69921875V127.8203125H264.65621875V120.0H272.003875V109.81640625L281.972625 106.98046875V120.0H292.49996875V127.8203125H281.972625V149.8203125Q281.972625 153.73046875 283.39059375 155.40625Q284.8085625 157.08203125 288.11715625 157.08203125Q290.6523125 157.08203125 292.49996875 155.62109375Z"/><path fill="currentColor" d="M322.71284375 163.52734375Q319.79096875 164.98828125 315.0214375 164.98828125Q302.21675 164.98828125 302.21675 152.69921875V127.8203125H294.86909375V120.0H302.21675V109.81640625L312.1855 106.98046875V120.0H322.71284375V127.8203125H312.1855V149.8203125Q312.1855 153.73046875 313.60346875 155.40625Q315.0214375 157.08203125 318.33003125 157.08203125Q320.8651875 157.08203125 322.71284375 155.62109375Z"/><path fill="currentColor" d="M339.7343125 164.0H329.72259375V98.859375H339.7343125Z"/><path fill="currentColor" d="M388.38078125 144.70703125H358.38859375Q358.56046875 150.80859375 362.148359375 154.1171875Q365.73625 157.42578125 372.0096875 157.42578125Q379.0565625 157.42578125 384.94328125 153.21484375V161.25Q378.92765625 165.03125 369.04484375 165.03125Q359.33390625 165.03125 353.812421875 159.037109375Q348.2909375 153.04296875 348.2909375 142.171875Q348.2909375 131.90234375 354.371015625 125.435546875Q360.45109375 118.96875 369.47453125 118.96875Q378.49796875 118.96875 383.439375 124.76953125Q388.38078125 130.5703125 388.38078125 140.8828125ZM378.75578125 137.66015625Q378.7128125 132.2890625 376.220625 129.302734375Q373.7284375 126.31640625 369.345625 126.31640625Q365.04875 126.31640625 362.062421875 129.453125Q359.07609375 132.58984375 358.38859375 137.66015625Z"/><path fill="currentColor" d="M 406.525 131 H 416.205 A 6.16 6.16 0 0 1 422.365 137.16 V 146.84 A 6.16 6.16 0 0 1 416.205 153 H 406.525 A 6.16 6.16 0 0 1 400.365 146.84 V 137.16 A 6.16 6.16 0 0 1 406.525 131 Z"/><path fill="currentColor" d="M449.5535 157.640625H449.381625V164.0H439.412875V98.859375H449.381625V127.734375H449.5535Q454.66678125 118.96875 464.506625 118.96875Q472.8425625 118.96875 477.547640625 124.876953125Q482.25271875 130.78515625 482.25271875 140.7109375Q482.25271875 151.75390625 476.9675625 158.392578125Q471.68240625 165.03125 462.5300625 165.03125Q453.9363125 165.03125 449.5535 157.640625ZM449.2956875 140.15234375V145.609375Q449.2956875 150.421875 452.367953125 153.7734375Q455.44021875 157.125 460.16678125 157.125Q465.70975 157.125 468.867953125 152.806640625Q472.02615625 148.48828125 472.02615625 140.75390625Q472.02615625 134.265625 469.082796875 130.591796875Q466.1394375 126.91796875 461.11209375 126.91796875Q455.78396875 126.91796875 452.539828125 130.69921875Q449.2956875 134.48046875 449.2956875 140.15234375Z"/><path fill="currentColor" d="M510.360125 165.03125Q500.17653125 165.03125 494.096453125 158.865234375Q488.016375 152.69921875 488.016375 142.515625Q488.016375 131.4296875 494.354265625 125.19921875Q500.69215625 118.96875 511.43434375 118.96875Q521.7468437499999 118.96875 527.5046562499999 125.02734375Q533.2624687499999 131.0859375 533.2624687499999 141.828125Q533.2624687499999 152.35546875 527.0534843749999 158.693359375Q520.8444999999999 165.03125 510.360125 165.03125ZM510.83278125 126.91796875Q504.98903125 126.91796875 501.5945 131.0Q498.19996875 135.08203125 498.19996875 142.2578125Q498.19996875 149.17578125 501.63746875 153.150390625Q505.07496875 157.125 510.83278125 157.125Q516.7194999999999 157.125 519.8777031249999 153.21484375Q523.0359062499999 149.3046875 523.0359062499999 142.0859375Q523.0359062499999 134.82421875 519.8777031249999 130.87109375Q516.7194999999999 126.91796875 510.83278125 126.91796875Z"/><path fill="currentColor" d="M578.60034375 120.0 563.948 142.2578125 578.42846875 164.0H566.869875L559.1355 150.37890625Q558.40503125 149.1328125 557.41675 147.19921875H557.244875Q557.073 147.5859375 555.4401875 150.37890625L547.57690625 164.0H536.06128125L551.01440625 142.4296875L536.83471875 120.0H548.43628125L556.04175 134.30859375Q556.901125 135.8984375 557.71753125 137.57421875H557.8464375L567.68628125 120.0Z"/></g></svg>
+          <small class="app-version"></small>
         </div>
-        <button type="button" class="nav-item is-active" aria-current="page" data-module="" data-i18n-label="nav.home">
-          <svg class="line-icon" aria-hidden="true"><use href="#i-home" /></svg>
+        <button type="button" class="nav-item is-active" aria-current="page" data-module="" data-tone="home" data-i18n-label="nav.home">
+          <svg class="color-icon" data-tone="home" aria-hidden="true"><use href="#c-home" /></svg>
           <span data-i18n="nav.home"></span>
         </button>
 
         <div class="nav-group" role="group" aria-labelledby="group-keyboard">
           <p class="nav-title" id="group-keyboard" data-i18n="group.keyboard"></p>
-          <button type="button" class="nav-item" data-module="accents" data-i18n-label="accents.title">
-            <span class="glyph" aria-hidden="true">é</span>
+          <button type="button" class="nav-item" data-module="accents" data-tone="accents" data-i18n-label="accents.title">
+            <svg class="color-icon" data-tone="accents" aria-hidden="true"><use href="#c-accents" /></svg>
             <span data-i18n="accents.title"></span>
           </button>
-          <button type="button" class="nav-item" data-module="keytest" data-i18n-label="keytest.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
+          <button type="button" class="nav-item" data-module="keytest" data-tone="keytest" data-i18n-label="keytest.title">
+            <svg class="color-icon" data-tone="keytest" aria-hidden="true"><use href="#c-keytest" /></svg>
             <span data-i18n="keytest.title"></span>
           </button>
           <!-- Keyboard sounds: hidden for now. Remove these comment marks (and in main.ts) to bring the module back.
-          <button type="button" class="nav-item" data-module="sounds" data-i18n-label="sound.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
+          <button type="button" class="nav-item" data-module="sounds" data-tone="sounds" data-i18n-label="sound.title">
+            <svg class="color-icon" data-tone="sounds" aria-hidden="true"><use href="#c-sounds" /></svg>
             <span data-i18n="sound.title"></span>
           </button>
           -->
-          <button type="button" class="nav-item" data-module="remap" data-i18n-label="remap.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
+          <button type="button" class="nav-item" data-module="remap" data-tone="remap" data-i18n-label="remap.title">
+            <svg class="color-icon" data-tone="remap" aria-hidden="true"><use href="#c-remap" /></svg>
             <span data-i18n="remap.title"></span>
           </button>
-          <button type="button" class="nav-item" data-module="keydisplay" data-i18n-label="keydisplay.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-keydisplay" /></svg>
+          <button type="button" class="nav-item" data-module="keydisplay" data-tone="keydisplay" data-i18n-label="keydisplay.title">
+            <svg class="color-icon" data-tone="keydisplay" aria-hidden="true"><use href="#c-keydisplay" /></svg>
             <span data-i18n="keydisplay.title"></span>
           </button>
         </div>
 
         <div class="nav-group" role="group" aria-labelledby="group-tools">
           <p class="nav-title" id="group-tools" data-i18n="group.tools"></p>
-          <button type="button" class="nav-item" data-module="clipboard" data-i18n-label="clipboard.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
+          <button type="button" class="nav-item" data-module="snippets" data-tone="snippets" data-i18n-label="snippets.title">
+            <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
+            <span data-i18n="snippets.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="clipboard" data-tone="clipboard" data-i18n-label="clipboard.title">
+            <svg class="color-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
             <span data-i18n="clipboard.title"></span>
           </button>
-          <button type="button" class="nav-item" data-module="launcher" data-i18n-label="launcher.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
+          <button type="button" class="nav-item" data-module="launcher" data-tone="launcher" data-i18n-label="launcher.title">
+            <svg class="color-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
             <span data-i18n="launcher.title"></span>
           </button>
         </div>
 
         <div class="nav-group" role="group" aria-labelledby="group-system">
           <p class="nav-title" id="group-system" data-i18n="group.system"></p>
-          <button type="button" class="nav-item" data-module="disk" data-i18n-label="disk.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-disk" /></svg>
+          <button type="button" class="nav-item" data-module="disk" data-tone="disk" data-i18n-label="disk.title">
+            <svg class="color-icon" data-tone="disk" aria-hidden="true"><use href="#c-disk" /></svg>
             <span data-i18n="disk.title"></span>
           </button>
-          <button type="button" class="nav-item" data-module="memory" data-i18n-label="memory.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-memory" /></svg>
+          <button type="button" class="nav-item" data-module="memory" data-tone="memory" data-i18n-label="memory.title">
+            <svg class="color-icon" data-tone="memory" aria-hidden="true"><use href="#c-memory" /></svg>
             <span data-i18n="memory.title"></span>
           </button>
-          <button type="button" class="nav-item" data-module="hotcoffee" data-i18n-label="hotcoffee.title">
-            <svg class="line-icon" aria-hidden="true"><use href="#i-hotcoffee" /></svg>
+          <button type="button" class="nav-item" data-module="hotcoffee" data-tone="hotcoffee" data-i18n-label="hotcoffee.title">
+            <svg class="color-icon" data-tone="hotcoffee" aria-hidden="true"><use href="#c-hotcoffee" /></svg>
             <span data-i18n="hotcoffee.title"></span>
           </button>
         </div>
 
         <!-- Not a module: the application settings, at the bottom. -->
-        <button type="button" class="nav-item app-settings" data-module="general" data-i18n-label="general.title">
-          <svg class="line-icon" aria-hidden="true"><use href="#i-general" /></svg>
+        <button type="button" class="nav-item app-settings" data-module="general" data-tone="general" data-i18n-label="general.title">
+          <svg class="color-icon" data-tone="general" aria-hidden="true"><use href="#c-general" /></svg>
           <span data-i18n="general.title"></span>
         </button>
       </nav>
@@ -92,9 +101,9 @@
       <main class="content" id="content">
         <div data-scaled>
           <section class="view" id="view-home">
-            <header class="view-header">
+            <header class="view-header" data-tone="home">
               <div class="view-title">
-                <h1>little-box</h1>
+                <h1 class="home-logo" dir="ltr"><svg class="logo" viewBox="28 48 560 153" fill="currentColor" role="img" aria-label="little-box"><g transform="translate(18 40) scale(.6875)"><path fill="currentColor" fill-rule="evenodd" d="M 52 14 H 160 A 36 36 0 0 1 196 50 V 158 A 36 36 0 0 1 160 194 H 52 A 36 36 0 0 1 16 158 V 50 A 36 36 0 0 1 52 14 Z M 66 48 H 146 A 16 16 0 0 1 162 64 V 144 A 16 16 0 0 1 146 160 H 66 A 16 16 0 0 1 50 144 V 64 A 16 16 0 0 1 66 48 Z"/><path fill="currentColor" d="M 172 152 H 216 A 18 18 0 0 1 234 170 V 214 A 18 18 0 0 1 216 232 H 172 A 18 18 0 0 1 154 214 V 170 A 18 18 0 0 1 172 152 Z"/></g><g class="logo-word"><path fill="currentColor" d="M236.5 164.0H226.48828125V98.859375H236.5Z"/><path fill="currentColor" d="M257.90428125 164.0H247.8925625V120.0H257.90428125Z"/><path fill="currentColor" d="M 250.769 95.36 H 255.028 A 2.7104 2.7104 0 0 1 257.738 98.0704 V 102.33 A 2.7104 2.7104 0 0 1 255.028 105.04 H 250.769 A 2.7104 2.7104 0 0 1 248.058 102.33 V 98.0704 A 2.7104 2.7104 0 0 1 250.769 95.36 Z"/><path fill="currentColor" d="M292.49996875 163.52734375Q289.57809375 164.98828125 284.8085625 164.98828125Q272.003875 164.98828125 272.003875 152.69921875V127.8203125H264.65621875V120.0H272.003875V109.81640625L281.972625 106.98046875V120.0H292.49996875V127.8203125H281.972625V149.8203125Q281.972625 153.73046875 283.39059375 155.40625Q284.8085625 157.08203125 288.11715625 157.08203125Q290.6523125 157.08203125 292.49996875 155.62109375Z"/><path fill="currentColor" d="M322.71284375 163.52734375Q319.79096875 164.98828125 315.0214375 164.98828125Q302.21675 164.98828125 302.21675 152.69921875V127.8203125H294.86909375V120.0H302.21675V109.81640625L312.1855 106.98046875V120.0H322.71284375V127.8203125H312.1855V149.8203125Q312.1855 153.73046875 313.60346875 155.40625Q315.0214375 157.08203125 318.33003125 157.08203125Q320.8651875 157.08203125 322.71284375 155.62109375Z"/><path fill="currentColor" d="M339.7343125 164.0H329.72259375V98.859375H339.7343125Z"/><path fill="currentColor" d="M388.38078125 144.70703125H358.38859375Q358.56046875 150.80859375 362.148359375 154.1171875Q365.73625 157.42578125 372.0096875 157.42578125Q379.0565625 157.42578125 384.94328125 153.21484375V161.25Q378.92765625 165.03125 369.04484375 165.03125Q359.33390625 165.03125 353.812421875 159.037109375Q348.2909375 153.04296875 348.2909375 142.171875Q348.2909375 131.90234375 354.371015625 125.435546875Q360.45109375 118.96875 369.47453125 118.96875Q378.49796875 118.96875 383.439375 124.76953125Q388.38078125 130.5703125 388.38078125 140.8828125ZM378.75578125 137.66015625Q378.7128125 132.2890625 376.220625 129.302734375Q373.7284375 126.31640625 369.345625 126.31640625Q365.04875 126.31640625 362.062421875 129.453125Q359.07609375 132.58984375 358.38859375 137.66015625Z"/><path fill="currentColor" d="M 406.525 131 H 416.205 A 6.16 6.16 0 0 1 422.365 137.16 V 146.84 A 6.16 6.16 0 0 1 416.205 153 H 406.525 A 6.16 6.16 0 0 1 400.365 146.84 V 137.16 A 6.16 6.16 0 0 1 406.525 131 Z"/><path fill="currentColor" d="M449.5535 157.640625H449.381625V164.0H439.412875V98.859375H449.381625V127.734375H449.5535Q454.66678125 118.96875 464.506625 118.96875Q472.8425625 118.96875 477.547640625 124.876953125Q482.25271875 130.78515625 482.25271875 140.7109375Q482.25271875 151.75390625 476.9675625 158.392578125Q471.68240625 165.03125 462.5300625 165.03125Q453.9363125 165.03125 449.5535 157.640625ZM449.2956875 140.15234375V145.609375Q449.2956875 150.421875 452.367953125 153.7734375Q455.44021875 157.125 460.16678125 157.125Q465.70975 157.125 468.867953125 152.806640625Q472.02615625 148.48828125 472.02615625 140.75390625Q472.02615625 134.265625 469.082796875 130.591796875Q466.1394375 126.91796875 461.11209375 126.91796875Q455.78396875 126.91796875 452.539828125 130.69921875Q449.2956875 134.48046875 449.2956875 140.15234375Z"/><path fill="currentColor" d="M510.360125 165.03125Q500.17653125 165.03125 494.096453125 158.865234375Q488.016375 152.69921875 488.016375 142.515625Q488.016375 131.4296875 494.354265625 125.19921875Q500.69215625 118.96875 511.43434375 118.96875Q521.7468437499999 118.96875 527.5046562499999 125.02734375Q533.2624687499999 131.0859375 533.2624687499999 141.828125Q533.2624687499999 152.35546875 527.0534843749999 158.693359375Q520.8444999999999 165.03125 510.360125 165.03125ZM510.83278125 126.91796875Q504.98903125 126.91796875 501.5945 131.0Q498.19996875 135.08203125 498.19996875 142.2578125Q498.19996875 149.17578125 501.63746875 153.150390625Q505.07496875 157.125 510.83278125 157.125Q516.7194999999999 157.125 519.8777031249999 153.21484375Q523.0359062499999 149.3046875 523.0359062499999 142.0859375Q523.0359062499999 134.82421875 519.8777031249999 130.87109375Q516.7194999999999 126.91796875 510.83278125 126.91796875Z"/><path fill="currentColor" d="M578.60034375 120.0 563.948 142.2578125 578.42846875 164.0H566.869875L559.1355 150.37890625Q558.40503125 149.1328125 557.41675 147.19921875H557.244875Q557.073 147.5859375 555.4401875 150.37890625L547.57690625 164.0H536.06128125L551.01440625 142.4296875L536.83471875 120.0H548.43628125L556.04175 134.30859375Q556.901125 135.8984375 557.71753125 137.57421875H557.8464375L567.68628125 120.0Z"/></g></svg></h1>
                 <span class="app-version badge-version" dir="ltr"></span>
                 <span class="badge-beta" hidden></span>
               </div>
@@ -118,39 +127,39 @@
             <p class="panel" data-keyboard-notice data-i18n="home.linux" hidden></p>
             <h2 class="cards-title" data-i18n="group.keyboard"></h2>
             <div class="cards">
-              <div class="module" data-for="accents">
+              <div class="module" data-for="accents" data-tone="accents">
                 <button type="button" class="card-open" data-module="accents">
-                  <span class="glyph" aria-hidden="true">é</span>
+                  <svg class="color-icon" data-tone="accents" aria-hidden="true"><use href="#c-accents" /></svg>
                   <strong data-i18n="accents.title"></strong>
                   <span data-i18n="accents.about"></span>
                 </button>
               </div>
-              <div class="module" data-for="keytest">
+              <div class="module" data-for="keytest" data-tone="keytest">
                 <button type="button" class="card-open" data-module="keytest">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
+                  <svg class="color-icon" data-tone="keytest" aria-hidden="true"><use href="#c-keytest" /></svg>
                   <strong data-i18n="keytest.title"></strong>
                   <span data-i18n="keytest.about"></span>
                 </button>
               </div>
               <!-- Keyboard sounds: hidden for now.
-              <div class="module" data-for="sounds">
+              <div class="module" data-for="sounds" data-tone="sounds">
                 <button type="button" class="card-open" data-module="sounds">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
+                  <svg class="color-icon" data-tone="sounds" aria-hidden="true"><use href="#c-sounds" /></svg>
                   <strong data-i18n="sound.title"></strong>
                   <span data-i18n="sound.about"></span>
                 </button>
               </div>
               -->
-              <div class="module" data-for="remap">
+              <div class="module" data-for="remap" data-tone="remap">
                 <button type="button" class="card-open" data-module="remap">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-remap" /></svg>
+                  <svg class="color-icon" data-tone="remap" aria-hidden="true"><use href="#c-remap" /></svg>
                   <strong data-i18n="remap.title"></strong>
                   <span data-i18n="remap.about"></span>
                 </button>
               </div>
-              <div class="module" data-for="keydisplay">
+              <div class="module" data-for="keydisplay" data-tone="keydisplay">
                 <button type="button" class="card-open" data-module="keydisplay">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-keydisplay" /></svg>
+                  <svg class="color-icon" data-tone="keydisplay" aria-hidden="true"><use href="#c-keydisplay" /></svg>
                   <strong data-i18n="keydisplay.title"></strong>
                   <span data-i18n="keydisplay.about"></span>
                 </button>
@@ -159,16 +168,23 @@
 
             <h2 class="cards-title" data-i18n="group.tools"></h2>
             <div class="cards">
-              <div class="module" data-for="clipboard">
+              <div class="module" data-for="snippets" data-tone="snippets">
+                <button type="button" class="card-open" data-module="snippets">
+                  <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
+                  <strong data-i18n="snippets.title"></strong>
+                  <span data-i18n="snippets.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="clipboard" data-tone="clipboard">
                 <button type="button" class="card-open" data-module="clipboard">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
+                  <svg class="color-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
                   <strong data-i18n="clipboard.title"></strong>
                   <span data-i18n="clipboard.about"></span>
                 </button>
               </div>
-              <div class="module" data-for="launcher">
+              <div class="module" data-for="launcher" data-tone="launcher">
                 <button type="button" class="card-open" data-module="launcher">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
+                  <svg class="color-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
                   <strong data-i18n="launcher.title"></strong>
                   <span data-i18n="launcher.about"></span>
                 </button>
@@ -177,23 +193,23 @@
 
             <h2 class="cards-title" data-i18n="group.system"></h2>
             <div class="cards">
-              <div class="module" data-for="disk">
+              <div class="module" data-for="disk" data-tone="disk">
                 <button type="button" class="card-open" data-module="disk">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-disk" /></svg>
+                  <svg class="color-icon" data-tone="disk" aria-hidden="true"><use href="#c-disk" /></svg>
                   <strong data-i18n="disk.title"></strong>
                   <span data-i18n="disk.about"></span>
                 </button>
               </div>
-              <div class="module" data-for="memory">
+              <div class="module" data-for="memory" data-tone="memory">
                 <button type="button" class="card-open" data-module="memory">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-memory" /></svg>
+                  <svg class="color-icon" data-tone="memory" aria-hidden="true"><use href="#c-memory" /></svg>
                   <strong data-i18n="memory.title"></strong>
                   <span data-i18n="memory.about"></span>
                 </button>
               </div>
-              <div class="module" data-for="hotcoffee">
+              <div class="module" data-for="hotcoffee" data-tone="hotcoffee">
                 <button type="button" class="card-open" data-module="hotcoffee">
-                  <svg class="line-icon" aria-hidden="true"><use href="#i-hotcoffee" /></svg>
+                  <svg class="color-icon" data-tone="hotcoffee" aria-hidden="true"><use href="#c-hotcoffee" /></svg>
                   <strong data-i18n="hotcoffee.title"></strong>
                   <span data-i18n="hotcoffee.about"></span>
                 </button>
@@ -202,20 +218,28 @@
           </section>
 
           <section class="view" id="view-accents" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="accents">
               <div class="view-title">
-                <span class="glyph title-icon" aria-hidden="true">é</span>
+                <svg class="color-icon title-icon" data-tone="accents" aria-hidden="true"><use href="#c-accents" /></svg>
                 <h1 data-i18n="accents.title"></h1>
                 <input id="enabled" type="checkbox" class="switch" role="switch" data-i18n-label="accents.enabled" />
               </div>
-              <p data-i18n="accents.about"></p>
-              <p class="hint" data-i18n="accents.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="accents.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="accents.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="accents" aria-hidden="true"></div>
+              </div>
               <p id="accents-conflict" class="error" role="alert" data-i18n="accents.quickAccent" hidden></p>
             </header>
 
             <div class="columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="accents.sec.timing"></h2></summary>
                   <label class="field" for="hold" data-i18n="accents.hold"></label>
                   <div class="slider">
@@ -235,7 +259,7 @@
                   </div>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="accents.sec.size"></h2></summary>
                   <label class="field" for="scale" data-i18n="accents.size"></label>
                   <div class="slider">
@@ -252,20 +276,20 @@
                   <p id="preview-empty" class="hint" data-i18n="accents.noVariants" hidden></p>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="accents.try"></h2></summary>
                   <textarea id="try" class="lb-input" rows="3" data-i18n-label="accents.try" data-i18n-placeholder="accents.tryPlaceholder"></textarea>
                 </details>
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="accents.languages"></h2></summary>
                   <p class="hint" data-i18n="accents.languagesHint"></p>
                   <ul id="languages" class="languages"></ul>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="accents.sec.excluded"></h2></summary>
                   <label class="line">
                     <span data-i18n="accents.fullscreen"></span>
@@ -277,7 +301,7 @@
               </div>
             </div>
 
-            <details class="panel">
+            <details class="panel" open>
               <summary><h2 data-i18n="custom.title"></h2></summary>
               <p class="hint" data-i18n="custom.hint"></p>
               <div id="custom-keyboard"></div>
@@ -293,11 +317,20 @@
           </section>
 
           <section class="view" id="view-keytest" hidden>
-            <header class="view-header">
-              <div class="view-title"><svg class="line-icon title-icon" aria-hidden="true"><use href="#i-keytest" /></svg>
+            <header class="view-header" data-tone="keytest">
+              <div class="view-title"><svg class="color-icon title-icon" data-tone="keytest" aria-hidden="true"><use href="#c-keytest" /></svg>
                 <h1 data-i18n="keytest.title"></h1></div>
-              <p data-i18n="keytest.about"></p>
-              <p class="hint" data-i18n="keytest.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="keytest.about"></p>
+                  <p class="hint" data-i18n="keytest.hint"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="keytest.limits"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="keytest" aria-hidden="true"></div>
+              </div>
             </header>
 
             <div class="panel">
@@ -326,7 +359,7 @@
               </div>
             </div>
 
-            <details class="panel">
+            <details class="panel" open>
               <summary><h2 data-i18n="keytest.history"></h2></summary>
               <p class="hint" data-i18n="keytest.historyHint"></p>
               <p id="history-empty" class="hint" data-i18n="keytest.empty"></p>
@@ -336,9 +369,9 @@
 
           <!-- Keyboard sounds: hidden for now.
           <section class="view" id="view-sounds" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="sounds">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-sounds" /></svg>
+                <svg class="color-icon title-icon" data-tone="sounds" aria-hidden="true"><use href="#c-sounds" /></svg>
                 <h1 data-i18n="sound.title"></h1>
                 <input id="sound-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="sound.enabled" />
               </div>
@@ -348,12 +381,12 @@
 
             <div class="columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="sound.choose"></h2></summary>
                   <ul id="sound-list" class="languages"></ul>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="sound.sec.volume"></h2></summary>
                   <label class="field" for="volume" data-i18n="sound.volume"></label>
                   <div class="slider">
@@ -368,7 +401,7 @@
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="sound.import"></h2></summary>
                   <p class="hint" data-i18n="sound.importHint"></p>
                   <input id="sound-file" type="file" accept="audio/*" />
@@ -391,7 +424,7 @@
                   </div>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="sound.sec.excluded"></h2></summary>
                   <p class="field" data-i18n="sound.excluded"></p>
                   <div id="sound-excluded-apps"></div>
@@ -402,15 +435,23 @@
           -->
 
           <section class="view" id="view-remap" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="remap">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-remap" /></svg>
+                <svg class="color-icon title-icon" data-tone="remap" aria-hidden="true"><use href="#c-remap" /></svg>
                 <h1 data-i18n="remap.title"></h1>
                 <input id="remap-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="remap.enabled" />
               </div>
-              <p data-i18n="remap.about"></p>
-              <p class="hint" data-i18n="remap.hint"></p>
-              <p class="hint" data-i18n="remap.safety"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="remap.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="remap.hint"></p>
+                    <p class="hint" data-i18n="remap.safety"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="remap" aria-hidden="true"></div>
+              </div>
             </header>
 
             <div class="panel">
@@ -420,7 +461,7 @@
 
             <div class="columns remap-columns">
               <div class="column">
-                <details class="panel" id="remap-form">
+                <details class="panel" id="remap-form" open>
                   <summary><h2 data-i18n="remap.new"></h2></summary>
                   <div class="line">
                     <span data-i18n="remap.from"></span>
@@ -439,7 +480,7 @@
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="remap.rules"></h2></summary>
                   <p id="remap-empty" class="hint" data-i18n="remap.empty"></p>
                   <ul id="remap-rules" class="languages rules"></ul>
@@ -449,15 +490,24 @@
           </section>
 
           <section class="view" id="view-keydisplay" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="keydisplay">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-keydisplay" /></svg>
+                <svg class="color-icon title-icon" data-tone="keydisplay" aria-hidden="true"><use href="#c-keydisplay" /></svg>
                 <h1 data-i18n="keydisplay.title"></h1>
                 <input id="keydisplay-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="keydisplay.enabled" />
               </div>
-              <p data-i18n="keydisplay.about"></p>
-              <p class="hint" data-i18n="keydisplay.hint"></p>
-              <p class="hint" data-i18n="keydisplay.privacy"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="keydisplay.about"></p>
+                  <p class="hint" data-i18n="keydisplay.privacy"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="keydisplay.privacyMore"></p>
+                    <p class="hint" data-i18n="keydisplay.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="keydisplay" aria-hidden="true"></div>
+              </div>
             </header>
 
             <div class="panel">
@@ -473,7 +523,7 @@
 
             <div class="columns remap-columns">
               <div class="column">
-                <details class="panel" id="keydisplay-rules-panel">
+                <details class="panel" id="keydisplay-rules-panel" open>
                   <summary><h2 data-i18n="keydisplay.sec.chosen"></h2></summary>
                   <p class="hint" data-i18n="keydisplay.recordHint"></p>
                   <button type="button" id="keydisplay-record" class="lb-btn lb-btn-solid"></button>
@@ -481,7 +531,7 @@
                   <ul id="keydisplay-rules" class="languages rules"></ul>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="keydisplay.sec.excluded"></h2></summary>
                   <p class="field" data-i18n="keydisplay.excluded"></p>
                   <div id="keydisplay-excluded-apps"></div>
@@ -489,7 +539,7 @@
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="keydisplay.sec.look"></h2></summary>
                   <p class="field" data-i18n="keydisplay.position"></p>
                   <div id="keydisplay-positions" class="screen-positions" dir="ltr">
@@ -515,22 +565,129 @@
             </div>
           </section>
 
-          <section class="view" id="view-clipboard" hidden>
-            <header class="view-header">
+          <section class="view" id="view-snippets" hidden>
+            <header class="view-header" data-tone="snippets">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
+                <svg class="color-icon title-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
+                <h1 data-i18n="snippets.title"></h1>
+                <input id="snippets-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
+              </div>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="snippets.about"></p>
+                  <p id="snippets-off" class="hint" data-i18n="snippets.off" hidden></p>
+                </div>
+                <div class="demo" data-demo="snippets" aria-hidden="true"></div>
+              </div>
+            </header>
+
+            <div class="columns">
+              <div class="column">
+                <form class="panel" id="snippet-form" autocomplete="off">
+                  <h2 id="snippet-form-title"></h2>
+                  <div class="field-pair">
+                    <div>
+                      <label class="field" for="snippet-abbreviation" data-i18n="snippets.abbreviation"></label>
+                      <input id="snippet-abbreviation" class="lb-input" maxlength="32" spellcheck="false" placeholder=";mail" dir="auto" aria-describedby="snippet-sign" />
+                      <p id="snippet-sign" class="hint" data-i18n="snippets.hint"></p>
+                    </div>
+                    <div>
+                      <label class="field" for="snippet-label" data-i18n="snippets.label"></label>
+                      <input id="snippet-label" class="lb-input" maxlength="80" dir="auto" />
+                    </div>
+                  </div>
+                  <p id="snippet-note" role="status" hidden></p>
+                  <label class="field" for="snippet-text" data-i18n="snippets.text"></label>
+                  <textarea id="snippet-text" class="lb-input" rows="5" maxlength="10000" dir="auto" data-i18n-placeholder="snippets.textPlaceholder" aria-describedby="snippet-privacy"></textarea>
+                  <p id="snippet-privacy" class="hint" data-i18n="snippets.privacy"></p>
+                  <p class="field" data-i18n="snippets.insert"></p>
+                  <div class="segmented">
+                    <button type="button" class="lb-btn" data-insert="{date}" data-i18n="snippets.ph.date"></button>
+                    <button type="button" class="lb-btn" data-insert="{date+7}" data-i18n="snippets.ph.later"></button>
+                    <button type="button" class="lb-btn" data-insert="{time}" data-i18n="snippets.ph.time"></button>
+                    <button type="button" class="lb-btn" data-insert="{clipboard}" data-i18n="snippets.ph.clipboard"></button>
+                    <button type="button" class="lb-btn" data-insert="{cursor}" data-i18n="snippets.ph.cursor"></button>
+                  </div>
+                  <p class="field" data-i18n="snippets.preview"></p>
+                  <div id="snippet-preview" class="text-preview" dir="auto"></div>
+                  <div class="actions">
+                    <button type="submit" id="snippet-save" class="lb-btn lb-btn-solid"></button>
+                    <button type="button" id="snippet-cancel" class="lb-btn" data-i18n="snippets.cancel" hidden></button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="column">
+                <details class="panel" open>
+                  <summary><h2 data-i18n="snippets.list"></h2></summary>
+                  <input id="snippet-filter" class="lb-input" type="search" spellcheck="false" data-i18n-placeholder="snippets.filter" data-i18n-label="snippets.filter" hidden />
+                  <p id="snippet-empty" class="hint"></p>
+                  <button type="button" id="snippet-examples" class="lb-btn" data-i18n="snippets.examples" hidden></button>
+                  <ul id="snippet-list" class="languages rules"></ul>
+                </details>
+
+                <details class="panel" open>
+                  <summary><h2 data-i18n="snippets.try"></h2></summary>
+                  <textarea id="snippet-try" class="lb-input" rows="3" dir="auto" data-i18n-label="snippets.try" data-i18n-placeholder="snippets.tryPlaceholder"></textarea>
+                </details>
+              </div>
+            </div>
+
+            <div class="columns">
+              <div class="column">
+                <details class="panel" open>
+                  <summary><h2 data-i18n="snippets.sec.trigger"></h2></summary>
+                  <div class="segmented" role="group" data-i18n-label="snippets.sec.trigger">
+                    <button type="button" class="lb-btn" data-trigger="instant" data-i18n="snippets.instant"></button>
+                    <button type="button" class="lb-btn" data-trigger="delimiter" data-i18n="snippets.delimiter"></button>
+                  </div>
+                  <p class="hint" data-i18n="snippets.triggerHint"></p>
+                  <label class="line">
+                    <span data-i18n="snippets.case"></span>
+                    <input id="snippet-case" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="snippets.caseHint"></p>
+                  <label class="line">
+                    <span data-i18n="snippets.enter"></span>
+                    <input id="snippet-enter" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="snippets.enterHint"></p>
+                </details>
+              </div>
+              <div class="column">
+                <details class="panel" open>
+                  <summary><h2 data-i18n="snippets.sec.excluded"></h2></summary>
+                  <p class="hint" data-i18n="snippets.excludedHint"></p>
+                  <div id="snippet-excluded-apps"></div>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          <section class="view" id="view-clipboard" hidden>
+            <header class="view-header" data-tone="clipboard">
+              <div class="view-title">
+                <svg class="color-icon title-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
                 <h1 data-i18n="clipboard.title"></h1>
                 <input id="clipboard-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
               </div>
-              <p data-i18n="clipboard.about"></p>
-              <p class="hint" data-i18n="clipboard.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="clipboard.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="clipboard.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="clipboard" aria-hidden="true"></div>
+              </div>
               <p class="hint" data-session="wayland" data-i18n="clipboard.wayland" hidden></p>
               <p id="clipboard-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
             </header>
 
             <div class="columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="clipboard.sec.hotkey"></h2></summary>
                   <div class="line" data-shortcuts="direct">
                     <span data-i18n="tool.hotkey"></span>
@@ -546,7 +703,7 @@
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="clipboard.sec.history"></h2></summary>
                   <label class="field" for="clipboard-max" data-i18n="clipboard.max"></label>
                   <div class="slider">
@@ -565,20 +722,28 @@
           </section>
 
           <section class="view" id="view-launcher" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="launcher">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-launcher" /></svg>
+                <svg class="color-icon title-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
                 <h1 data-i18n="launcher.title"></h1>
                 <input id="launcher-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="tool.enabled" />
               </div>
-              <p data-i18n="launcher.about"></p>
-              <p class="hint" data-i18n="launcher.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="launcher.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="launcher.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="launcher" aria-hidden="true"></div>
+              </div>
               <p id="launcher-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
             </header>
 
             <div class="columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="launcher.sec.hotkey"></h2></summary>
                   <div class="line" data-shortcuts="direct">
                     <span data-i18n="tool.hotkey"></span>
@@ -592,7 +757,7 @@
                   <p id="launcher-overridden" class="hint" data-i18n="tool.overridden" hidden></p>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="launcher.sec.start"></h2></summary>
                   <label class="line">
                     <span data-i18n="launcher.minimized"></span>
@@ -600,10 +765,40 @@
                   </label>
                   <p class="hint" data-i18n="launcher.minimizedHint"></p>
                 </details>
+
+                <details class="panel" open>
+                  <summary><h2 data-i18n="launcher.sec.feel"></h2></summary>
+                  <label class="line">
+                    <span data-i18n="launcher.animations"></span>
+                    <input id="launcher-animations" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="launcher.animationsHint"></p>
+                  <label class="line">
+                    <span data-i18n="launcher.ready"></span>
+                    <input id="launcher-ready" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="launcher.readyHint"></p>
+                  <label class="line">
+                    <span data-i18n="launcher.media"></span>
+                    <input id="launcher-media" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="launcher.mediaHint"></p>
+                  <label class="line">
+                    <span data-i18n="launcher.foldersShown"></span>
+                    <input id="launcher-folders-shown" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="launcher.foldersShownHint"></p>
+                  <label class="line">
+                    <span data-i18n="launcher.learn"></span>
+                    <input id="launcher-learn" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <p class="hint" data-i18n="launcher.learnHint"></p>
+                  <button type="button" id="launcher-forget" class="lb-btn"></button>
+                </details>
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="launcher.sec.web"></h2></summary>
                   <label class="field" for="launcher-engine" data-i18n="launcher.engine"></label>
                   <select id="launcher-engine" class="lb-input"></select>
@@ -614,21 +809,56 @@
                   </div>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="launcher.sec.folders"></h2></summary>
                   <label class="field" for="launcher-folders" data-i18n="launcher.folders"></label>
                   <textarea id="launcher-folders" class="lb-input" rows="4" spellcheck="false" dir="ltr"></textarea>
+                  <div id="launcher-everything-box">
+                    <label class="line">
+                      <span data-i18n="launcher.everything"></span>
+                      <input id="launcher-everything" type="checkbox" class="switch" role="switch" />
+                    </label>
+                    <p class="hint" data-i18n="launcher.everythingHint"></p>
+                    <p id="launcher-everything-state" class="hint"></p>
+                  </div>
                 </details>
               </div>
             </div>
+
+            <details class="panel" open>
+              <summary><h2 data-i18n="launcher.sec.plugins"></h2></summary>
+              <p class="hint" data-i18n="launcher.pluginsHint"></p>
+              <ul id="launcher-plugins" class="languages options plugin-grid"></ul>
+            </details>
+
+            <details class="panel" open>
+              <summary><h2 data-i18n="launcher.sec.links"></h2></summary>
+              <p class="hint" data-i18n="launcher.linksHint"></p>
+              <ul id="launcher-links" class="languages options"></ul>
+              <form id="link-form" class="line link-form" autocomplete="off">
+                <input id="link-keyword" class="lb-input" maxlength="16" spellcheck="false" dir="ltr" required placeholder="yt" data-i18n-label="links.keyword" />
+                <input id="link-name" class="lb-input" maxlength="60" placeholder="YouTube" data-i18n-label="links.name" />
+                <input id="link-url" class="lb-input" spellcheck="false" dir="ltr" required placeholder="https://example.com/search?q={query}" data-i18n-label="links.url" />
+                <button type="submit" class="lb-btn lb-btn-solid" data-i18n="links.add"></button>
+              </form>
+              <p id="link-invalid" class="error" role="alert" data-i18n="links.invalid" hidden></p>
+            </details>
           </section>
 
           <section class="view" id="view-disk" hidden>
-            <header class="view-header">
-              <div class="view-title"><svg class="line-icon title-icon" aria-hidden="true"><use href="#i-disk" /></svg>
+            <header class="view-header" data-tone="disk">
+              <div class="view-title"><svg class="color-icon title-icon" data-tone="disk" aria-hidden="true"><use href="#c-disk" /></svg>
                 <h1 data-i18n="disk.title"></h1></div>
-              <p data-i18n="disk.about"></p>
-              <p class="hint" data-i18n="disk.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="disk.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="disk.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="disk" aria-hidden="true"></div>
+              </div>
             </header>
 
             <div class="panel" id="disk-start">
@@ -671,11 +901,11 @@
                   </details>
                 </div>
                 <div class="column">
-                  <details class="panel">
+                  <details class="panel" open>
                     <summary><h2 data-i18n="disk.types"></h2></summary>
                     <ul id="disk-types" class="disk-list"></ul>
                   </details>
-                  <details class="panel">
+                  <details class="panel" open>
                     <summary><h2 data-i18n="disk.largest"></h2></summary>
                     <ul id="disk-largest" class="disk-list"></ul>
                   </details>
@@ -700,11 +930,19 @@
           </section>
 
           <section class="view" id="view-memory" hidden>
-            <header class="view-header">
-              <div class="view-title"><svg class="line-icon title-icon" aria-hidden="true"><use href="#i-memory" /></svg>
+            <header class="view-header" data-tone="memory">
+              <div class="view-title"><svg class="color-icon title-icon" data-tone="memory" aria-hidden="true"><use href="#c-memory" /></svg>
                 <h1 data-i18n="memory.title"></h1></div>
-              <p data-i18n="memory.about"></p>
-              <p class="hint" data-i18n="memory.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="memory.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="memory.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="memory" aria-hidden="true"></div>
+              </div>
               <p class="hint" data-session="wayland" data-i18n="memory.wayland" hidden></p>
             </header>
 
@@ -730,14 +968,14 @@
 
             <div class="columns remap-columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="memory.sec.apps"></h2></summary>
                   <p class="hint" data-i18n="memory.profileAppsHint"></p>
                   <div id="memory-profile-apps"></div>
                 </details>
               </div>
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="memory.sec.services"></h2></summary>
                   <p class="hint" data-i18n="memory.servicesHint"></p>
                   <ul id="memory-services" class="languages"></ul>
@@ -753,14 +991,22 @@
           </section>
 
           <section class="view" id="view-hotcoffee" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="hotcoffee">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-hotcoffee" /></svg>
+                <svg class="color-icon title-icon" data-tone="hotcoffee" aria-hidden="true"><use href="#c-hotcoffee" /></svg>
                 <h1 data-i18n="hotcoffee.title"></h1>
                 <input id="hotcoffee-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="hotcoffee.enabled" />
               </div>
-              <p data-i18n="hotcoffee.about"></p>
-              <p class="hint" data-i18n="hotcoffee.hint"></p>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="hotcoffee.about"></p>
+                  <details class="more">
+                    <summary data-i18n="demo.more"></summary>
+                    <p class="hint" data-i18n="hotcoffee.hint"></p>
+                  </details>
+                </div>
+                <div class="demo" data-demo="hotcoffee" aria-hidden="true"></div>
+              </div>
             </header>
 
             <div class="columns">
@@ -783,9 +1029,9 @@
           </section>
 
           <section class="view" id="view-general" hidden>
-            <header class="view-header">
+            <header class="view-header" data-tone="general">
               <div class="view-title">
-                <svg class="line-icon title-icon" aria-hidden="true"><use href="#i-general" /></svg>
+                <svg class="color-icon title-icon" data-tone="general" aria-hidden="true"><use href="#c-general" /></svg>
                 <h1 data-i18n="general.title"></h1>
                 <span class="app-version badge-version" dir="ltr"></span>
                 <span class="badge-beta" hidden></span>
@@ -794,7 +1040,7 @@
 
             <div class="columns">
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="general.language"></h2></summary>
                   <select id="ui-language" class="lb-input" data-i18n-label="general.language">
                     <option value="auto" data-i18n="general.languageAuto"></option>
@@ -806,7 +1052,7 @@
                   </select>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="general.theme"></h2></summary>
                   <div class="segmented" id="themes">
                     <button type="button" class="lb-btn" data-theme-choice="auto" data-i18n="general.themeAuto"></button>
@@ -815,7 +1061,7 @@
                   </div>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="general.look"></h2></summary>
                   <label class="field" for="palette" data-i18n="general.palette"></label>
                   <select id="palette" class="lb-input">
@@ -835,6 +1081,12 @@
                     <button type="button" class="swatch" data-accent-choice="orange" style="--swatch: var(--accent-orange)" data-i18n-label="general.accent.orange"></button>
                     <button type="button" class="swatch" data-accent-choice="amber" style="--swatch: var(--accent-amber)" data-i18n-label="general.accent.amber"></button>
                   </div>
+                  <p class="field" data-i18n="general.icons"></p>
+                  <div class="icon-looks" id="icon-looks" role="group" data-i18n-label="general.icons">
+                    <button type="button" class="icon-look" data-icon-look="vivid"><span data-i18n="general.icons.vivid"></span></button>
+                    <button type="button" class="icon-look" data-icon-look="duo"><span data-i18n="general.icons.duo"></span></button>
+                    <button type="button" class="icon-look" data-icon-look="soft"><span data-i18n="general.icons.soft"></span></button>
+                  </div>
                   <label class="field" for="ui-scale" data-i18n="general.scale"></label>
                   <div class="slider">
                     <input id="ui-scale" type="range" min="80" max="140" step="5" />
@@ -844,7 +1096,7 @@
               </div>
 
               <div class="column">
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="general.startup"></h2></summary>
                   <p class="field" data-i18n="general.atStart"></p>
                   <div class="segmented" id="startup">
@@ -862,7 +1114,7 @@
                   </label>
                 </details>
 
-                <details class="panel" id="windows-panel" data-platform="windows">
+                <details class="panel" id="windows-panel" data-platform="windows" open>
                   <summary><h2 data-i18n="windows.title"></h2></summary>
                   <p class="hint" data-i18n="windows.hint"></p>
                   <label class="line">
@@ -878,7 +1130,7 @@
                   <p class="hint" data-i18n="windows.clipboardWarning"></p>
                 </details>
 
-                <details class="panel">
+                <details class="panel" open>
                   <summary><h2 data-i18n="general.about"></h2></summary>
                   <p>little-box <span class="app-version" dir="ltr"></span> <span class="badge-beta" hidden></span></p>
                   <p class="hint" data-i18n="general.license"></p>

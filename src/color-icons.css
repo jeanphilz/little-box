@@ -1,0 +1,103 @@
+/* ==========================================================================
+   Coloured icons
+   Each subject has two tones (`--h1` light, `--h2` deep). The icon style,
+   `data-icons` on the root, turns them into the three roles of the drawings
+   (src/color-icons.ts): `--ia` main shape, `--ib` second shape, `--ic` details.
+     vivid  white drawing on a gradient tile (default)
+     duo    drawing in the two tones, no tile
+     soft   drawing in the deep tone on a pale tile
+   The icons are decoration: the text next to them carries the meaning.
+   ========================================================================== */
+
+.color-icon {
+  --h1: #94a3b8;
+  --h2: #475569;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 3.5px;
+  overflow: visible;
+  border-radius: 30%;
+}
+
+[data-tone="home"] { --h1: #60a5fa; --h2: #4f46e5; }
+[data-tone="accents"] { --h1: #ff8a5c; --h2: #f43f7a; }
+[data-tone="keytest"] { --h1: #38bdf8; --h2: #2563eb; }
+[data-tone="sounds"] { --h1: #f0abfc; --h2: #a21caf; }
+[data-tone="remap"] { --h1: #a78bfa; --h2: #6d28d9; }
+[data-tone="keydisplay"] { --h1: #22d3ee; --h2: #0e7490; }
+[data-tone="snippets"] { --h1: #fbbf24; --h2: #ea580c; }
+[data-tone="clipboard"] { --h1: #34d399; --h2: #047857; }
+[data-tone="launcher"] { --h1: #818cf8; --h2: #c026d3; }
+[data-tone="disk"] { --h1: #f472b6; --h2: #be185d; }
+[data-tone="memory"] { --h1: #a3e635; --h2: #15803d; }
+[data-tone="hotcoffee"] { --h1: #f59e0b; --h2: #9a3412; }
+[data-tone="general"] { --h1: #94a3b8; --h2: #475569; }
+
+[data-tone="app"] { --h1: #60a5fa; --h2: #7c3aed; }
+[data-tone="folder"] { --h1: #fcd34d; --h2: #d97706; }
+[data-tone="file"] { --h1: #a8b4c4; --h2: #566579; }
+[data-tone="text"] { --h1: #7dd3fc; --h2: #0369a1; }
+[data-tone="code"] { --h1: #5eead4; --h2: #0f766e; }
+[data-tone="image"] { --h1: #86efac; --h2: #15803d; }
+[data-tone="music"] { --h1: #fda4af; --h2: #e11d48; }
+[data-tone="video"] { --h1: #fca5a5; --h2: #b91c1c; }
+[data-tone="archive"] { --h1: #fdba74; --h2: #b45309; }
+[data-tone="calculator"] { --h1: #fb923c; --h2: #dc2626; }
+[data-tone="globe"] { --h1: #67e8f9; --h2: #1d4ed8; }
+[data-tone="units"] { --h1: #fde047; --h2: #ca8a04; }
+[data-tone="color"] { --h1: #f0abfc; --h2: #db2777; }
+[data-tone="time"] { --h1: #93c5fd; --h2: #1e40af; }
+[data-tone="system"] { --h1: #f87171; --h2: #991b1b; }
+[data-tone="emoji"] { --h1: #fde047; --h2: #ea580c; }
+[data-tone="tools"] { --h1: #5eead4; --h2: #0e7490; }
+[data-tone="link"] { --h1: #c4b5fd; --h2: #6d28d9; }
+[data-tone="window"] { --h1: #7dd3fc; --h2: #4338ca; }
+
+/* Vivid: a flat tile, without gloss nor shadow. */
+.color-icon {
+  --ia: #ffffff;
+  --ib: rgb(255 255 255 / 55%);
+  --ic: var(--h2);
+  background: linear-gradient(145deg, var(--h1), var(--h2));
+}
+
+:root[data-icons="duo"] .color-icon:not([data-look]),
+.color-icon.color-icon[data-look="duo"] {
+  --ia: var(--h2);
+  --ib: var(--h1);
+  --ic: #ffffff;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+:root.dark[data-icons="duo"] .color-icon:not([data-look]),
+:root.dark .color-icon[data-look="duo"] {
+  --ia: color-mix(in srgb, var(--h2) 72%, white);
+}
+
+:root[data-icons="soft"] .color-icon:not([data-look]),
+.color-icon.color-icon[data-look="soft"] {
+  --ia: var(--h2);
+  --ib: color-mix(in srgb, var(--h1) 75%, var(--h2) 5%);
+  --ic: #ffffff;
+  background: color-mix(in srgb, var(--h1) 24%, white);
+}
+
+:root.dark[data-icons="soft"] .color-icon:not([data-look]),
+:root.dark .color-icon[data-look="soft"] {
+  --ia: color-mix(in srgb, var(--h1) 78%, white);
+  --ib: color-mix(in srgb, var(--h1) 48%, var(--h2));
+  --ic: #ffffff;
+  background: color-mix(in srgb, var(--h1) 20%, var(--lb-bg-surface));
+}
+
+@media (forced-colors: active) {
+  .color-icon {
+    --ia: CanvasText;
+    --ib: GrayText;
+    --ic: Canvas;
+    background: none;
+    }
+}

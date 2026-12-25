@@ -4,6 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { t } from "./i18n";
+import { iconElement } from "./icons";
 import { renderers, showError, state } from "./state";
 
 interface RunningApp {
@@ -105,7 +106,7 @@ export function appPicker(host: HTMLElement, read: () => string[], write: (apps:
         name.dir = "ltr";
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.textContent = "✕";
+        remove.append(iconElement("close"));
         remove.title = t("apps.remove", app);
         remove.setAttribute("aria-label", remove.title);
         remove.addEventListener("click", () => write(read().filter((known) => known !== app)));

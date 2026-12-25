@@ -43,7 +43,7 @@ fn open_process_of(window: HWND) -> Option<Handle> {
     }
 }
 
-fn exe_name(process: &Handle) -> Option<String> {
+fn exe_path(process: &Handle) -> Option<String> {
     let mut buffer = [0u16; 1024];
     let mut len = buffer.len() as u32;
     unsafe {
@@ -55,7 +55,11 @@ fn exe_name(process: &Handle) -> Option<String> {
         )
         .ok()?;
     }
-    let path = String::from_utf16_lossy(&buffer[..len as usize]);
+    Some(String::from_utf16_lossy(&buffer[..len as usize]))
+}
+
+fn exe_name(process: &Handle) -> Option<String> {
+    let path = exe_path(process)?;
     path.rsplit('\\').next().map(str::to_lowercase)
 }
 
@@ -202,6 +206,39 @@ pub(crate) fn app_windows() -> Vec<HWND> {
         let _ = EnumWindows(Some(collect_window), LPARAM((&raw mut windows) as isize));
     }
     windows
+}
+
+/// A window that the launcher can bring back.
+#[derive(Debug, Clone)]
+pub struct OpenWindow {
+    pub id: isize,
+    pub title: String,
+    /// Path of its program, empty if it is protected.
+    pub path: String,
+}
+
+/// Open windows, from the most recently used one. Those of little-box are left
+/// out, except its settings.
+pub fn open_windows() -> Vec<OpenWindow> {
+    app_windows()
+        .into_iter()
+        .filter_map(|window| {
+            let mut title = [0u16; 256];
+            let len = unsafe { GetWindowTextW(window, &mut title) }.max(0) as usize;
+            let title = String::from_utf16_lossy(&title[..len]);
+            let own_popup = ["little-box launcher", "little-box clipboard"];
+            if len == 0 || own_popup.contains(&title.as_str()) {
+                return None;
+            }
+            Some(OpenWindow {
+                id: window.0 as isize,
+                title,
+                path: open_process_of(window)
+                    .and_then(|process| exe_path(&process))
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 /// Open programs, without duplicates, sorted by name. little-box is omitted.

@@ -13,6 +13,7 @@ mod foreground;
 mod inject;
 mod keyboard;
 mod layout;
+mod media;
 mod memory;
 mod portal_shortcuts;
 mod session;
@@ -21,17 +22,18 @@ mod x11;
 pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
 pub use desktop::{
-    Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
-    activate_window, active_window, configure_wayland_popup, cursor_area, open_target, paste_into,
-    reveal,
+    Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, OpenWindow, Picture,
+    Shortcut, activate_window, active_window, clipboard_text, configure_wayland_popup, cursor_area,
+    focus_window, open_target, open_windows, paste_into, reveal,
 };
 pub use files::{Drive, drives, recycle};
 pub use keyboard::{Engine, KeyReport, Listener, Options};
 pub use layout::{Layout, evdev_to_scancode, key_chars, layouts, scancode_to_evdev};
+pub use media::{media_command, media_cover, media_raise, media_seek, now_playing};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, knows_foreground, listing, lower,
     memory_status, own_mark, priority, restore_priority, resume, running_apps, running_services,
     suspend, wait_for_exit,
 };
 pub use portal_shortcuts::available as portal_shortcuts_available;
-pub use session::{is_wayland, own_command, own_program};
+pub use session::{is_wayland, local_time, own_command, own_program, session_command};

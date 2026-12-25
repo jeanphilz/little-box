@@ -2,12 +2,13 @@
 //! is built in the background when the launcher first opens, then refreshed when
 //! it gets old.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use lb_core::search;
+use lb_core::search::{self, Reach};
 use serde::Serialize;
 
 const MAX_ENTRIES: usize = 150_000;
@@ -21,14 +22,40 @@ const SKIPPED: [&str; 5] = [
     "$RECYCLE.BIN",
 ];
 
-#[derive(Debug, Clone, Serialize)]
-pub struct Entry {
+/// An application, a folder or a file. Kept small: there are many of them.
+#[derive(Debug, Clone)]
+struct Entry {
     /// `app`, `folder` or `file`.
+    kind: &'static str,
+    name: Box<str>,
+    path: Box<str>,
+    /// Name as it is compared; `None` if it is the same.
+    folded: Option<Box<str>>,
+    /// Group of an application (`lb_core::apps`); empty for the others.
+    group: &'static str,
+}
+
+impl Entry {
+    fn folded(&self) -> &str {
+        self.folded.as_deref().unwrap_or(&self.name)
+    }
+}
+
+/// A result of the search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Found {
     pub kind: &'static str,
     pub name: String,
     pub path: String,
-    #[serde(skip)]
-    lower: String,
+    pub score: i32,
+}
+
+/// An application, for the view of all of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AppEntry {
+    pub name: String,
+    pub path: String,
+    pub group: &'static str,
 }
 
 #[derive(Default)]
@@ -39,6 +66,8 @@ struct State {
     folders: Vec<String>,
     /// Icons already read, by application path (`None`: it has none).
     icons: HashMap<String, Option<Arc<Vec<u8>>>>,
+    /// Programs of the open windows: their icon can be read too.
+    programs: HashSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -50,8 +79,10 @@ impl Index {
     }
 
     /// Rebuilds in the background if the index is missing, has aged or if the
-    /// folders have changed. The old one stays usable meanwhile.
-    pub fn refresh(&self, folders: &[String], on_ready: impl FnOnce() + Send + 'static) {
+    /// folders have changed. The old one stays usable meanwhile; the first time,
+    /// the applications can be searched before the files are read. `on_ready` is
+    /// called at each of these steps.
+    pub fn refresh(&self, folders: &[String], on_ready: impl Fn() + Send + 'static) {
         {
             let mut state = self.lock();
             let fresh = state.built.is_some_and(|at| at.elapsed() < REFRESH_AFTER);
@@ -64,7 +95,19 @@ impl Index {
         let index = self.clone();
         let folders = folders.to_vec();
         std::thread::spawn(move || {
-            let entries = build(&folders);
+            let first = index.lock().entries.is_empty();
+            let publish = |entries: &Vec<Entry>| {
+                if first {
+                    index.lock().entries = Arc::new(entries.clone());
+                    on_ready();
+                }
+            };
+            let mut entries = apps();
+            publish(&entries);
+            add_store_apps(&mut entries);
+            publish(&entries);
+            add_files(&folders, &mut entries);
+            entries.shrink_to_fit();
             {
                 let mut state = index.lock();
                 state.entries = Arc::new(entries);
@@ -79,6 +122,11 @@ impl Index {
         self.lock().building
     }
 
+    /// Accepts to read the icon of these programs.
+    pub fn allow(&self, programs: impl Iterator<Item = String>) {
+        self.lock().programs = programs.collect();
+    }
+
     /// Icon of an application of the index. Read once, then kept; a path that
     /// is not an application of the index is refused.
     pub fn icon(
@@ -91,11 +139,12 @@ impl Index {
             if let Some(known) = state.icons.get(path) {
                 return known.clone();
             }
-            if !state
-                .entries
-                .iter()
-                .any(|entry| entry.kind == "app" && entry.path == path)
-            {
+            let known = state.programs.contains(path)
+                || state
+                    .entries
+                    .iter()
+                    .any(|entry| entry.kind == "app" && &*entry.path == path);
+            if !known {
                 return None;
             }
         }
@@ -105,38 +154,79 @@ impl Index {
         icon
     }
 
-    pub fn search(&self, query: &str, limit: usize) -> Vec<Entry> {
+    /// The `limit` best entries. `habit` is a bonus by path.
+    pub fn search(&self, query: &str, limit: usize, habit: impl Fn(&str) -> i32) -> Vec<Found> {
         let terms = search::terms(query);
-        if terms.is_empty() {
+        if terms.is_empty() || limit == 0 {
             return Vec::new();
         }
         let entries = self.lock().entries.clone();
-        let mut found: Vec<(i32, &Entry)> = entries
+        // Only the best ones are kept while going through: sorting tens of
+        // thousands of results for a single letter would be the slowest part.
+        let mut best: Vec<(i32, &Entry)> = Vec::with_capacity(limit + 1);
+        for entry in entries.iter() {
+            let score = match entry.kind {
+                "app" => search::score(entry.folded(), &terms, Reach::Close).map(|s| s + 500),
+                "folder" => search::score(entry.folded(), &terms, Reach::Exact).map(|s| s + 50),
+                _ => search::score_file(entry.folded(), &entry.path, &terms),
+            };
+            let Some(score) = score else { continue };
+            let score = score + habit(&entry.path);
+            let at = best.partition_point(|&(other, known)| {
+                (other, Reverse(known.folded())) >= (score, Reverse(entry.folded()))
+            });
+            if at < limit {
+                best.insert(at, (score, entry));
+                best.truncate(limit);
+            }
+        }
+        best.into_iter()
+            .map(|(score, entry)| found(entry, score))
+            .collect()
+    }
+
+    /// Every application, by name.
+    pub fn apps(&self) -> Vec<AppEntry> {
+        let entries = self.lock().entries.clone();
+        let mut list: Vec<&Entry> = entries
             .iter()
-            .filter_map(|entry| {
-                let bonus = match entry.kind {
-                    "app" => 500,
-                    "folder" => 50,
-                    _ => 0,
-                };
-                search::score(&entry.lower, &terms).map(|score| (score + bonus, entry))
-            })
+            .filter(|entry| entry.kind == "app" && !lb_core::apps::is_document(&entry.name))
             .collect();
-        found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.lower.cmp(&b.1.lower)));
-        found
-            .into_iter()
-            .take(limit)
-            .map(|(_, entry)| entry.clone())
+        list.sort_by_key(|entry| entry.folded().to_owned());
+        list.into_iter()
+            .map(|entry| AppEntry {
+                name: entry.name.to_string(),
+                path: entry.path.to_string(),
+                group: entry.group,
+            })
             .collect()
     }
 }
 
+fn found(entry: &Entry, score: i32) -> Found {
+    Found {
+        kind: entry.kind,
+        name: entry.name.to_string(),
+        path: entry.path.to_string(),
+        score,
+    }
+}
+
 fn entry(kind: &'static str, name: &str, path: &Path) -> Entry {
+    let folded = search::fold(name);
     Entry {
         kind,
-        name: name.to_string(),
-        path: path.to_string_lossy().into_owned(),
-        lower: name.to_lowercase(),
+        name: name.into(),
+        path: path.to_string_lossy().into(),
+        folded: (folded != name).then(|| folded.into()),
+        group: "",
+    }
+}
+
+fn app(name: &str, path: &Path, categories: &str) -> Entry {
+    Entry {
+        group: lb_core::apps::group(name, &path.to_string_lossy(), categories),
+        ..entry("app", name, path)
     }
 }
 
@@ -158,6 +248,21 @@ fn applications(entries: &mut Vec<Entry>) {
         walk(&menu, 0, true, entries);
     }
 }
+
+/// Applications of the Microsoft Store have no shortcut (Paint, Calculator...).
+/// Windows takes a few seconds to list them. At equal names, the shortcut wins.
+#[cfg(windows)]
+fn add_store_apps(entries: &mut Vec<Entry>) {
+    entries.extend(
+        crate::desktop::store_apps()
+            .into_iter()
+            .map(|(name, address)| app(&name, Path::new(&address), "")),
+    );
+    tidy(entries);
+}
+
+#[cfg(target_os = "linux")]
+fn add_store_apps(_entries: &mut Vec<Entry>) {}
 
 /// User folders browsed when none is chosen.
 #[cfg(windows)]
@@ -182,7 +287,7 @@ fn applications(entries: &mut Vec<Entry>) {
         crate::desktop::applications()
             .into_iter()
             .filter(|app| app.shown)
-            .map(|app| entry("app", &app.name, Path::new(&app.path))),
+            .map(|app| self::app(&app.name, Path::new(&app.path), &app.categories)),
     );
 }
 
@@ -194,21 +299,28 @@ fn default_folders() -> Vec<PathBuf> {
         .collect()
 }
 
-fn build(folders: &[String]) -> Vec<Entry> {
+fn apps() -> Vec<Entry> {
     let mut entries = Vec::new();
     applications(&mut entries);
-    entries.sort_by(|a, b| a.lower.cmp(&b.lower));
-    entries.dedup_by(|a, b| a.lower == b.lower);
+    tidy(&mut entries);
+    entries
+}
 
+/// One entry for each name: the first one stays.
+fn tidy(entries: &mut Vec<Entry>) {
+    entries.sort_by(|a, b| a.folded().cmp(b.folded()));
+    entries.dedup_by(|a, b| a.folded() == b.folded());
+}
+
+fn add_files(folders: &[String], entries: &mut Vec<Entry>) {
     let roots: Vec<PathBuf> = if folders.is_empty() {
         default_folders()
     } else {
         folders.iter().map(|f| PathBuf::from(f.trim())).collect()
     };
     for root in roots {
-        walk(&root, 0, false, &mut entries);
+        walk(&root, 0, false, entries);
     }
-    entries
 }
 
 fn walk(folder: &Path, depth: usize, apps: bool, entries: &mut Vec<Entry>) {
@@ -244,7 +356,7 @@ fn walk(folder: &Path, depth: usize, apps: bool, entries: &mut Vec<Entry>) {
             .or_else(|| name.strip_suffix(".url"))
             && !title.to_lowercase().contains("uninstall")
         {
-            entries.push(entry("app", title, &path));
+            entries.push(app(title, &path, ""));
         }
     }
 }
@@ -265,10 +377,50 @@ mod tests {
         index.refresh(&[root.to_string_lossy().into_owned()], move || {
             done.send(()).unwrap();
         });
-        ready.recv().unwrap();
-        let found = index.search("ZZ-report-lb", 10);
+        // Applications first, then the files.
+        while index.is_building() {
+            ready.recv().unwrap();
+        }
+        let found = index.search("ZZ-report-lb", 10, |_| 0);
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].kind, "file");
+    }
+
+    #[test]
+    fn the_view_of_applications_leaves_out_documents_and_files() {
+        let index = Index::default();
+        index.lock().entries = Arc::new(vec![
+            app("Zed", Path::new("z.lnk"), ""),
+            app("Éditeur", Path::new("e.lnk"), ""),
+            app("Zed Release Notes", Path::new("n.lnk"), ""),
+            entry("file", "a.txt", Path::new("a.txt")),
+        ]);
+        let list = index.apps();
+        let names: Vec<_> = list.iter().map(|a| (a.name.as_str(), a.group)).collect();
+        assert_eq!(names, [("Éditeur", "other"), ("Zed", "development")]);
+    }
+
+    #[test]
+    fn the_best_entries_come_first_and_habits_count() {
+        let index = Index::default();
+        let names = ["keynote.txt", "notes.txt", "note.txt", "my note.txt"];
+        index.lock().entries = Arc::new(
+            names
+                .iter()
+                .map(|name| entry("file", name, Path::new(name)))
+                .collect(),
+        );
+        let search = |limit, habit: fn(&str) -> i32| {
+            let found = index.search("note", limit, habit);
+            found.into_iter().map(|f| f.name).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            search(10, |_| 0),
+            ["note.txt", "notes.txt", "my note.txt", "keynote.txt"]
+        );
+        assert_eq!(search(2, |_| 0), ["note.txt", "notes.txt"]);
+        let used = |path: &str| if path == "notes.txt" { 100 } else { 0 };
+        assert_eq!(search(1, used), ["notes.txt"]);
     }
 }

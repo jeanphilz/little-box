@@ -4,6 +4,7 @@
 // `installIcons` adds that sprite to the page. Anywhere else, `iconElement`
 // draws one icon on its own.
 
+import { colorSymbols } from "./color-icons";
 import { LOGOS } from "./engine-logos";
 import { ICONS } from "./icon-set";
 
@@ -23,6 +24,7 @@ export function installIcons() {
   sprite.innerHTML = Object.entries(ICONS)
     .map(([name, markup]) => `<symbol id="i-${name}" viewBox="0 0 24 24">${markup}</symbol>`)
     .join("");
+  sprite.innerHTML += colorSymbols();
   document.body.prepend(sprite);
 }
 

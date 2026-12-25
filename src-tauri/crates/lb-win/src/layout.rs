@@ -62,6 +62,66 @@ pub fn key_event(vk: u32, scan: u32, pressed: bool) -> KeyEvent {
     event
 }
 
+/// What a pressed key does to the text, for the text expander.
+pub(crate) enum Written {
+    Char(char),
+    /// The next key will be combined with this one.
+    Dead,
+    /// Shift, Ctrl… alone.
+    Nothing,
+    /// Shortcut, arrow, function key: the caret may have moved.
+    Moved,
+}
+
+pub(crate) fn written(vk: u32, scan: u32) -> Written {
+    let key = VIRTUAL_KEY(vk as u16);
+    if matches!(
+        key,
+        VK_SHIFT
+            | VK_LSHIFT
+            | VK_RSHIFT
+            | VK_CAPITAL
+            | VK_CONTROL
+            | VK_LCONTROL
+            | VK_RCONTROL
+            | VK_MENU
+            | VK_LMENU
+            | VK_RMENU
+            | VK_LWIN
+            | VK_RWIN
+            | VK_PACKET
+    ) {
+        return Written::Nothing;
+    }
+    let ctrl = is_down(VK_CONTROL);
+    let alt = is_down(VK_MENU);
+    let alt_gr = is_down(VK_RMENU) && ctrl;
+    if is_down(VK_LWIN) || is_down(VK_RWIN) || ((ctrl || alt) && !alt_gr) {
+        return Written::Moved;
+    }
+    match key {
+        VK_RETURN => return Written::Char('\n'),
+        VK_TAB => return Written::Char('\t'),
+        VK_BACK => return Written::Char('\u{8}'),
+        _ => {}
+    }
+    match translate(vk, scan, alt_gr) {
+        Translation::Char(ch) => Written::Char(ch),
+        Translation::Dead => Written::Dead,
+        Translation::None => Written::Moved,
+    }
+}
+
+/// A mouse button was pressed since the last call: the caret may have moved.
+pub(crate) fn clicked() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .into_iter()
+        // Every button is read: reading also clears its flag.
+        .fold(false, |clicked, button| {
+            clicked | (unsafe { GetAsyncKeyState(i32::from(button.0)) } != 0)
+        })
+}
+
 /// Character typed by the pressed key, if it types one.
 pub(crate) fn typed_char(vk: u32, scan: u32, alt_gr: bool) -> Option<char> {
     match translate(vk, scan, alt_gr) {

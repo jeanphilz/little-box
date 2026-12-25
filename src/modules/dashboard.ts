@@ -52,6 +52,11 @@ const cards: Record<string, Card> = {
         : t("dashboard.modeChosen", String(chosen.length));
     },
   },
+  snippets: {
+    title: "snippets.title",
+    toggle: () => state.config.snippets,
+    detail: () => t("dashboard.snippets", String(state.config.snippets.items.length)),
+  },
   clipboard: {
     title: "clipboard.title",
     toggle: () => state.config.clipboard,

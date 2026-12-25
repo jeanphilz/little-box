@@ -1,0 +1,290 @@
+// What the launcher offers before anything is typed, once the pointer moves:
+// power, folders and applications; then all the applications, by group.
+
+import { invoke } from "@tauri-apps/api/core";
+
+import { colorIcon, type ColorIconName } from "../color-icons";
+import { t, type Key } from "../i18n";
+import { iconElement, type IconName } from "../icons";
+import { showAppIcon } from "./app-icons";
+import { mediaBar } from "./media";
+import type { Context } from "./plugins";
+
+interface AppEntry {
+  name: string;
+  path: string;
+  group: string;
+}
+
+interface HomeData {
+  folders: { id: string; path: string }[];
+  apps: AppEntry[];
+}
+
+/** Lines up from what changes nothing to what closes everything. */
+const POWER: { id: string; icon: IconName; confirm: boolean }[] = [
+  { id: "lock", icon: "lock", confirm: false },
+  { id: "sleep", icon: "moon", confirm: false },
+  { id: "signout", icon: "logout", confirm: true },
+  { id: "restart", icon: "restart", confirm: true },
+  { id: "shutdown", icon: "power", confirm: true },
+];
+
+const FOLDER_ICONS: Record<string, ColorIconName> = {
+  desktop: "window",
+  documents: "text",
+  downloads: "archive",
+  pictures: "image",
+  music: "music",
+  videos: "video",
+};
+
+/** In the order of `GROUPS` (src-tauri/crates/lb-core/src/apps.rs). */
+export const GROUPS = [
+  "internet",
+  "productivity",
+  "development",
+  "creation",
+  "media",
+  "games",
+  "utilities",
+  "system",
+  "other",
+] as const;
+
+/** Applications of each group, without the empty ones. */
+export function byGroup(apps: AppEntry[]) {
+  return GROUPS.map((group) => ({ group, apps: apps.filter((app) => app.group === group) })).filter(
+    ({ apps }) => apps.length > 0,
+  );
+}
+
+/** The element to go to from `from` with an arrow: the nearest one that way. */
+export function nearest(from: DOMRect, others: DOMRect[], key: string) {
+  const across = key === "ArrowLeft" || key === "ArrowRight";
+  const sign = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+  const middle = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2];
+  const [x, y] = middle(from);
+  let best = -1;
+  let least = Infinity;
+  others.forEach((rect, index) => {
+    const [otherX, otherY] = middle(rect);
+    const ahead = sign * (across ? otherX - x : otherY - y);
+    const aside = Math.abs(across ? otherY - y : otherX - x);
+    // Left and right stay on their line.
+    if (ahead < 4 || (across && aside > from.height / 2)) return;
+    const distance = across ? ahead : ahead * 4 + aside;
+    if (distance < least) [best, least] = [index, distance];
+  });
+  return best;
+}
+
+function button(className: string, ...children: (Node | string)[]) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function label(text: string, className = "label") {
+  const node = document.createElement("span");
+  node.className = className;
+  node.textContent = text;
+  node.dir = "auto";
+  return node;
+}
+
+function tile(icon: ColorIconName, name: string) {
+  const picture = label("", "picture");
+  picture.append(colorIcon(icon));
+  const node = button("app-tile", picture, label(name));
+  node.title = name;
+  return node;
+}
+
+function group(title: string | Node, ...children: Node[]) {
+  const section = document.createElement("div");
+  const head = document.createElement("h2");
+  head.append(title);
+  const grid = document.createElement("div");
+  grid.className = "app-tiles";
+  grid.append(...children);
+  section.append(head, grid);
+  return section;
+}
+
+/** `changed`: the content, thus its height, is another one. */
+export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home" | "apps") => void) {
+  let view: "home" | "apps" | null = null;
+  /** Power button waiting for its second click. */
+  let armed: HTMLElement | null = null;
+  /** A slower answer of a view that was left is ignored. */
+  let turn = 0;
+
+  const call = (command: string, options: Record<string, unknown>) =>
+    invoke(command, options).catch((error) => console.error(error));
+
+  // Hundreds of icons: only those on screen are read.
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        seen.unobserve(target);
+        showAppIcon(target as HTMLElement, (target as HTMLElement).dataset.path!);
+      }
+    },
+    { root: box, rootMargin: "120px" },
+  );
+
+  // It comes and goes with the music, even while the home screen is open.
+  const media = mediaBar((bar) => {
+    if (view !== "home") return;
+    if (bar) box.prepend(bar);
+    changed("home");
+  });
+
+  function say(text: string, warning = false) {
+    hint.textContent = text;
+    hint.classList.toggle("is-warning", warning);
+  }
+
+  function disarm() {
+    armed?.classList.remove("is-armed");
+    armed = null;
+    say(t("launcher.homeHint"));
+  }
+
+  function opens(node: HTMLElement, path: string) {
+    node.addEventListener("click", (event) => call("launcher_open", { path, reveal: event.shiftKey }));
+    return node;
+  }
+
+  function appTile({ name, path }: AppEntry) {
+    const node = tile("app", name);
+    const picture = node.querySelector<HTMLElement>(".picture")!;
+    picture.dataset.path = path;
+    seen.observe(picture);
+    return opens(node, path);
+  }
+
+  function power({ id, icon, confirm }: (typeof POWER)[number]) {
+    const name = t(`session.${id}` as Key);
+    const node = button("power", iconElement(icon), label(t(`power.${id}` as Key)));
+    node.title = name;
+    node.addEventListener("click", () => {
+      if (confirm && armed !== node) {
+        disarm();
+        armed = node;
+        node.classList.add("is-armed");
+        say(t("launcher.confirmClick", name), true);
+        return;
+      }
+      call("launcher_session", { id });
+    });
+    return node;
+  }
+
+  function show(next: "home" | "apps", ...children: Node[]) {
+    view = next;
+    box.replaceChildren(...children);
+    box.scrollTop = 0;
+    disarm();
+    changed(next);
+  }
+
+  async function open(context: Context) {
+    const current = ++turn;
+    const [{ folders, apps }, bar] = await Promise.all([invoke<HomeData>("launcher_home"), context.config.launcher.media ? media.start() : null]);
+    if (current !== turn) return;
+    const parts: Node[] = bar ? [bar] : [];
+    if (!context.config.launcher.disabledPlugins.includes("commands")) {
+      const row = document.createElement("div");
+      row.className = "powers";
+      row.append(...POWER.map(power));
+      parts.push(row);
+    }
+    if (folders.length && context.config.launcher.foldersShown) {
+      const tiles = folders.map(({ id, path }) => {
+        return opens(tile(FOLDER_ICONS[id] ?? "folder", t(`folder.${id}` as Key)), path);
+      });
+      parts.push(group(t("launcher.homeFolders"), ...tiles));
+    }
+    const all = tile("launcher", t("launcher.allApps"));
+    all.addEventListener("click", openApps);
+    const title = button("more-apps", label(t("launcher.apps"), ""), iconElement("next"));
+    title.addEventListener("click", openApps);
+    parts.push(group(title, ...apps.map(appTile), all));
+    show("home", ...parts);
+  }
+
+  async function openApps() {
+    const current = ++turn;
+    const groups = byGroup(await invoke<AppEntry[]>("launcher_apps"));
+    if (current !== turn) return;
+    media.stop();
+    const back = button("icon", iconElement("back"));
+    back.setAttribute("aria-label", t("launcher.back"));
+    back.title = t("launcher.back");
+    back.addEventListener("click", () => box.dispatchEvent(new Event("back")));
+    const sections = groups.map(({ group: id, apps }) => {
+      const section = group(t(`apps.${id}` as Key), ...apps.map(appTile));
+      section.dataset.group = id;
+      return section;
+    });
+    const chips = ["all", ...groups.map(({ group: id }) => id)].map((id) => {
+      const chip = button("chip", t(`apps.${id}` as Key));
+      chip.setAttribute("aria-pressed", String(id === "all"));
+      chip.addEventListener("click", () => {
+        for (const other of chips) other.setAttribute("aria-pressed", String(other === chip));
+        for (const section of sections) section.hidden = id !== "all" && section.dataset.group !== id;
+        box.scrollTop = 0;
+      });
+      return chip;
+    });
+    const bar = document.createElement("div");
+    bar.className = "chips";
+    bar.append(back, ...chips);
+    show("apps", bar, ...sections);
+    chips[0].focus({ preventScroll: true });
+  }
+
+  function close() {
+    turn++;
+    media.stop();
+    view = null;
+    armed = null;
+    seen.disconnect();
+    box.replaceChildren();
+  }
+
+  /** Arrows between the buttons; `false` if there is nothing that way. */
+  function move(key: string) {
+    const all = Array.from(box.querySelectorAll<HTMLElement>("button, input")).filter((node) => node.offsetParent);
+    const now = all.indexOf(document.activeElement as HTMLElement);
+    if (now < 0) {
+      if (key !== "ArrowDown") return false;
+      all[0]?.focus();
+      return true;
+    }
+    const others = all.filter((_, index) => index !== now);
+    const to = nearest(
+      all[now].getBoundingClientRect(),
+      others.map((node) => node.getBoundingClientRect()),
+      key,
+    );
+    if (to < 0) return false;
+    others[to].focus();
+    others[to].scrollIntoView({ block: "nearest" });
+    return true;
+  }
+
+  return {
+    get view() {
+      return view;
+    },
+    open,
+    close,
+    move,
+  };
+}

@@ -617,6 +617,7 @@ mod test {
             config.clone(),
             Options {
                 accept_injected: true,
+                yield_accents: false,
             },
         )
         .expect("hook");

@@ -21,6 +21,8 @@ The official mark is the overlap symbol: a large rounded-square ring with a smal
 solid rounded square on the bottom-right corner. Masters, lockups and usage live in
 `assets/logo/`. The interface paints the lockup with `--lb-ink-primary` (ink on light,
 `#C5C6C8` on dark). App icons use the paper mark `#F6F7F9` on the ink tile `#1A1C20`.
+The settings window shows it at the top of the menu and on the home page (`index.html`); when the
+menu is narrow, only the symbol is left.
 
 ## Flat look
 
@@ -45,15 +47,44 @@ shadow except menus and dialogs (`--lb-float`).
 - **Accent**: it only marks switches, focus and the beta badge. The primary button is
   neutral (light grey on dark, ink on light), not accent coloured. Amber is one accent
   among the others (`#A16207` light, `#FBBF24` dark).
-- **Frame**: the menu is 264 px wide on the window colour; the content is a 16 px rounded
-  panel with a 1 px line, one centred column of at most 800 px (1100 px for the home page
-  and anything holding the keyboard).
-- **Sections**: no card. A 16 px title, a hairline, then flat rows (`.line`) separated by
-  hairlines, with the control on the right.
+- **Frame**: a title bar of our own (`src/titlebar.ts`, `titlebar.css`) with the window
+  buttons, on the window colour; the menu is 252 px wide, with the logo at its top; the
+  content is a rounded panel of at most 1160 px, without a line.
+- **Page header**: a card tinted with the tones of the module (`--h1`, `--h2`, from
+  `data-tone`), its 46 px icon, its title and its switch.
+- **Sections**: open cards on the surface colour, 18 px radius, that can be folded. Never
+  closed by default. Inside, rows (`.line`) separated by hairlines, control on the right.
+  What sits on a card takes the canvas colour.
 - **Controls**: 30 px high, 10 px radius, surface fill and 1 px line. The selected
   segmented button is the neutral pill. Switch: 32 × 20 px, dark thumb on the accent.
-- **Menu**: 32 px entries, 10 px radius, no accent marker; the selected entry only takes
-  the hover tone. Group labels are 14 px, tertiary ink, not uppercase.
+- **Menu**: 36 px entries, 10 px radius; the selected entry takes a flat neutral tint, without a
+  bar or a shadow.
+  Group labels are 14 px, tertiary ink, not uppercase.
+
+## Icons
+
+Coloured icons are drawn in `src/color-icons.ts`, on a 24 × 24 grid, with three roles
+(`a`, `b`, `c`) that `src/color-icons.css` colours from the tone of the subject. Three
+styles share the drawings: `vivid` (white on a coloured tile), `duo` (two colours, no
+tile) and `soft` (two colours on a pale tile). `applyAppearance` sets `data-icons`. They
+stand for subjects: modules, plugins, kinds of file. Actions (close, remove, copy) keep the
+one-colour line icons of `src/icons.ts`.
+
+## Launcher
+
+`src/launcher/`. The bar opens and grows with springs written as CSS `linear()`; nothing
+waits for them, and typing cuts them short. They stop with the "Bouncing animations"
+option and with the reduced motion setting of the system. No coloured glow or turning
+shape: it must not look like an assistant that is thinking.
+
+The bar has four states: compact, home (media being played, power, folders, applications), all applications by
+group, and results. Only a change of state is animated, never a letter.
+
+## Demonstrations
+
+The page of each module shows a small scene next to one sentence, rather than several
+paragraphs (`src/modules/demos.ts`); the details are folded under "Good to know". It is drawn in the page, not a GIF: it follows
+the language and the theme, stops when it is not visible and stays still with reduced motion.
 
 ## Native drawings
 
@@ -68,7 +99,7 @@ When a token changes in CSS, change it in `config.rs` as well.
 
 ## Checklist for a new screen
 
-1. Cards, not boxes: reuse `.panel`; add a section header with an icon.
+1. Reuse `.view-header` with a `data-tone`, then `.panel` sections, left open.
 2. No hard-coded colour: use the tokens above.
 3. Check light and dark, in the default theme and in each colour theme.
 4. Check at 80 % and 140 % interface scale and at 720 px wide.

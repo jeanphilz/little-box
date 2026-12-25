@@ -1,19 +1,24 @@
 //! Logic shared between the platforms: configuration, language, accents,
-//! remapping, sounds, shortcuts, clipboard, launcher, disk space and memory.
+//! remapping, sounds, shortcuts, clipboard, launcher, text expander, disk space
+//! and memory.
 
 pub mod accents;
+pub mod apps;
 pub mod calc;
 pub mod clipboard;
 pub mod config;
 pub mod disk;
+pub mod everything;
 pub mod keydisplay;
 pub mod keys;
 pub mod locale;
+pub mod media;
 pub mod memory;
 pub mod picture;
 pub mod remap;
 pub mod search;
 pub mod shortcut;
+pub mod snippets;
 pub mod sounds;
 pub mod websearch;
 pub mod xdg;

@@ -4,9 +4,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { t, translate } from "./i18n";
-import { engineLogo, fileIcon, iconElement, installIcons, type IconName } from "./icons";
-import { engineInfo } from "./search-engines";
+import { colorIcon, type ColorIconName } from "./color-icons";
+import { setPlatform, t, translate } from "./i18n";
+import { fileIcon, iconElement, installIcons, type IconName } from "./icons";
+import type { Context } from "./launcher/plugins";
+import { launcher } from "./launcher/view";
 import { applyAppearance, element, type Config } from "./state";
 
 interface Item {
@@ -14,19 +16,9 @@ interface Item {
   text: string;
   files: string[];
   pinned: boolean;
+  /** Milliseconds since 1970; 0 if unknown. */
+  copiedAt: number;
   image: { width: number; height: number; size: number } | null;
-}
-
-interface Entry {
-  kind: "app" | "folder" | "file";
-  name: string;
-  path: string;
-}
-
-interface Results {
-  calculation: string | null;
-  entries: Entry[];
-  indexing: boolean;
 }
 
 /** Keyboard-navigable list, with one selected row. */
@@ -96,10 +88,30 @@ function text(tag: "strong" | "small" | "span", content: string, className = "")
   return node;
 }
 
+/** Room that the time and the buttons take on the row under the pointer. */
+const TOOLS = 150;
+
+/** "14:32" today, "24 Dec, 14:32" before, with the year when it is another one. */
+function copyTime(at: number, now = new Date()) {
+  const date = new Date(at);
+  const language = document.documentElement.lang;
+  const time = { hour: "2-digit", minute: "2-digit" } as const;
+  if (date.toDateString() === now.toDateString()) return new Intl.DateTimeFormat(language, time).format(date);
+  const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return new Intl.DateTimeFormat(language, { day: "numeric", month: "short", year, ...time }).format(date);
+}
+
+/** Date and time in full. */
+function fullTime(at: number) {
+  return new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "full", timeStyle: "medium" }).format(at);
+}
+
 async function clipboard() {
   const list = element("clips");
   const choose = chooser(list);
   let items: Item[] = [];
+  /** Items shown in full; the others keep one line. */
+  const expanded = new Set<number>();
   /** Thumbnails already requested: an image never changes. */
   const thumbnails = new Map<number, Promise<string>>();
 
@@ -123,19 +135,25 @@ async function clipboard() {
       (url) => (image.src = url),
       (error) => console.error(error),
     );
-    return block("text", image, text("small", detail));
+    return [image, text("small", detail)];
   }
 
   function content(item: Item) {
-    if (item.image) return picture(item.id, item.image);
+    if (item.image) return block("text clip-picture", ...picture(item.id, item.image));
     if (item.files.length) {
-      const files = item.files.map((path) => {
-        const name = path.split(/[\\/]/).pop() ?? path;
-        return block("clip-file", iconElement(fileIcon(name)), text("span", name));
+      const names = item.files.map((path) => path.split(/[\\/]/).pop() || path);
+      const others = names.length - 1;
+      const shown = expanded.has(item.id) ? names : [others ? `${names[0]}  +${others}` : names[0]];
+      const files = shown.map((name) => {
+        const file = block("clip-file", name);
+        file.dir = "auto";
+        return file;
       });
       return block("text", block("clip-files", ...files));
     }
-    const clip = block("clip-text", item.text.slice(0, 600));
+    // One line: its line breaks and its indentation become spaces.
+    const full = expanded.has(item.id);
+    const clip = block("clip-text", full ? item.text.slice(0, 20_000) : item.text.slice(0, 300).trim().replace(/\s+/g, " "));
     clip.dir = "auto";
     return block("text", clip);
   }
@@ -159,6 +177,49 @@ async function clipboard() {
     show(await invoke<Item[]>(command, { id }), true);
   };
 
+  /** Kind of the item: a drawing, or its own thumbnail. */
+  function kind(item: Item) {
+    if (item.image) return "image";
+    return item.files.length ? (fileIcon(item.files[0]) as ColorIconName) : "text";
+  }
+
+  /** What one line cannot show. */
+  function isLong(row: HTMLElement, item: Item) {
+    if (item.image || expanded.has(item.id) || item.files.length > 1) return true;
+    const clip = row.querySelector(".clip-text");
+    return /\n/.test(item.text.trim()) || item.text.length > 300 || (!!clip && clip.scrollWidth > clip.clientWidth - TOOLS);
+  }
+
+  function expand(item: Item, open = !expanded.has(item.id)) {
+    if (open) expanded.add(item.id);
+    else expanded.delete(item.id);
+    show(items, true);
+  }
+
+  function line(item: Item) {
+    const full = expanded.has(item.id);
+    const node = row(
+      colorIcon(kind(item)),
+      content(item),
+      block(
+        "actions",
+        icon("chevron", t(full ? "clipboard.reduce" : "clipboard.expand"), full, () => expand(item)),
+        icon("pin", t("clipboard.pin"), item.pinned, () => update("clip_pin", item.id)),
+        icon("close", t("clipboard.remove"), false, () => update("clip_remove", item.id)),
+      ),
+    );
+    if (item.copiedAt) {
+      const time = document.createElement("time");
+      time.dateTime = new Date(item.copiedAt).toISOString();
+      time.textContent = copyTime(item.copiedAt);
+      time.title = fullTime(item.copiedAt);
+      node.querySelector(".actions")!.before(time);
+    }
+    node.classList.toggle("is-full", full);
+    node.classList.toggle("is-pinned", item.pinned);
+    return node;
+  }
+
   function show(next: Item[], keep = false) {
     items = next;
     element("clip-empty").hidden = items.length > 0;
@@ -168,21 +229,15 @@ async function clipboard() {
       url.then(URL.revokeObjectURL, () => {});
     }
     choose.set(
-      items.map((item) => {
-        return {
-          row: row(
-            content(item),
-            block(
-              "actions",
-              icon("close", t("clipboard.remove"), false, () => update("clip_remove", item.id)),
-              icon("pin", t("clipboard.pin"), item.pinned, () => update("clip_pin", item.id)),
-            ),
-          ),
-          run: () => invoke("clip_paste", { id: item.id }),
-        };
-      }),
+      items.map((item) => ({ row: line(item), run: () => invoke("clip_paste", { id: item.id }) })),
       keep,
     );
+    // Measured together, once the rows are laid out.
+    const rows = Array.from(list.children) as HTMLElement[];
+    const long = rows.map((node, index) => isLong(node, items[index]));
+    rows.forEach((node, index) => {
+      node.classList.toggle("is-short", !long[index]);
+    });
   }
 
   element("clear").addEventListener("click", () => update("clip_clear"));
@@ -192,126 +247,15 @@ async function clipboard() {
     else if (event.ctrlKey && event.key.toLowerCase() === "p" && item) {
       event.preventDefault();
       update("clip_pin", item.id);
+    } else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && item) {
+      event.preventDefault();
+      // The arrow that points to the text's end opens, the other one closes.
+      const open = (event.key === "ArrowRight") === (document.documentElement.dir !== "rtl");
+      if (open !== expanded.has(item.id)) expand(item, open);
     } else choose.key(event);
   });
   await listen("history-changed", async () => show(await invoke<Item[]>("clip_list")));
   show(await invoke<Item[]>("clip_list"));
-}
-
-/** The launcher window follows the height of its content. */
-function followHeight(section: HTMLElement) {
-  new ResizeObserver(() => {
-    // The window borders add to the height of the section.
-    const border = document.body.offsetHeight - document.body.clientHeight;
-    invoke("launcher_resize", { height: section.offsetHeight + border });
-  }).observe(section);
-}
-
-/** Icons of the applications, read once: a path never changes its icon. */
-const appIcons = new Map<string, Promise<string | null>>();
-
-function appIcon(path: string) {
-  let url = appIcons.get(path);
-  if (!url) {
-    url = invoke<ArrayBuffer>("launcher_icon", { path }).then(
-      (bytes) => {
-        // A PNG starts with 0x89; an SVG file is text.
-        const png = new Uint8Array(bytes)[0] === 0x89;
-        return URL.createObjectURL(new Blob([bytes], { type: png ? "image/png" : "image/svg+xml" }));
-      },
-      () => null,
-    );
-    appIcons.set(path, url);
-  }
-  return url;
-}
-
-/** Icon of an application: the generic one at once, replaced by its own. */
-function applicationBadge(path: string) {
-  const badge = text("span", "", "badge");
-  badge.append(iconElement("app"));
-  appIcon(path).then((url) => {
-    if (!url) return;
-    const image = document.createElement("img");
-    image.className = "app-icon";
-    image.alt = "";
-    image.addEventListener("load", () => badge.replaceChildren(image));
-    image.src = url;
-  });
-  return badge;
-}
-
-function badgeOf(node: Node) {
-  const badge = text("span", "", "badge");
-  badge.append(node);
-  return badge;
-}
-
-async function launcher(config: Config) {
-  const section = element("launcher");
-  const query = element<HTMLInputElement>("query");
-  const choose = chooser(element("found"));
-  const engine = engineInfo(config.launcher);
-  let sequence = 0;
-
-  query.before(iconElement("search", "line-icon search-glyph"));
-
-  function line(badge: Node, title: string, detail: string) {
-    return row(badge, block("text", text("strong", title), text("small", detail)));
-  }
-
-  function badgeFor(entry: Entry) {
-    if (entry.kind === "app") return applicationBadge(entry.path);
-    return badgeOf(iconElement(entry.kind === "folder" ? "folder" : fileIcon(entry.name)));
-  }
-
-  async function search() {
-    const current = ++sequence;
-    const value = query.value.trim();
-    const results = value
-      ? await invoke<Results>("launcher_search", { query: value })
-      : { calculation: null, entries: [], indexing: false };
-    // A more recent keystroke takes priority.
-    if (current !== sequence) return;
-    element("indexing").hidden = !results.indexing;
-    const rows = results.entries.map((entry) => ({
-      row: line(badgeFor(entry), entry.name, entry.path),
-      run: (reveal: boolean) => void invoke("launcher_open", { path: entry.path, reveal }),
-    }));
-    const calculation = results.calculation;
-    if (calculation !== null) {
-      rows.unshift({
-        row: line(badgeOf(iconElement("calculator")), calculation, t("launcher.copy")),
-        run: () => void invoke("launcher_copy", { text: calculation }),
-      });
-    }
-    if (value) {
-      rows.push({
-        row: line(
-          badgeOf(engineLogo(engine.id)),
-          t("launcher.web", value),
-          `${engine.name} · ${engine.host}`,
-        ),
-        run: () => void invoke("launcher_web", { query: value }),
-      });
-    }
-    choose.set(rows);
-    // With no input, the window is just a bar.
-    section.classList.toggle("is-compact", rows.length === 0);
-  }
-
-  query.addEventListener("input", search);
-  window.addEventListener("keydown", (event) => {
-    if (!event.isComposing) choose.key(event);
-  });
-  await listen("index-ready", search);
-
-  // The bar shown at startup does not close by itself.
-  const close = element("close");
-  close.hidden = !new URLSearchParams(location.search).has("bar");
-  close.replaceChildren(iconElement("close"));
-  close.addEventListener("click", () => invoke("popup_close"));
-  followHeight(section);
 }
 
 async function start() {
@@ -320,14 +264,20 @@ async function start() {
     if (event.key === "Escape") invoke("popup_close");
   });
   const view = new URLSearchParams(location.search).get("view") === "launcher" ? "launcher" : "clipboard";
-  const { config, language } = await invoke<{ config: Config; language: string }>("popup_state");
-  applyAppearance(config);
-  translate(language);
+  const os = navigator.userAgent.includes("Windows") ? "windows" : "linux";
+  setPlatform(os);
+  const load = async (): Promise<Context> => {
+    const { config, language } = await invoke<{ config: Config; language: string }>("popup_state");
+    translate(language);
+    return { config, language, os };
+  };
+  const context = await load();
+  applyAppearance(context.config);
   element(view).hidden = false;
   document.body.classList.add(`is-${view}`);
-  await (view === "launcher" ? launcher(config) : clipboard());
+  if (view === "launcher") return launcher(context, load);
+  await clipboard();
   await invoke("popup_ready");
-  if (view === "launcher") element("query").focus();
 }
 
 start().catch((error) => {

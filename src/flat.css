@@ -69,74 +69,57 @@
 }
 
 :root[data-style="flat"] .menu {
-  width: 264px;
-  padding: 10px 8px;
+  width: 252px;
+  padding: 6px 8px 10px;
   border-inline-end: 0;
 }
 
 :root[data-style="flat"] .content {
-  margin: 6px 6px 6px 0;
-  padding: 28px 32px 40px;
+  margin: 0 6px 6px 0;
+  padding: 20px 22px 32px;
   background: var(--lb-bg-canvas);
-  border: 1px solid var(--lb-line);
+  border: 0;
   border-radius: 16px;
 }
 
-/* One centred column, like a list of settings. The keyboard needs the room. */
 :root[data-style="flat"] .view {
-  max-width: 800px;
+  max-width: 1160px;
   margin-inline: auto;
 }
 
-:root[data-style="flat"] .view:has(.keyboard-box),
-:root[data-style="flat"] #view-home {
-  max-width: 1100px;
+/* Two columns when there is room, otherwise one. */
+:root[data-style="flat"] .columns {
+  gap: 0 18px;
+  margin-top: 0;
 }
 
-:root[data-style="flat"] .columns,
 :root[data-style="flat"] .column {
-  display: flex;
-  flex: none;
-  flex-direction: column;
+  flex: 1 1 400px;
   gap: 0;
-  width: 100%;
 }
 
 /* ---------- Menu ---------- */
 
-:root[data-style="flat"] .brand {
-  padding: 4px 10px 12px;
-}
-
-:root[data-style="flat"] .brand-logo {
-  width: 156px;
-  height: 34px;
-}
-
-:root[data-style="flat"] .brand strong {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
 :root[data-style="flat"] .nav-group {
   gap: 2px;
-  margin-top: 12px;
+  margin-top: 14px;
   padding-top: 0;
   border-top: 0;
 }
 
 :root[data-style="flat"] .nav-title {
-  padding: 6px 12px 4px;
-  color: var(--lb-ink-tertiary);
-  font-size: 0.93rem;
+  margin: 0;
+  padding: 0 10px 4px;
+  color: var(--lb-ink-secondary);
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
 }
 
 :root[data-style="flat"] .nav-item {
-  min-height: 32px;
-  padding: 5px 12px;
+  min-height: 36px;
+  padding: 5px 10px;
   color: var(--lb-ink-primary);
   font-size: 0.93rem;
   font-weight: 400;
@@ -149,31 +132,33 @@
 
 :root[data-style="flat"] .nav-item.is-active {
   color: var(--lb-ink-primary);
-  font-weight: 500;
-  background: var(--lb-bg-hover);
-}
-
-:root[data-style="flat"] .nav-item.is-active::before {
-  content: none;
-}
-
-:root[data-style="flat"] .nav-item .line-icon,
-:root[data-style="flat"] .nav-item .glyph,
-:root[data-style="flat"] .nav-item.is-active .line-icon,
-:root[data-style="flat"] .nav-item.is-active .glyph {
-  color: var(--lb-ink-secondary);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--lb-ink-primary) 9%, transparent);
 }
 
 /* ---------- Page header ---------- */
 
+/* A band in the tones of the module. `--h1` and `--h2` come from `data-tone`
+   (color-icons.css). */
 :root[data-style="flat"] .view-header {
-  margin-bottom: 28px;
-  padding-bottom: 0;
-  border-bottom: 0;
+  margin-bottom: 20px;
+  padding: 20px 22px;
+  background:
+    radial-gradient(90% 160% at 0% 0%, color-mix(in srgb, var(--h1, var(--lb-accent)) 24%, transparent), transparent 70%),
+    radial-gradient(70% 180% at 100% 100%, color-mix(in srgb, var(--h2, var(--lb-accent)) 14%, transparent), transparent 70%),
+    var(--lb-bg-surface);
+  border: 1px solid var(--lb-line);
+  border-radius: 20px;
 }
 
 :root[data-style="flat"] .title-icon {
-  display: none;
+  width: 46px;
+  height: 46px;
+  padding: 8px;
+}
+
+:root[data-style="flat"] .view-title .switch {
+  margin-inline-start: auto;
 }
 
 :root[data-style="flat"] h1 {
@@ -183,7 +168,7 @@
 }
 
 :root[data-style="flat"] .view-header p {
-  color: var(--lb-ink-secondary);
+  color: color-mix(in srgb, var(--lb-ink-primary) 78%, var(--lb-ink-secondary));
   font-size: 1rem;
 }
 
@@ -200,46 +185,68 @@
   background: var(--lb-accent);
 }
 
-/* ---------- Sections: a title, a hairline, then flat rows ---------- */
+/* ---------- Sections: open cards, that can still be folded ---------- */
 
 :root[data-style="flat"] .panel,
 :root[data-style="flat"] details.panel {
   margin-top: 0;
-  margin-bottom: 36px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  background: var(--lb-bg-surface);
+  border: 1px solid var(--lb-line);
+  border-radius: 18px;
 }
 
 :root[data-style="flat"] .panel > h2,
 :root[data-style="flat"] .panel > .line > h2,
 :root[data-style="flat"] details.panel > summary h2 {
   color: var(--lb-ink-primary);
-  font-size: 1rem;
-  font-weight: 500;
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 :root[data-style="flat"] .panel > h2 {
   margin: 0;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--lb-line);
 }
 
 :root[data-style="flat"] details.panel > summary,
 :root[data-style="flat"] details.panel[open] > summary {
   min-height: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+:root[data-style="flat"] details.panel[open] > summary {
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--lb-line);
 }
 
 :root[data-style="flat"] details.panel > summary::after {
   border-color: var(--lb-ink-tertiary);
 }
 
+/* What sits on a card takes the colour of the page. */
+:root[data-style="flat"] .panel .lb-btn:not(.lb-btn-solid),
+:root[data-style="flat"] .panel .lb-input,
+:root[data-style="flat"] .panel .keycap:not(.is-remapped, .is-tested, .is-pressed),
+:root[data-style="flat"] .panel .chips li,
+:root[data-style="flat"] .panel .place {
+  background: var(--lb-bg-canvas);
+}
+
+:root[data-style="flat"] .panel .lb-btn:not(.lb-btn-solid):hover:enabled,
+:root[data-style="flat"] .panel .place:hover {
+  background: var(--lb-bg-hover);
+}
+
+:root[data-style="flat"] .panel .line:last-child,
+:root[data-style="flat"] .panel .line:has(+ .hint) {
+  border-bottom: 0;
+}
+
 :root[data-style="flat"] .line {
-  min-height: 56px;
-  padding: 12px 0;
+  min-height: 48px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--lb-line);
 }
 
@@ -263,19 +270,33 @@
 /* ---------- Home cards ---------- */
 
 :root[data-style="flat"] .module {
-  background: var(--lb-bg-surface);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--h1) 15%, transparent), transparent 60%),
+    var(--lb-bg-surface);
   border: 1px solid var(--lb-line);
   border-radius: var(--lb-radius-card);
 }
 
 :root[data-style="flat"] .module:hover {
-  border-color: var(--lb-line-strong);
-  transform: none;
+  border-color: color-mix(in srgb, var(--h2) 45%, var(--lb-line));
+  transform: translateY(-2px);
 }
 
-:root[data-style="flat"] .card-open .line-icon,
-:root[data-style="flat"] .card-open .glyph {
-  color: var(--lb-ink-secondary);
+:root[data-style="flat"] .card-open .color-icon {
+  width: 44px;
+  height: 44px;
+  padding: 7.5px;
+  transition: transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+:root[data-style="flat"] .module:hover .card-open .color-icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+/* Off: the icon loses its colours, the text stays readable. */
+:root[data-style="flat"] .module.is-off .card-open .color-icon {
+  filter: grayscale(0.75);
+  opacity: 0.75;
 }
 
 :root[data-style="flat"] .cards-title {
@@ -377,22 +398,17 @@
   border: 0;
 }
 
-:root[data-style="flat"] .result {
-  background: var(--lb-bg-surface);
-  border: 0;
-  border-radius: var(--lb-radius-field);
-}
+/* Small windows: the menu keeps only its icons, as in styles.css. */
+@media (max-width: 720px) {
+  :root[data-style="flat"] .menu {
+    width: 64px;
+  }
 
-/* The search field of the launcher is the window itself: no box inside it. */
-:root[data-style="flat"] #query {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  outline: none;
-}
+  :root[data-style="flat"] .content {
+    padding: 14px 14px 24px;
+  }
 
-:root[data-style="flat"] .lb-app .result.is-selected {
-  color: var(--lb-ink-primary);
-  background: var(--lb-bg-hover);
-  border: 0;
+  :root[data-style="flat"] .nav-item {
+    padding-inline: 0;
+  }
 }

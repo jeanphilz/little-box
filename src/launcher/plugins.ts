@@ -1,0 +1,344 @@
+// Plugins of the launcher: what each one answers to a query. The searches that
+// need the system (files, windows, history, snippets, calculation) are done in
+// Rust, `launcher_search`; the others are here. To add one: an entry in
+// `PLUGINS`, a function in `ANSWERS`, its two strings in i18n.ts.
+
+import type { ColorIconName } from "../color-icons";
+import { t, type Key } from "../i18n";
+import type { Config } from "../state";
+import { colorTexts, parseColor } from "./colors";
+import { emoji } from "./emoji";
+import { match } from "./match";
+import { useTool } from "./text-tools";
+import { isoDate, readTime, week } from "./time";
+import { convert, numberText } from "./units";
+
+export type Action =
+  /** Copies the text; the other key pastes it. */
+  | { do: "copy"; text: string }
+  /** Pastes the text into the previous window; the other key copies it. */
+  | { do: "paste"; text: string }
+  | { do: "address"; address: string }
+  | { do: "link"; keyword: string; query: string }
+  | { do: "session"; id: string; confirm: boolean }
+  | { do: "page"; page: string }
+  | { do: "module"; module: string }
+  /** Replaces what is typed. */
+  | { do: "fill"; text: string }
+  | { do: "web"; query: string }
+  | { do: "open"; path: string }
+  | { do: "window"; id: number }
+  | { do: "clip"; id: number }
+  | { do: "snippet"; id: number };
+
+export interface Suggestion {
+  /** The same thing keeps the same key from one search to the next. */
+  key: string;
+  plugin: PluginId;
+  icon: ColorIconName;
+  /** Sign shown instead of the icon. */
+  sign?: string;
+  /** Colour shown instead of the icon. */
+  swatch?: string;
+  /** Application whose own icon is shown. */
+  app?: string;
+  title: string;
+  detail: string;
+  score: number;
+  action: Action;
+}
+
+/** `prefix`: typed first, searches this plugin only. */
+export const PLUGINS = [
+  { id: "files", icon: "folder", prefix: "/" },
+  { id: "windows", icon: "window", prefix: "<" },
+  { id: "calculator", icon: "calculator", prefix: "=" },
+  { id: "units", icon: "units", prefix: "" },
+  { id: "clipboard", icon: "clipboard", prefix: "," },
+  { id: "snippets", icon: "snippets", prefix: ";" },
+  { id: "emoji", icon: "emoji", prefix: ":" },
+  { id: "commands", icon: "system", prefix: ">" },
+  { id: "modules", icon: "general", prefix: "" },
+  { id: "system", icon: "general", prefix: "" },
+  { id: "links", icon: "link", prefix: "" },
+  { id: "time", icon: "time", prefix: "" },
+  { id: "colors", icon: "color", prefix: "" },
+  { id: "tools", icon: "text", prefix: "" },
+  { id: "web", icon: "globe", prefix: "" },
+] as const satisfies { id: string; icon: ColorIconName; prefix: string }[];
+
+export type PluginId = (typeof PLUGINS)[number]["id"];
+
+/** Plugins that exist on this system. */
+export function plugins(os: string) {
+  return PLUGINS.filter(({ id }) => id !== "system" || os === "windows");
+}
+
+export interface Context {
+  config: Config;
+  language: string;
+  os: string;
+}
+
+/** An answer to exactly what is typed comes before any search result. */
+const ANSWER = 5000;
+
+const SESSION: { id: string; confirm: boolean; words: string }[] = [
+  { id: "lock", confirm: false, words: "lock verrouiller bloquear قفل" },
+  { id: "sleep", confirm: false, words: "sleep suspend veille dormir suspender hibernar" },
+  { id: "restart", confirm: true, words: "restart reboot redemarrer reiniciar" },
+  { id: "shutdown", confirm: true, words: "shutdown poweroff eteindre arreter apagar desligar" },
+  { id: "signout", confirm: true, words: "logout signout logoff deconnexion session sesion sair" },
+  { id: "trash", confirm: true, words: "trash recycle bin vider corbeille papelera lixeira empty" },
+];
+
+const PAGES: { page: ColorIconName; title: Key; toggle?: (config: Config) => boolean }[] = [
+  { page: "accents", title: "accents.title", toggle: (config) => config.accents.enabled },
+  { page: "keytest", title: "keytest.title" },
+  { page: "remap", title: "remap.title", toggle: (config) => config.remap.enabled },
+  { page: "keydisplay", title: "keydisplay.title", toggle: (config) => config.keyDisplay.enabled },
+  { page: "snippets", title: "snippets.title", toggle: (config) => config.snippets.enabled },
+  { page: "clipboard", title: "clipboard.title" },
+  { page: "launcher", title: "launcher.title" },
+  { page: "disk", title: "disk.title" },
+  { page: "memory", title: "memory.title" },
+  { page: "hotcoffee", title: "hotcoffee.title", toggle: (config) => config.hotCoffee.enabled },
+  { page: "general", title: "general.title" },
+];
+
+/** Pages of the Windows settings (`ms-settings:` addresses). */
+const SYSTEM_PAGES: { page: string; title: Key; words: string }[] = [
+  { page: "display", title: "system.display", words: "screen brightness resolution ecran luminosite pantalla brillo tela brilho" },
+  { page: "sound", title: "system.sound", words: "volume audio speaker micro son haut-parleur sonido som" },
+  { page: "bluetooth", title: "system.bluetooth", words: "device appareil casque headphones" },
+  { page: "network-status", title: "system.network", words: "internet ethernet connection reseau red rede" },
+  { page: "network-wifi", title: "system.wifi", words: "wifi wireless sans fil internet" },
+  { page: "notifications", title: "system.notifications", words: "focus disturb deranger avisos" },
+  { page: "powersleep", title: "system.power", words: "battery sleep batterie alimentation energie veille bateria energia" },
+  { page: "storagesense", title: "system.storage", words: "disk space stockage espace almacenamiento armazenamento" },
+  { page: "appsfeatures", title: "system.apps", words: "uninstall remove desinstaller programmes desinstalar programas" },
+  { page: "startupapps", title: "system.startup", words: "boot autostart demarrage inicio inicializacao" },
+  { page: "defaultapps", title: "system.defaults", words: "browser navigateur navegador" },
+  { page: "personalization-background", title: "system.background", words: "wallpaper papier peint bureau fondo papel de parede" },
+  { page: "colors", title: "system.colors", words: "dark light theme sombre clair oscuro escuro" },
+  { page: "dateandtime", title: "system.date", words: "clock timezone horloge fuseau reloj relogio" },
+  { page: "regionlanguage", title: "system.language", words: "keyboard layout region clavier disposition teclado idioma" },
+  { page: "mousetouchpad", title: "system.mouse", words: "pointer touchpad souris pave raton" },
+  { page: "privacy", title: "system.privacy", words: "permissions camera microphone confidentialite autorisations" },
+  { page: "windowsupdate", title: "system.update", words: "update upgrade mise a jour actualizacion atualizacao" },
+  { page: "about", title: "system.about", words: "computer name version info ordinateur specs" },
+];
+
+/** Endings that make an address of a typed name; a file name must not. */
+const SITES = /^(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|co|eu|info|me|tv|edu|gov|fr|be|ch|ca|lu|de|es|pt|br|mx|ar|uk|it|nl|ma|tn|dz|sn|ci|tg|bj|cm)(?::\d+)?(?:[/?#]\S*)?$/i;
+
+type Answer = (query: string, context: Context) => Omit<Suggestion, "plugin">[];
+
+const ANSWERS: Partial<Record<PluginId, Answer>> = {
+  units(query, { language }) {
+    const { chosen, results } = convert(query);
+    return results.map(({ value, unit }, index) => ({
+      key: `units:${index}`,
+      icon: "units",
+      title: `${numberText(value, language)} ${unit}`,
+      detail: query,
+      score: (chosen ? ANSWER : 900) - index,
+      action: { do: "copy", text: numberText(value, language, false) },
+    }));
+  },
+
+  colors(query) {
+    const color = parseColor(query);
+    if (!color) return [];
+    const texts = colorTexts(color);
+    return Object.entries(texts).map(([name, text], index) => ({
+      key: `colors:${name}`,
+      icon: "color",
+      swatch: texts.hex,
+      title: text,
+      detail: name.toUpperCase(),
+      score: ANSWER - index,
+      action: { do: "copy", text },
+    }));
+  },
+
+  time(query, { language }) {
+    const answer = readTime(query);
+    if (!answer) return [];
+    const { date } = answer;
+    const long = new Intl.DateTimeFormat(language, { dateStyle: "full" });
+    const row = (id: string, title: string, detail: string, index: number, text = title) => ({
+      key: `time:${id}`,
+      icon: "time" as const,
+      title,
+      detail,
+      score: ANSWER - index,
+      action: { do: "copy" as const, text },
+    });
+    if (answer.kind === "city") {
+      const { city, zone } = answer;
+      const clock = new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: zone });
+      const day = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: zone });
+      return [row("city", `${city} · ${clock.format(date)}`, day.format(date), 0, clock.format(date))];
+    }
+    if (answer.kind === "day") {
+      const away = new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(answer.days, "day");
+      return [row("day", long.format(date), away, 0), row("iso", isoDate(date), "ISO 8601", 1)];
+    }
+    const clock = new Intl.DateTimeFormat(language, { timeStyle: "medium" }).format(date);
+    if (answer.kind === "moment") {
+      return [{ ...row("moment", `${long.format(date)} · ${clock}`, "Unix", 0), score: 300 }];
+    }
+    const seconds = String(Math.floor(date.getTime() / 1000));
+    return [
+      row("clock", clock, t("time.clock"), 0),
+      row("day", long.format(date), t("time.week", String(week(date))), 1),
+      row("iso", isoDate(date), "ISO 8601", 2),
+      row("unix", seconds, "Unix", 3),
+    ];
+  },
+
+  tools(query) {
+    const answer = useTool(query);
+    if (!answer) return [];
+    return [
+      {
+        key: "tools",
+        icon: "text",
+        title: answer.text,
+        detail: t(`text.${answer.tool}`),
+        score: ANSWER,
+        action: { do: "copy", text: answer.text },
+      },
+    ];
+  },
+
+  links(query, { config }) {
+    const rows: Omit<Suggestion, "plugin">[] = [];
+    const typed = query.trim();
+    const [, keyword = "", words = ""] = /^(\S+)\s*(.*)$/.exec(typed) ?? [];
+    for (const link of config.launcher.links) {
+      const row = { key: `link:${link.keyword}`, icon: "link" as const, detail: link.keyword };
+      if (link.keyword === keyword.toLowerCase() && words) {
+        const action = { do: "link" as const, keyword: link.keyword, query: words };
+        rows.push({ ...row, title: `${link.name} · ${words}`, score: ANSWER, action });
+        continue;
+      }
+      const score = link.keyword === typed.toLowerCase() ? 1200 : match(typed, link.name);
+      if (score === undefined) continue;
+      const action = { do: "fill" as const, text: `${link.keyword} ` };
+      rows.push({ ...row, title: t("links.search", link.name), score, action });
+    }
+    const complete = /^https?:\/\/[^\s/]+\S*$/i.test(typed);
+    if (complete || SITES.test(typed)) {
+      const address = complete ? typed : `https://${typed}`;
+      rows.push({
+        key: "address",
+        icon: "globe",
+        title: typed,
+        detail: t("links.open"),
+        score: ANSWER,
+        action: { do: "address", address },
+      });
+    }
+    return rows;
+  },
+
+  emoji(query) {
+    return emoji().flatMap(({ sign, name, words }) => {
+      const score = match(query, name, words);
+      // Whole words only among the other results: ":" searches for real.
+      if (score === undefined) return [];
+      return [{ key: `emoji:${sign}`, icon: "emoji", sign, title: name, detail: words.split(" ").filter((word) => word !== name).join(" · "), score, action: { do: "paste", text: sign } }];
+    });
+  },
+
+  commands(query) {
+    return SESSION.flatMap(({ id, confirm, words }) => {
+      const title = t(`session.${id}` as Key);
+      const score = match(query, title, words);
+      if (score === undefined) return [];
+      return [{ key: `session:${id}`, icon: "system", title, detail: t("plugin.commands"), score, action: { do: "session", id, confirm } }];
+    });
+  },
+
+  modules(query, { config }) {
+    return PAGES.flatMap(({ page, title, toggle }) => {
+      const name = t(title);
+      const score = match(query, name, `little-box ${page}`);
+      if (score === undefined) return [];
+      const rows: Omit<Suggestion, "plugin">[] = [
+        { key: `page:${page}`, icon: page, title: name, detail: t("modules.open"), score, action: { do: "page", page } },
+      ];
+      if (toggle) {
+        rows.push({
+          key: `module:${page}`,
+          icon: page,
+          title: t(toggle(config) ? "modules.off" : "modules.on", name),
+          detail: "little-box",
+          score: score - 1,
+          action: { do: "module", module: page },
+        });
+      }
+      return rows;
+    });
+  },
+
+  system(query) {
+    return SYSTEM_PAGES.flatMap(({ page, title, words }) => {
+      const name = t(title);
+      const score = match(query, name, words);
+      if (score === undefined) return [];
+      const action = { do: "address" as const, address: `ms-settings:${page}` };
+      return [{ key: `system:${page}`, icon: "general", title: name, detail: t("plugin.system"), score, action }];
+    });
+  },
+};
+
+/** What a search is limited to: a plugin, or the list of the prefixes. */
+export type Scope = PluginId | "help" | null;
+
+/** ":heart" searches the emoji for "heart". */
+export function parse(query: string, { config, os }: Context): { scope: Scope; text: string } {
+  const text = query.trimStart();
+  if (text.startsWith("?")) return { scope: "help", text: "" };
+  const plugin = plugins(os).find(({ prefix }) => prefix && text.startsWith(prefix));
+  if (!plugin || config.launcher.disabledPlugins.includes(plugin.id)) return { scope: null, text: text.trim() };
+  return { scope: plugin.id, text: text.slice(1).trim() };
+}
+
+/** Plugins asked in Rust; the other scopes need no search there. */
+export const NATIVE: readonly Scope[] = [null, "files", "windows", "calculator", "clipboard", "snippets"];
+
+/** Answers of the plugins of this page, in no order. */
+export function suggest(scope: Scope, text: string, context: Context): Suggestion[] {
+  const { config, os } = context;
+  if (scope === "help") {
+    return plugins(os)
+      .filter(({ id }) => !config.launcher.disabledPlugins.includes(id))
+      .map(({ id, icon, prefix }, index) => ({
+        key: `help:${id}`,
+        plugin: id,
+        icon,
+        sign: prefix || undefined,
+        title: t(`plugin.${id}`),
+        detail: t(`plugin.${id}.about`),
+        score: -index,
+        action: { do: "fill", text: prefix },
+      }));
+  }
+  // The commands scope also shows the modules and the system settings.
+  const wanted: PluginId[] = scope === "commands" ? ["commands", "modules", "system"] : scope ? [scope] : PLUGINS.map(({ id }) => id);
+  if (!text && !scope) return [];
+  const available = plugins(os);
+  const found = wanted
+    .filter((id) => available.some((plugin) => plugin.id === id) && !config.launcher.disabledPlugins.includes(id))
+    .flatMap((id) => {
+      const answers = (ANSWERS[id]?.(text, context) ?? []).map((answer) => ({ ...answer, plugin: id }));
+      if (scope || id !== "emoji") return answers;
+      // Everywhere else, a few emoji and only when the word is nearly whole.
+      return text.length < 3 ? [] : answers.sort((x, y) => y.score - x.score).slice(0, 2).map((answer) => ({ ...answer, score: answer.score - 350 }));
+    });
+  // Nothing to compare yet: the order of the lists.
+  return text ? found : found.map((answer, index) => ({ ...answer, score: -index }));
+}

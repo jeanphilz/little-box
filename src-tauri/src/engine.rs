@@ -102,6 +102,7 @@ mod platform {
             let options = lb_win::Options {
                 accept_injected: cfg!(debug_assertions)
                     && std::env::var_os("LITTLE_BOX_ACCEPT_INJECTED").is_some(),
+                yield_accents: cfg!(debug_assertions),
             };
             lb_win::Engine::start(config, options)
                 .map(Self)

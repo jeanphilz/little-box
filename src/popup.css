@@ -1,4 +1,4 @@
-/* Floating windows: clipboard and launcher. */
+/* Floating windows. The launcher has its own file, launcher/launcher.css. */
 
 /* No frame: the window has its own shadow, and the content its own surface. */
 body.popup {
@@ -31,50 +31,56 @@ body.popup {
   margin: 0;
 }
 
+/* The header moves the window. */
+.popup header[data-tauri-drag-region] {
+  cursor: grab;
+  user-select: none;
+}
+
+.popup header[data-tauri-drag-region]:active {
+  cursor: grabbing;
+}
+
 .results {
   flex: 1;
   min-height: 0;
-  margin: 0;
-  padding: 0 5px 5px 0;
-  overflow: auto;
+  margin: 0 -8px;
+  padding: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   list-style: none;
 }
 
+/* One line for each item; `is-full` shows all of it. */
 .result {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 6px;
-  padding: 10px 12px;
+  height: 36px;
+  padding: 0 4px 0 8px;
   cursor: pointer;
-  background: var(--lb-bg-surface);
+  background: transparent;
   border: 0;
-  border-radius: var(--lb-radius-md);
-  transition: background-color var(--lb-fast) var(--lb-ease);
+  border-radius: 10px;
 }
 
-.result:hover {
-  background: var(--lb-bg-hover);
-}
-
-/* Selected: a tint and an accent bar on the leading edge, not a frame. Text
-   keeps full contrast. */
+/* The pointer moves the selection: one tint for both. */
 .lb-app .result.is-selected {
   color: var(--lb-ink-primary);
-  background: var(--lb-accent-soft);
+  background: var(--lb-bg-hover);
   border: 0;
   box-shadow: none;
 }
 
-.result.is-selected::before {
-  content: "";
-  position: absolute;
-  inset-block: 9px;
-  inset-inline-start: 0;
-  width: 3px;
-  background: var(--lb-accent);
-  border-radius: 2px;
+.result.is-full {
+  align-items: flex-start;
+  height: auto;
+  padding-block: 7px;
+}
+
+.result > .color-icon {
+  width: 22px;
+  height: 22px;
 }
 
 .result .text {
@@ -83,19 +89,43 @@ body.popup {
 }
 
 .clip-text {
-  display: -webkit-box;
-  min-height: 2.9em;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.is-full .clip-text {
+  max-height: 240px;
+  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+}
+
+/* The time and the buttons only show on the row under the pointer or chosen
+   with the arrows. */
+.result time {
+  flex: none;
+  color: var(--lb-ink-secondary);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
+}
+
+.result:not(.is-selected) time,
+.result:not(.is-selected, .is-pinned) .actions,
+.result.is-pinned:not(.is-selected) .icon:not([aria-pressed="true"]),
+.result.is-short .actions .icon:first-child {
+  display: none;
 }
 
 .actions {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: none;
+  gap: 0;
+}
+
+.is-full .actions {
+  margin-block: -3px;
 }
 
 .icon {
@@ -119,97 +149,30 @@ body.popup {
   background: var(--lb-bg-hover);
 }
 
-.search-row {
+.clip-picture {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.search-glyph {
-  width: 22px;
-  height: 22px;
-  margin-inline-start: 4px;
-  color: var(--lb-ink-secondary);
-}
-
-#query {
-  flex: 1;
-  min-width: 0;
-  font-size: 1.2rem;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-/* The launcher takes the height of its content: the window follows it. */
-.popup #launcher {
-  height: auto;
-}
-
-#found {
-  flex: none;
-  max-height: 300px;
-}
-
-/* With no input, it is just a search bar. */
-#launcher.is-compact > :not(.search-row) {
-  display: none;
+  gap: 10px;
 }
 
 .clip-image {
   display: block;
-  max-width: 100%;
-  max-height: 96px;
+  max-width: 96px;
+  height: 28px;
+  object-fit: contain;
   border-radius: var(--lb-radius-xs);
 }
 
-/* Only field of the window, always focused: the caret is enough. */
-#query:focus-visible {
-  outline: none;
+.is-full .clip-picture {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
-.result strong,
-.result small {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.result small {
-  color: var(--lb-ink-secondary);
-}
-
-.popup .badge {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  color: var(--lb-ink-secondary);
-  background: none;
-  border: 0;
-  width: 28px;
-  height: 28px;
-}
-
-.popup .badge .line-icon,
-.popup .badge .engine-logo {
-  width: 22px;
-  height: 22px;
-}
-
-.popup .badge .engine-logo {
-  width: 20px;
-  height: 20px;
-}
-
-.popup .badge .app-icon {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
+.is-full .clip-image {
+  max-width: 100%;
+  height: auto;
+  max-height: 260px;
 }
 
 .icon .line-icon {
@@ -217,6 +180,24 @@ body.popup {
   height: 18px;
 }
 
+.result .icon {
+  width: 26px;
+}
+
+.result .icon .line-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.result .icon:first-child .line-icon {
+  transition: rotate var(--lb-fast) var(--lb-ease);
+}
+
+.is-full .icon:first-child .line-icon {
+  rotate: 180deg;
+}
+
+/* Several files: the first one and how many more, or all of them. */
 .clip-files {
   display: flex;
   flex-direction: column;
@@ -224,29 +205,7 @@ body.popup {
 }
 
 .clip-file {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.clip-file .line-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--lb-ink-secondary);
-}
-
-.clip-file span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-#found .result {
-  margin-bottom: 4px;
-  padding: 7px 12px;
-}
-
-.popup .keys {
-  font-size: 0.75rem;
 }

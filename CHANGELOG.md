@@ -12,13 +12,33 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.0.0
+
+<!-- status force="false" min="0.0.0" message="" beta="true" -->
+
+The numbering starts again at 1.0.0: this version comes after 1.4.0.
+
 ### Features
 
-- None yet.
+- Each module page shows a small animated demonstration in place of a long text; the details are under "Good to know".
+- Text expander: an abbreviation typed in any program becomes a sentence, an address or a link, with dates, the time, the clipboard and the position of the cursor. Everything is set in the window, with a preview and a try-out area; no configuration file. A small animated scene shows how it works.
+- Launcher: 15 plugins that can be switched off one by one (applications and files, open windows, calculator, units, clipboard history, abbreviations, emoji, commands, little-box modules, Windows settings, quick links, date and time, colours, text tools, web). A sign typed first searches only one of them; `?` lists them.
+- Launcher: the search tolerates a typing mistake in an application name and puts first what is opened often. The bar has a small bounce when it opens, unfolds and folds, never while typing; it can be turned off.
+- Launcher: moving the mouse opens a home screen with the power buttons, the usual folders and applications. "Applications" shows all of them by group. The folders can be hidden. Typing goes back to the search.
+- Launcher: the music or the video being played shows on the home screen, with its picture, its position and its controls. The name of the program opens it. It can be turned off.
+- Launcher (Windows): when Everything by voidtools is running, the files of the whole computer are found too. It can be turned off.
+- Clipboard: rows take one line and can be enlarged; the row under the pointer shows when it was copied, and the window can be moved.
+- Accent popup (Windows): a small bounce when it opens, unless the animation effects of Windows are off.
+- The logo is on the home page too. The menu has no shadow and no accent bar any more.
+- Coloured icons drawn for little-box, in three styles to choose from in the settings.
+- The settings and update windows have their own title bar in place of the one of the system.
+- Options are open on every page; a section can still be folded.
 
 ### Fixes
 
-- None yet.
+- Accents: a development build no longer opens a second popup while the installed little-box is running.
+- Launcher: applications can be found before the file index is complete.
+- Launcher: applications of the Microsoft Store without a shortcut (Paint, Calculator...) are found too.
 
 ## 1.4.0
 

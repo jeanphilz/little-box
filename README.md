@@ -1,6 +1,6 @@
 # little-box
 
-**Version 1.4.0.201226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
+**Version 1.0.0.251226** · [MIT](LICENSE) License · Windows 11 · Linux (first version, to be tested)
 
 A lightweight, open-source toolbox, meant to replace the useful parts of PowerToys
 without their resource use.
@@ -19,8 +19,9 @@ in total on the test machine).
 
 A menu on the left sorts the modules into three families: "Keyboard", "Tools" and
 "System". The home page shows each one's purpose and main setting, with a switch for
-those that can be turned off; the version is displayed at the top of the menu. On each page, options are folded under precise
-headings.
+those that can be turned off; the version is displayed at the top of the menu. On each page, options are shown under precise
+headings that can be folded. The window has its own title bar, and its icons come in
+three styles.
 
 ## "Accents" module
 
@@ -76,7 +77,7 @@ icon menu can suspend all rules. No effect in windows running as administrator.
 ## "Key display" module
 
 The keys you press are drawn on the screen as keycaps, for demos, tutorials and screen
-sharing. Off by default; Windows only. The icon menu switches it on and off.
+sharing. Off by default. The icon menu switches it on and off.
 
 - **Everything I type**: typed characters follow one another; the keys of a shortcut are
   joined by a `+`, drawn without a keycap behind it.
@@ -92,6 +93,25 @@ excluded from the start, but little-box cannot tell a password field in a browse
 other program: switch the module off from the icon menu before typing a secret. Nothing
 is written to disk.
 
+## "Text expander" module
+
+An abbreviation typed in any program becomes a text: `;mail` turns into your address,
+`;sig` into a signature of several lines. Off by default.
+
+- Abbreviations are added in the window, with a preview and a try-out area. No file to edit.
+- A text can hold today's date (`{date}`), a date in a few days (`{date+7}`), the time
+  (`{time}`), the clipboard (`{clipboard}`) and the place of the cursor (`{cursor}`).
+- It is replaced at once, or after a space or punctuation. Typing the abbreviation with a
+  capital gives a text with a capital.
+- Password managers are excluded from the start; other programs can be added.
+
+What you type is compared in memory, then forgotten: nothing is written or sent. **The texts
+themselves are saved unencrypted in the settings file: keep passwords out of them.** No
+effect in windows running as administrator.
+
+On Linux the abbreviation shows up before it is erased, and `Tab` or `Enter` do not
+trigger the replacement.
+
 ## "Clipboard" module
 
 `Alt+Shift+V` opens the history near the pointer (the shortcut can be changed).
@@ -99,10 +119,14 @@ is written to disk.
 | Action | Effect |
 |---|---|
 | `↑` `↓` then `Enter`, or a click | Pastes the item into the previous window |
-| `Ctrl+P` or 📌 | Pins or unpins |
-| `Del` or ✕ | Removes |
+| `→` and `←`, or the chevron | Enlarges or reduces a long item |
+| `Ctrl+P` or the pin | Pins or unpins |
+| `Del` or the cross | Removes |
+| Dragging the title | Moves the window |
 | "Clear all" | Empties the history, except pinned items |
 | `Esc` | Closes |
+
+The selected row, or the one under the pointer, shows when it was copied.
 
 Text, images and files are kept (images: 10 MB each at most, 100 MB in total, can be
 turned off). History stays in memory; only pinned items are written to disk. Content
@@ -111,19 +135,54 @@ that password managers mark as excluded is ignored.
 ## "Launcher" module
 
 `Alt+Space` (`Ctrl+Alt+Space` on Linux) opens a compact bar, with a shortcut you can
-change, which unfolds with the results: applications, files and folders, calculator,
-Google search.
+change, which unfolds with the results.
 
 | Action | Effect |
 |---|---|
 | `Enter` | Opens, or copies the result of a calculation |
-| `Shift+Enter` | Shows the file in its folder |
+| `Shift+Enter` | The other action: shows the file in its folder, pastes the result |
+| `Ctrl+1` to `Ctrl+9` | Picks a result by its place |
+| Moving the mouse, or `↓` on an empty bar | The home screen |
 | `Esc` | Closes |
+
+The home screen has the power buttons, the usual folders and the applications you open
+often. "Applications" shows all of them by group, guessed from their names on Windows and
+taken from their categories on Linux. Typing goes back to the search.
+The folders can be hidden in the settings.
+
+While music or a video plays, in a browser or a player, a bar shows its picture (or the icon
+of the program), its title and its position, with previous, pause and next. A click on the
+name of the program opens it. The bar can be turned off. On Linux, it reads the players
+through MPRIS, and only shows pictures that are on the computer: nothing is downloaded.
+
+Its plugins can be switched off one by one. A sign typed first searches only there:
+
+| Sign | Plugin | Example |
+|---|---|---|
+| `/` | Applications, files and folders | `/report` |
+| `<` | Open windows (Windows, X11) | `<mail` |
+| `=` | Calculator | `(12 + 8) * 3` |
+| `,` | Clipboard history | `,invoice` |
+| `;` | Abbreviations of the text expander | `;sig` |
+| `:` | Emoji and symbols | `:heart` |
+| `>` | Commands, modules, Windows settings | `>restart` |
+| | Units | `5 km in mi` |
+| | Quick links | `yt cats` |
+| | Date and time | `today + 10 days`, `time tokyo` |
+| | Colours | `#ff8800` |
+| | Text tools | `uuid`, `slug My title` |
+| `?` | The list of plugins | |
+
+Restarting, shutting down, signing out and emptying the bin ask for a second `Enter` or click. What
+you open is counted on this computer only, to put it first; the counts can be erased or
+turned off.
 
 At startup, it stays minimized in the hidden icons; uncheck the option to have a
 compact bar show up. The search covers names, in Desktop, Documents, Downloads,
-Pictures, Music and Videos, or in the folders you specify. It does not cover the whole
-disk the way Everything does.
+Pictures, Music and Videos, or in the folders you specify. On Windows,
+when [Everything](https://www.voidtools.com/) by voidtools is running, the files of the whole
+computer are added under these results. After `/`, its own syntax works too
+(`/ext:pdf invoice`).
 
 ## "Disk space" module
 
@@ -185,8 +244,8 @@ Settings open from the notification area icon and are saved in
 ## Linux
 
 First version, for testers: Ubuntu 22.04 and later (and close relatives), as a `.deb`
-package or an AppImage. Clipboard, launcher, disk space and memory; **no keyboard
-modules yet**. Under Wayland, several features are reduced and the window says so. See
+package or an AppImage. All the modules are there, but **none has been tried on a real
+desktop yet**. Under Wayland, several features are reduced and the window says so. See
 the [testers' guide](docs/linux-testing.md).
 
 ## Known limitations
@@ -194,8 +253,6 @@ the [testers' guide](docs/linux-testing.md).
 - Letters that have variants no longer repeat when held down.
 - No effect in windows running as administrator (a Windows restriction).
 - Turn off PowerToys "Quick Accent" to avoid duplicates.
-- Microsoft Store applications without a Start menu shortcut do not appear in the
-  launcher.
 - The installer is not signed yet: Windows may warn at launch.
 
 ## Installing from source
@@ -212,7 +269,8 @@ pnpm install
 pnpm tauri dev
 ```
 
-Development builds have their own settings (`com.little-box.app.dev`).
+Development builds have their own settings (`com.little-box.app.dev`). They leave the
+accents to the installed little-box while it runs: quit it to try them.
 
 Windows installer (per user, no administrator rights), produced in
 `src-tauri/target/release/bundle/nsis`:
@@ -291,5 +349,5 @@ configuration.
 
 ## Roadmap
 
-Windows installer in the application's style and a signed release, keyboard modules on
-Linux, taskbar improvements. See also [docs/module-plan.md](docs/module-plan.md).
+Windows installer in the application's style and a signed release, trials on real Linux
+desktops, taskbar improvements. See also [docs/module-plan.md](docs/module-plan.md).

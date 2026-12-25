@@ -15,7 +15,7 @@ use crate::{config_store, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date (ddmmyy).
-const VERSION_LABEL: &str = "1.4.0.201226";
+const VERSION_LABEL: &str = "1.0.0.251226";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -40,6 +40,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl AppState {
     pub fn load(path: PathBuf) -> Self {
         let mut config = config_store::load(&path);
+        lb_core::snippets::set_language(i18n::language(&config));
         let keyboard = Keyboard::start(config.clone());
         if let (Ok(keyboard), Some(samples)) = (&keyboard, config_store::load_sound(&path)) {
             keyboard.set_custom_sound(samples);
@@ -84,6 +85,7 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     if state.awake.apply(&config.hot_coffee).is_err() {
         config.hot_coffee.enabled = false;
     }
+    lb_core::snippets::set_language(i18n::language(&config));
     *lock(&state.config) = config.clone();
     if let Ok(keyboard) = &state.keyboard {
         keyboard.set_config(config.clone());
@@ -118,20 +120,42 @@ pub fn change(app: &AppHandle, change: impl FnOnce(&mut Config)) {
 
 /// Opens the window, or brings it back to the front.
 pub fn open(app: &AppHandle) {
+    open_page(app, "");
+}
+
+/// Same, on the page of a module.
+pub fn open_page(app: &AppHandle, page: &str) {
+    // Only the name of a page: it goes into an address.
+    let page: String = page
+        .chars()
+        .filter(char::is_ascii_lowercase)
+        .take(20)
+        .collect();
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
         let _ = window.set_focus();
+        if !page.is_empty() {
+            let _ = window.emit_to(WINDOW, "open-page", page);
+        }
         return;
     }
     // Creating the window from an event handler can freeze Windows.
     let app = app.clone();
     std::thread::spawn(move || {
         let config = app.state::<AppState>().config();
-        let built = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App("index.html".into()))
+        let address = if page.is_empty() {
+            "index.html".to_string()
+        } else {
+            format!("index.html?page={page}")
+        };
+        let built = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App(address.into()))
             .title(i18n::strings(&config).title)
             .theme(window_theme(config.general.theme))
             .inner_size(1060.0, 720.0)
             .min_inner_size(380.0, 420.0)
+            // The page draws its own title bar (src/titlebar.ts).
+            .decorations(false)
+            .shadow(true)
             .center()
             .build();
         if let Err(error) = built {

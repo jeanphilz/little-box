@@ -14,6 +14,8 @@ pub struct DesktopEntry {
     pub hidden: bool,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
+    /// `Categories`, as written: "GTK;Game;".
+    pub categories: String,
 }
 
 impl DesktopEntry {
@@ -111,6 +113,7 @@ pub fn parse_desktop_entry(text: &str, locale: &str) -> Option<DesktopEntry> {
             "Hidden" if value == "true" => return None,
             "OnlyShowIn" => entry.only_show_in = list(),
             "NotShowIn" => entry.not_show_in = list(),
+            "Categories" => entry.categories = value.to_string(),
             _ => {
                 let Some(rest) = key.strip_prefix("Name") else {
                     continue;

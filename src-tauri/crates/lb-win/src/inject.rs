@@ -1,11 +1,12 @@
-//! Keystrokes sent by little-box: letter replacement and remapping.
+//! Keystrokes sent by little-box: letter replacement, remapping and snippets.
 
 use lb_core::keys;
 use lb_core::remap::Stroke;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MapVirtualKeyW,
-    SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_NUMLOCK, VK_PAUSE, VK_V,
+    SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_LCONTROL, VK_LEFT, VK_LSHIFT, VK_NUMLOCK,
+    VK_PAUSE, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_TAB, VK_V,
 };
 
 /// Marks our letter replacements so that the hook ignores them.
@@ -56,6 +57,82 @@ pub fn replace_last_char(ch: char) {
         ));
     }
     send(&inputs);
+}
+
+/// Shift given back after a text. The hook drops it if the user has let go of the
+/// key meanwhile: it would stay down.
+pub const SHIFT_MAGIC: usize = 0x4C42_5348;
+
+/// Inputs sent at once: beyond, some programs lose characters.
+const BATCH: usize = 400;
+
+/// Erases `erase` characters, types `text`, then moves the caret `left` times.
+pub fn type_text(erase: usize, text: &str, left: usize, plain_enter: bool) {
+    let none = KEYBD_EVENT_FLAGS(0);
+    let scan = |vk: VIRTUAL_KEY| unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) } as u16;
+    let tap = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| {
+        [
+            key(vk, scan(vk), flags, MAGIC),
+            key(vk, scan(vk), flags | KEYEVENTF_KEYUP, MAGIC),
+        ]
+    };
+    let mut inputs = Vec::new();
+    // Keys still held by the user would turn ours into shortcuts.
+    let shifts: Vec<VIRTUAL_KEY> = [VK_LSHIFT, VK_RSHIFT]
+        .into_iter()
+        .filter(|&vk| crate::layout::is_down(vk))
+        .collect();
+    for &vk in &shifts {
+        inputs.push(key(vk, scan(vk), KEYEVENTF_KEYUP, MAGIC));
+    }
+    if crate::layout::is_down(VK_RMENU) {
+        inputs.push(key(
+            VK_RMENU,
+            scan(VK_RMENU),
+            KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY,
+            MAGIC,
+        ));
+        inputs.push(key(VK_LCONTROL, scan(VK_LCONTROL), KEYEVENTF_KEYUP, MAGIC));
+    }
+    for _ in 0..erase {
+        inputs.extend(tap(VK_BACK, none));
+    }
+    let mut units = [0u16; 2];
+    for ch in text.chars() {
+        match ch {
+            '\n' if plain_enter => inputs.extend(tap(VK_RETURN, none)),
+            '\n' => {
+                inputs.push(key(VK_LSHIFT, scan(VK_LSHIFT), none, MAGIC));
+                inputs.extend(tap(VK_RETURN, none));
+                inputs.push(key(VK_LSHIFT, scan(VK_LSHIFT), KEYEVENTF_KEYUP, MAGIC));
+            }
+            '\t' => inputs.extend(tap(VK_TAB, none)),
+            _ => {
+                for &unit in ch.encode_utf16(&mut units).iter() {
+                    inputs.push(key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE, MAGIC));
+                    inputs.push(key(
+                        VIRTUAL_KEY(0),
+                        unit,
+                        KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                        MAGIC,
+                    ));
+                }
+            }
+        }
+    }
+    for _ in 0..left {
+        inputs.extend(tap(VK_LEFT, KEYEVENTF_EXTENDEDKEY));
+    }
+    // Shift comes back, in case it is held for the next letter.
+    for &vk in &shifts {
+        inputs.push(key(vk, scan(vk), none, SHIFT_MAGIC));
+    }
+    for (index, batch) in inputs.chunks(BATCH).enumerate() {
+        if index > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+        send(batch);
+    }
 }
 
 fn stroke_input(stroke: Stroke) -> INPUT {

@@ -1,10 +1,11 @@
 //! Hook thread: receives keyboard and mouse input and dispatches each key, in
 //! this order: sounds, keyboard test, remapping, key display, shortcuts,
-//! accents.
+//! accents, text expander.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -15,6 +16,7 @@ use lb_core::keydisplay::{KeyDisplay, Press};
 use lb_core::keys;
 use lb_core::remap::{Remapper, Stroke};
 use lb_core::shortcut::{Combo, Match, Matcher, Modifiers};
+use lb_core::snippets::{self, Expander, Hit};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -32,7 +34,8 @@ use windows::core::Result;
 use crate::audio::Player;
 use crate::overlay::{Look, OverlayHandle};
 use crate::popup::{self, PopupEvent, PopupHandle, Style};
-use crate::{foreground, inject, layout};
+use crate::session::local_time;
+use crate::{desktop, foreground, inject, layout};
 
 const WM_APP_CONFIG: u32 = WM_APP + 1;
 const WM_APP_CLICK: u32 = WM_APP + 2;
@@ -41,12 +44,16 @@ const WM_APP_HOVER: u32 = WM_APP + 4;
 const WM_APP_CAPTURE: u32 = WM_APP + 5;
 const WM_APP_REPORT: u32 = WM_APP + 6;
 const WM_APP_SHORTCUTS: u32 = WM_APP + 7;
+const WM_APP_EXPAND: u32 = WM_APP + 8;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
     /// Also process keystrokes injected by other programs. Reserved for automated
     /// tests.
     pub accept_injected: bool,
+    /// Development build: leaves the accents to the installed little-box while it
+    /// runs.
+    pub yield_accents: bool,
 }
 
 /// Key seen by the keyboard test.
@@ -158,6 +165,8 @@ struct Context {
     machine: AccentMachine,
     /// Accents enabled for the foreground window.
     accents_on: bool,
+    /// The installed little-box shows the accents instead.
+    yielding: bool,
     remapper: Remapper,
     player: Player,
     sound_on: bool,
@@ -172,6 +181,15 @@ struct Context {
     shortcut_window: isize,
     /// AltGr held down: Windows presents it as Ctrl + Alt.
     altgr: bool,
+    expander: Expander,
+    /// Text expander enabled for the foreground window.
+    snippets_on: bool,
+    /// The foreground window is ours: only its try-out field expands.
+    ours: bool,
+    /// The previous key is waiting for the next one ("^" then "e").
+    after_dead: bool,
+    /// Abbreviation to replace, outside the hook callback.
+    hit: Option<Hit>,
     display: KeyDisplay,
     /// Key display enabled for the foreground window.
     display_on: bool,
@@ -235,6 +253,7 @@ fn run(
             options,
             machine: new_machine(&config.accents),
             accents_on: false,
+            yielding: false,
             remapper: new_remapper(&config),
             player,
             sound_on: false,
@@ -245,6 +264,11 @@ fn run(
             shortcuts: Matcher::default(),
             shortcut_window: 0,
             altgr: false,
+            expander: new_expander(&config),
+            snippets_on: false,
+            ours: false,
+            after_dead: false,
+            hit: None,
             display: KeyDisplay::default(),
             display_on: false,
             overlay: None,
@@ -278,6 +302,7 @@ fn run(
             match message.message {
                 WM_TIMER => timer_elapsed(message.wParam.0),
                 WM_APP_EFFECTS => run_queued(),
+                WM_APP_EXPAND => expand(),
                 WM_APP_CLICK => {
                     let out = with_context(|c| c.machine.click(message.wParam.0));
                     apply(out.unwrap_or_default());
@@ -345,6 +370,8 @@ fn reconfigure(config: Config) {
         c.machine = new_machine(&config.accents);
         // Keys already held down keep their planned release.
         c.remapper.set_rules(remap_rules(&config));
+        c.expander = new_expander(&config);
+        c.hit = None;
         c.player.select(&config.sound.sound, config.sound.volume);
         let display_changed = c.config.key_display != config.key_display
             || c.config.general.theme != config.general.theme;
@@ -364,11 +391,30 @@ fn remap_rules(config: &Config) -> &[lb_core::config::RemapRule] {
     }
 }
 
+fn new_expander(config: &Config) -> Expander {
+    let mut expander = Expander::default();
+    let snippets = &config.snippets;
+    if snippets.enabled {
+        expander.set(&snippets.items, snippets.trigger, snippets.follow_case);
+    }
+    expander
+}
+
 fn new_remapper(config: &Config) -> Remapper {
     Remapper::new(remap_rules(config))
 }
 
 impl Context {
+    /// Whether the installed little-box shows the accents; said once each time.
+    fn yields(&mut self) -> bool {
+        let running = popup::installed_is_running();
+        if running && !self.yielding {
+            eprintln!("Accents: left to the installed little-box. Quit it to try them here.");
+        }
+        self.yielding = running;
+        running
+    }
+
     /// Installs, reinstalls or removes the keyboard hook depending on the active
     /// window. Reinstalling on every window change also repairs a hook that Windows
     /// may have silently removed (sleep, callback too slow).
@@ -378,7 +424,9 @@ impl Context {
         self.machine
             .retain_held(|vk| layout::is_down(VIRTUAL_KEY(vk as u16)));
         let accents = &self.config.accents;
-        self.accents_on = accents.enabled && !foreground::is_blocked(&accents.excluded_apps);
+        self.accents_on = accents.enabled
+            && !foreground::is_blocked(&accents.excluded_apps)
+            && !(self.options.yield_accents && self.yields());
         // Keyboard sounds are hidden for now (the page is commented out in index.html):
         // nothing plays, whatever an older configuration file says. To bring them back,
         // restore these two lines.
@@ -395,7 +443,14 @@ impl Context {
         if was_on && !self.display_on {
             self.hide_display();
         }
+        // Another window: what was typed before no longer counts.
+        self.expander.reset();
+        self.after_dead = false;
+        self.ours = foreground::is_ours();
+        self.snippets_on = !self.expander.is_empty()
+            && !foreground::is_blocked(&self.config.snippets.excluded_apps);
         let needed = self.accents_on
+            || self.snippets_on
             || self.sound_on
             || self.display_on
             || self.capture
@@ -557,6 +612,7 @@ fn apply(out: Output) {
     // The context must be released: injection goes back through our hook.
     if let Some(ch) = replacement {
         inject::replace_last_char(ch);
+        with_context(|c| c.expander.replace_last(ch));
     }
 }
 
@@ -593,16 +649,40 @@ fn timer_elapsed(id: usize) {
     }
 }
 
+/// Left and right Shift, as the user holds them. The state kept by Windows lags
+/// while this thread is typing; the hook sees every key in its order.
+static SHIFTS: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
+
+fn held_shift(vk: u32) -> Option<&'static AtomicBool> {
+    if vk == u32::from(VK_LSHIFT.0) {
+        Some(&SHIFTS[0])
+    } else if vk == u32::from(VK_RSHIFT.0) {
+        Some(&SHIFTS[1])
+    } else {
+        None
+    }
+}
+
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         let data = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         let message = wparam.0 as u32;
+        let shift = held_shift(data.vkCode);
+        if let Some(shift) = shift
+            && ![inject::MAGIC, inject::SHIFT_MAGIC].contains(&data.dwExtraInfo)
+        {
+            let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+            shift.store(pressed, Ordering::Relaxed);
+        }
         let swallow = match data.dwExtraInfo {
             inject::MAGIC => false,
+            inject::SHIFT_MAGIC => shift.is_some_and(|held| !held.load(Ordering::Relaxed)),
             // Our remapped key: the key display, shortcuts and accents see it.
             inject::REMAP_MAGIC => {
                 with_context(|c| c.show_key(data, message));
-                handle_shortcut(data, message) || handle_accents(data, message)
+                handle_shortcut(data, message)
+                    || handle_accents(data, message)
+                    || handle_snippets(data, message)
             }
             _ => handle_key(data, message),
         };
@@ -653,7 +733,11 @@ fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
             inject::send_strokes(&strokes);
             true
         }
-        Some(Decision::Accents) => handle_shortcut(data, message) || handle_accents(data, message),
+        Some(Decision::Accents) => {
+            handle_shortcut(data, message)
+                || handle_accents(data, message)
+                || handle_snippets(data, message)
+        }
         None => false,
     }
 }
@@ -799,6 +883,92 @@ fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         out.swallow
     })
     .unwrap_or(false)
+}
+
+/// Text expander. Returns true if the key completed an abbreviation: it is
+/// swallowed, and the text takes its place.
+fn handle_snippets(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
+    if !matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN) {
+        return false;
+    }
+    with_context(|c| {
+        if !c.snippets_on || (c.ours && !snippets::TRYING.load(Ordering::Relaxed)) {
+            return false;
+        }
+        let ours = data.dwExtraInfo == inject::REMAP_MAGIC;
+        if data.flags.contains(LLKHF_INJECTED) && !ours && !c.options.accept_injected {
+            // Another program is typing.
+            c.expander.reset();
+            return false;
+        }
+        if layout::clicked() {
+            c.expander.reset();
+        }
+        let ch = match layout::written(data.vkCode, data.scanCode) {
+            layout::Written::Nothing => return false,
+            layout::Written::Moved => {
+                c.expander.reset();
+                c.after_dead = false;
+                return false;
+            }
+            layout::Written::Dead => {
+                c.expander.reset();
+                c.after_dead = true;
+                return false;
+            }
+            layout::Written::Char(ch) => ch,
+        };
+        // Written with the accent of the previous key: not what we read.
+        if std::mem::take(&mut c.after_dead) {
+            return false;
+        }
+        if ch == '\u{8}' {
+            c.expander.backspace();
+            return false;
+        }
+        let Some(hit) = c.expander.typed(ch) else {
+            return false;
+        };
+        // The last letter must not open the accent popup over the new text.
+        let out = c.machine.cancel();
+        queue(c, out.effects);
+        c.hit = Some(hit);
+        post(c.thread_id, WM_APP_EXPAND, 0);
+        true
+    })
+    .unwrap_or(false)
+}
+
+/// Types the text of the abbreviation that was just completed.
+fn expand() {
+    let found = with_context(|c| {
+        let hit = c.hit.take()?;
+        let snippets = &c.config.snippets;
+        let text = snippets.items.get(hit.index)?.text.clone();
+        Some((hit, text, snippets.plain_enter))
+    })
+    .flatten();
+    let Some((hit, text, plain_enter)) = found else {
+        return;
+    };
+    let clipboard = snippets::wants_clipboard(&text)
+        .then(desktop::clipboard_text)
+        .flatten();
+    let expanded = snippets::expand(
+        &text,
+        hit.case,
+        local_time(),
+        snippets::current_date_pattern(),
+        clipboard.as_deref(),
+    );
+    // The context is released: these keystrokes go back through our hook.
+    inject::type_text(hit.erase, &expanded.text, expanded.left, plain_enter);
+    // A caret placed inside the text makes the delimiter pointless.
+    if let Some(delimiter) = hit.delimiter
+        && !expanded.has_cursor
+    {
+        inject::type_text(0, delimiter.encode_utf8(&mut [0; 4]), 0, true);
+    }
 }
 
 unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

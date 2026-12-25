@@ -17,6 +17,8 @@ pub struct Application {
     pub program: String,
     /// To be offered in the menus of this desktop.
     pub shown: bool,
+    /// Categories of the freedesktop menu: "GTK;Game;".
+    pub categories: String,
 }
 
 fn home() -> PathBuf {
@@ -96,6 +98,7 @@ pub fn applications() -> Vec<Application> {
                 shown: entry.shown_on(&desktops),
                 program: lb_core::memory::file_name(&entry.program),
                 name: entry.name,
+                categories: entry.categories,
                 path: path.to_string_lossy().into_owned(),
                 id,
             })

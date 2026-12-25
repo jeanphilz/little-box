@@ -107,3 +107,37 @@ pub(crate) fn launch(mut command: Command) -> bool {
         Err(_) => false,
     }
 }
+/// `lock`, `sleep`, `restart`, `shutdown`, `signout` or `trash`.
+pub fn session_command(id: &str) -> bool {
+    let user = env::var("USER").unwrap_or_default();
+    let (program, arguments): (&str, &[&str]) = match id {
+        "lock" => ("loginctl", &["lock-session"]),
+        "sleep" => ("systemctl", &["suspend"]),
+        "restart" => ("systemctl", &["reboot"]),
+        "shutdown" => ("systemctl", &["poweroff"]),
+        "signout" if !user.is_empty() => ("loginctl", &["terminate-user", &user]),
+        "trash" => ("gio", &["trash", "--empty"]),
+        _ => return false,
+    };
+    let mut command = Command::new(program);
+    command.args(arguments);
+    launch(command)
+}
+
+pub fn local_time() -> lb_core::snippets::Now {
+    // SAFETY: `localtime_r` only writes into the structure it is given.
+    let local = unsafe {
+        let time = libc::time(std::ptr::null_mut());
+        let mut local: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&time, &mut local);
+        local
+    };
+    lb_core::snippets::Now {
+        year: local.tm_year + 1900,
+        month: local.tm_mon as u32 + 1,
+        day: local.tm_mday as u32,
+        hour: local.tm_hour as u32,
+        minute: local.tm_min as u32,
+        second: local.tm_sec as u32,
+    }
+}

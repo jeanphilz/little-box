@@ -1,12 +1,17 @@
 //! Clipboard and launcher: history, shortcuts, windows and commands.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lb_core::clipboard::{History, Item};
 use lb_core::config::Config;
+use lb_core::media::Playing;
 use lb_core::picture;
+use lb_core::search;
 use lb_core::shortcut::Combo;
+use lb_core::snippets::{self, Case};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
@@ -14,7 +19,8 @@ use tauri::{
 };
 
 use crate::desktop::{self, Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut};
-use crate::index::{Entry, Index};
+use crate::habits::Habits;
+use crate::index::{AppEntry, Found, Index};
 use crate::pins;
 use crate::settings::AppState;
 
@@ -24,7 +30,13 @@ pub const LAUNCHER: &str = "launcher";
 const LAUNCHER_WIDTH: f64 = 640.0;
 /// Search bar alone, then with its results.
 const LAUNCHER_COMPACT: f64 = 64.0;
-const LAUNCHER_HEIGHT: f64 = 440.0;
+const LAUNCHER_HEIGHT: f64 = 500.0;
+/// Transparent margin around the launcher, where its shadow and its bounce are
+/// drawn (`--margin` in popup.css). Windows only.
+const LAUNCHER_MARGIN: f64 = 40.0;
+/// Results of each kind.
+const MAX_ENTRIES: usize = 8;
+const MAX_OTHERS: usize = 4;
 
 #[derive(Default)]
 pub struct Tools {
@@ -35,6 +47,12 @@ pub struct Tools {
     /// Window active when the shortcut was pressed, to paste into it.
     target: Mutex<isize>,
     index: Index,
+    habits: Habits,
+    /// The launcher is the bar shown at startup.
+    bar: AtomicBool,
+    /// Held while a window is looked for then created: two threads would create
+    /// it twice.
+    opening: Mutex<()>,
     /// Shortcuts that could not be taken.
     refused: Mutex<Vec<&'static str>>,
     /// Shortcuts that Windows keeps for itself and that the hook takes from it.
@@ -61,6 +79,7 @@ pub fn start(app: &AppHandle) {
         .inspect_err(|error| eprintln!("Shortcuts: {error}"))
         .ok();
     app.manage(Tools {
+        habits: Habits::load(&folder),
         folder,
         desktop,
         history: Mutex::new(History::restore(restored)),
@@ -70,7 +89,30 @@ pub fn start(app: &AppHandle) {
     configure(app, &config);
     if config.launcher.enabled && !config.launcher.minimized {
         show_bar(app);
+    } else {
+        warm_up(app, &config);
     }
+}
+
+/// Loads the hidden launcher in advance, if the settings ask for it.
+fn warm_up(app: &AppHandle, config: &Config) {
+    if !config.launcher.enabled || !config.launcher.keep_ready {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let Some(tools) = app.try_state::<Tools>() else {
+            return;
+        };
+        let _opening = lock(&tools.opening);
+        if app.get_webview_window(LAUNCHER).is_some() {
+            return;
+        }
+        refresh_index(&app, &tools);
+        if let Err(error) = open(&app, LAUNCHER, Mode::Warm) {
+            eprintln!("Launcher: {error}");
+        }
+    });
 }
 
 /// Search bar shown at startup: it stays until Escape or until a search result
@@ -81,7 +123,7 @@ fn show_bar(app: &AppHandle) {
         if let Some(tools) = app.try_state::<Tools>() {
             refresh_index(&app, &tools);
         }
-        if let Err(error) = open(&app, LAUNCHER, true) {
+        if let Err(error) = open(&app, LAUNCHER, Mode::Bar) {
             eprintln!("Launcher bar: {error}");
         }
     });
@@ -93,6 +135,16 @@ pub fn configure(app: &AppHandle, config: &Config) {
         return;
     };
     lock(&tools.history).trim(config.clipboard.max_items as usize);
+    // A launcher kept ready reads the settings each time it is shown; it only
+    // goes away with its option.
+    let kept = config.launcher.enabled && config.launcher.keep_ready;
+    if !kept
+        && let Some(window) = app.get_webview_window(LAUNCHER)
+        && !window.is_visible().unwrap_or(true)
+    {
+        let _ = window.destroy();
+    }
+    warm_up(app, config);
     let Some(desktop) = &tools.desktop else {
         return;
     };
@@ -214,12 +266,7 @@ pub fn request(app: &AppHandle, label: &'static str) {
         config.launcher.enabled
     };
     if enabled {
-        let target = if label == CLIPBOARD {
-            desktop::active_window()
-        } else {
-            0
-        };
-        toggle(app, label, target);
+        toggle(app, label, desktop::active_window());
     }
 }
 
@@ -229,9 +276,19 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
     let app = app.clone();
     // Creating a window from an event handler can freeze Windows.
     std::thread::spawn(move || {
+        let tools = app.try_state::<Tools>();
+        let _opening = tools.as_ref().map(|tools| lock(&tools.opening));
         if let Some(window) = app.get_webview_window(label) {
-            if window.is_focused().unwrap_or(true) {
-                let _ = window.destroy();
+            if !window.is_visible().unwrap_or(true) {
+                // Launcher kept ready: the page shows it once it is reset.
+                if let Some(tools) = app.try_state::<Tools>() {
+                    *lock(&tools.target) = target;
+                    refresh_index(&app, &tools);
+                }
+                let _ = place(&window, label);
+                let _ = window.emit_to(label, "launcher-open", ());
+            } else if window.is_focused().unwrap_or(true) {
+                close(&app, label);
             } else {
                 focus(&window);
             }
@@ -243,7 +300,7 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
                 refresh_index(&app, &tools);
             }
         }
-        if let Err(error) = open(&app, label, false) {
+        if let Err(error) = open(&app, label, Mode::Popup) {
             eprintln!("Window {label}: {error}");
         }
     });
@@ -270,14 +327,58 @@ fn focus(window: &WebviewWindow) {
     desktop::activate_window(&title(window.label()));
 }
 
-/// `bar`: startup bar, which stays open when it loses focus.
-fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
-    let mode = if bar { "&bar=1" } else { "" };
-    let url = WebviewUrl::App(format!("popup.html?view={label}{mode}").into());
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Closes when it loses focus.
+    Popup,
+    /// Startup bar, which stays open.
+    Bar,
+    /// Launcher loaded in advance: stays hidden until it is asked for.
+    Warm,
+}
+
+/// Margin around the launcher. The startup bar has none: it stays on screen, and
+/// a transparent margin would catch the clicks meant for what is below.
+fn margin(label: &str, bar: bool) -> f64 {
+    if cfg!(windows) && label == LAUNCHER && !bar {
+        LAUNCHER_MARGIN
+    } else {
+        0.0
+    }
+}
+
+fn is_bar(app: &AppHandle) -> bool {
+    app.try_state::<Tools>()
+        .is_some_and(|tools| tools.bar.load(Ordering::Relaxed))
+}
+
+fn open(app: &AppHandle, label: &'static str, mode: Mode) -> tauri::Result<()> {
+    let bar = mode == Mode::Bar;
+    if label == LAUNCHER
+        && let Some(tools) = app.try_state::<Tools>()
+    {
+        tools.bar.store(bar, Ordering::Relaxed);
+    }
+    let around = margin(label, bar);
+    let glass = around > 0.0;
+    let mut address = format!("popup.html?view={label}");
+    if bar {
+        address.push_str("&bar=1");
+    }
+    if glass {
+        address.push_str("&glass=1");
+    }
+    if mode == Mode::Warm {
+        address.push_str("&warm=1");
+    }
+    let url = WebviewUrl::App(address.into());
     let (init_w, init_h) = if label == CLIPBOARD {
         (380.0, 480.0)
     } else {
-        (LAUNCHER_WIDTH, LAUNCHER_COMPACT)
+        (
+            LAUNCHER_WIDTH + 2.0 * around,
+            LAUNCHER_COMPACT + 2.0 * around,
+        )
     };
     let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title(title(label))
@@ -289,13 +390,14 @@ fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
         // to float it automatically). Launcher stays resizable on Linux so
         // programmatic height updates work, bounded to its min/max height.
         .resizable(cfg!(target_os = "linux") && label == LAUNCHER)
-        .shadow(true)
+        .shadow(!glass)
+        .transparent(glass)
         // Shown by the page once ready: no white flash.
         .visible(false);
     if label == LAUNCHER {
         builder = builder
-            .min_inner_size(LAUNCHER_WIDTH, LAUNCHER_COMPACT)
-            .max_inner_size(LAUNCHER_WIDTH, LAUNCHER_HEIGHT);
+            .min_inner_size(init_w, init_h)
+            .max_inner_size(init_w, LAUNCHER_HEIGHT + 2.0 * around);
     }
     let window = builder.build()?;
     let _ = place(&window, label)?;
@@ -305,7 +407,7 @@ fn open(app: &AppHandle, label: &'static str, bar: bool) -> tauri::Result<()> {
             && matches!(event, WindowEvent::Focused(false))
             && handle.is_visible().unwrap_or(false)
         {
-            let _ = handle.destroy();
+            close(handle.app_handle(), label);
         }
     });
     Ok(())
@@ -316,6 +418,7 @@ fn popup_geometry(
     label: &str,
     area: (i32, i32, i32, i32, i32, i32),
     scale: f64,
+    margin: f64,
 ) -> (i32, i32, u32, u32) {
     let (x, y, left, top, right, bottom) = area;
     let (width, height) = if label == CLIPBOARD {
@@ -342,6 +445,9 @@ fn popup_geometry(
     } else {
         height
     };
+    let around = (margin * scale) as i32;
+    let (x, y) = (x - around, y - around);
+    let (width, height) = (width + 2 * around, height + 2 * around);
     (x, y, width as u32, height as u32)
 }
 
@@ -352,14 +458,27 @@ fn place(window: &WebviewWindow, label: &str) -> tauri::Result<(i32, i32, u32, u
     // Move to the right screen first, to know its scale.
     window.set_position(PhysicalPosition::new(left, top))?;
     let scale = window.scale_factor()?;
-    let (x, y, width, height) = popup_geometry(label, area, scale);
+    let (x, y, width, height) = popup_geometry(
+        label,
+        area,
+        scale,
+        margin(label, is_bar(window.app_handle())),
+    );
     window.set_size(PhysicalSize::new(width, height))?;
     window.set_position(PhysicalPosition::new(x, y))?;
     Ok((x, y, width, height))
 }
 
+/// Closes a floating window; the launcher is only hidden if it is kept ready.
 fn close(app: &AppHandle, label: &str) {
-    if let Some(window) = app.get_webview_window(label) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let launcher = app.state::<AppState>().config().launcher;
+    if label == LAUNCHER && launcher.enabled && launcher.keep_ready && !is_bar(app) {
+        let _ = window.hide();
+        let _ = window.emit_to(LAUNCHER, "launcher-closed", ());
+    } else {
         let _ = window.destroy();
     }
 }
@@ -384,8 +503,9 @@ pub fn popup_state(state: State<'_, AppState>) -> PopupState {
 #[tauri::command]
 pub fn launcher_resize(window: WebviewWindow, height: f64) {
     if window.label() == LAUNCHER && height.is_finite() {
-        let height = height.clamp(LAUNCHER_COMPACT, LAUNCHER_HEIGHT);
-        let _ = window.set_size(LogicalSize::new(LAUNCHER_WIDTH, height));
+        let around = 2.0 * margin(LAUNCHER, is_bar(window.app_handle()));
+        let height = height.clamp(LAUNCHER_COMPACT + around, LAUNCHER_HEIGHT + around);
+        let _ = window.set_size(LogicalSize::new(LAUNCHER_WIDTH + around, height));
     }
 }
 
@@ -396,7 +516,7 @@ pub fn popup_ready(window: WebviewWindow) {
     if desktop::is_wayland() {
         let area = desktop::cursor_area();
         // On Wayland, compositor coordinates (hyprctl/swaymsg) are already in logical pixels.
-        let (x, y, width, height) = popup_geometry(window.label(), area, 1.0);
+        let (x, y, width, height) = popup_geometry(window.label(), area, 1.0, 0.0);
         let _ = window.set_focus();
         desktop::configure_wayland_popup(&title(window.label()), x, y, width, height);
         return;
@@ -406,7 +526,7 @@ pub fn popup_ready(window: WebviewWindow) {
 
 #[tauri::command]
 pub fn popup_close(window: WebviewWindow) {
-    let _ = window.destroy();
+    close(window.app_handle(), window.label());
 }
 
 #[tauri::command]
@@ -441,6 +561,8 @@ pub async fn clip_paste(app: AppHandle, id: u64) -> Result<(), String> {
     // The window must still have focus to give it back to the previous one.
     desktop::paste_into(target);
     close(&app, CLIPBOARD);
+    // The launcher searches the history too.
+    close(&app, LAUNCHER);
     Ok(())
 }
 
@@ -475,21 +597,510 @@ pub fn clip_clear(tools: State<'_, Tools>) -> Vec<Item> {
     clip_list(tools)
 }
 
+/// Text found in the history or among the snippets.
 #[derive(Serialize)]
+pub struct Text {
+    /// History id, or position of the snippet.
+    id: u64,
+    title: String,
+    detail: String,
+    score: i32,
+}
+
+#[derive(Serialize)]
+pub struct Window {
+    id: isize,
+    title: String,
+    path: String,
+    score: i32,
+}
+
+#[derive(Default, Serialize)]
 pub struct Results {
     calculation: Option<String>,
-    entries: Vec<Entry>,
+    entries: Vec<Found>,
+    windows: Vec<Window>,
+    clips: Vec<Text>,
+    snippets: Vec<Text>,
     indexing: bool,
 }
 
+/// Beginning of a text, on one line.
+fn one_line(text: &str) -> String {
+    let start: String = text.chars().take(300).collect();
+    let line = start.split_whitespace().collect::<Vec<_>>().join(" ");
+    line.chars().take(120).collect()
+}
+
+/// Best first, and no more than `limit`.
+fn keep_best<T>(mut list: Vec<T>, limit: usize, score: impl Fn(&T) -> i32) -> Vec<T> {
+    list.sort_by_key(|item| std::cmp::Reverse(score(item)));
+    list.truncate(limit);
+    list
+}
+
+fn search_windows(tools: &Tools, terms: &[String], limit: usize) -> Vec<Window> {
+    let open = desktop::open_windows();
+    tools
+        .index
+        .allow(open.iter().map(|window| window.path.clone()));
+    let found = open
+        .into_iter()
+        .filter_map(|window| {
+            let program = window.path.rsplit('\\').next().unwrap_or_default();
+            let name = search::fold(&format!("{} {program}", window.title));
+            let score = search::score(&name, terms, search::Reach::Close)?;
+            Some(Window {
+                id: window.id,
+                title: window.title,
+                path: window.path,
+                score,
+            })
+        })
+        .collect();
+    keep_best(found, limit, |window: &Window| window.score)
+}
+
+fn search_clips(tools: &Tools, terms: &[String], limit: usize) -> Vec<Text> {
+    lock(&tools.history)
+        .items()
+        .iter()
+        .filter(|item| !item.text.is_empty() && item.image.is_none())
+        .filter_map(|item| {
+            // The beginning is enough: some items are very long.
+            let start: String = item.text.chars().take(2_000).collect();
+            let score = search::score(&search::fold(&start), terms, search::Reach::Exact)?;
+            Some(Text {
+                id: item.id,
+                title: one_line(&item.text),
+                detail: String::new(),
+                score,
+            })
+        })
+        // Most recent first, as in the history.
+        .take(limit)
+        .collect()
+}
+
+fn search_snippets(config: &Config, terms: &[String], limit: usize) -> Vec<Text> {
+    let found = config
+        .snippets
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(index, snippet)| {
+            let text = one_line(&snippet.text);
+            let all = format!("{} {} {text}", snippet.abbreviation, snippet.label);
+            Some(Text {
+                id: index as u64,
+                title: if snippet.label.is_empty() {
+                    text.clone()
+                } else {
+                    snippet.label.clone()
+                },
+                detail: format!("{}  →  {text}", snippet.abbreviation),
+                score: search::score(&search::fold(&all), terms, search::Reach::Close)?,
+            })
+        })
+        .collect();
+    keep_best(found, limit, |snippet: &Text| snippet.score)
+}
+
+/// `scope`: only this kind of result (`files`, `windows`, `clipboard`,
+/// `snippets`, `calculator`), with more of them. An empty search in a scope
+/// lists what there is.
 #[tauri::command]
-pub async fn launcher_search(app: AppHandle, query: String) -> Results {
+pub async fn launcher_search(app: AppHandle, query: String, scope: Option<String>) -> Results {
     let tools = app.state::<Tools>();
+    let config = app.state::<AppState>().config();
+    let scope = scope.as_deref();
+    let wanted = |plugin: &str| match scope {
+        Some(scope) => scope == plugin,
+        None => !config
+            .launcher
+            .disabled_plugins
+            .iter()
+            .any(|id| id == plugin),
+    };
+    let terms = search::terms(&query);
+    if terms.is_empty() && scope.is_none() {
+        return Results::default();
+    }
+    let (most, others) = if scope.is_some() {
+        (30, 30)
+    } else {
+        (MAX_ENTRIES, MAX_OTHERS)
+    };
+    let habits: HashMap<String, i32> = if config.launcher.learn {
+        tools.habits.bonus()
+    } else {
+        HashMap::new()
+    };
     Results {
-        calculation: lb_core::calc::evaluate(&query),
-        entries: tools.index.search(&query, 8),
+        calculation: wanted("calculator")
+            .then(|| lb_core::calc::evaluate(&query))
+            .flatten(),
+        entries: if wanted("files") {
+            tools.index.search(&query, most, |path| {
+                habits.get(path).copied().unwrap_or_default()
+            })
+        } else {
+            Vec::new()
+        },
+        windows: if wanted("windows") {
+            search_windows(&tools, &terms, others)
+        } else {
+            Vec::new()
+        },
+        clips: if wanted("clipboard") && config.clipboard.enabled {
+            search_clips(&tools, &terms, others)
+        } else {
+            Vec::new()
+        },
+        snippets: if wanted("snippets") {
+            search_snippets(&config, &terms, others)
+        } else {
+            Vec::new()
+        },
         indexing: tools.index.is_building(),
     }
+}
+
+/// Files of the whole computer, given by Everything. Asked by the page after the
+/// other results: going through every name takes a moment.
+#[tauri::command]
+pub async fn launcher_everything(app: AppHandle, query: String, scoped: bool) -> Vec<Found> {
+    let launcher = app.state::<AppState>().config().launcher;
+    let wanted = launcher.everything
+        && (scoped || !launcher.disabled_plugins.iter().any(|id| id == "files"));
+    if !wanted {
+        return Vec::new();
+    }
+    tauri::async_runtime::spawn_blocking(move || everything(&query, scoped))
+        .await
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn everything(query: &str, scoped: bool) -> Vec<Found> {
+    use lb_core::everything::{is_noise, is_syntax, query as quoted};
+
+    const PATIENCE: std::time::Duration = std::time::Duration::from_millis(1500);
+    let found = |file: desktop::FoundFile, score| {
+        let name = file.path.rsplit('\\').next().unwrap_or_default();
+        Found {
+            kind: if file.folder { "folder" } else { "file" },
+            // A disk has nothing after its last "\".
+            name: if name.is_empty() { &file.path } else { name }.to_string(),
+            score,
+            path: file.path,
+        }
+    };
+    if scoped && is_syntax(query) {
+        // Its own syntax: its own order.
+        return desktop::everything_search(query.trim(), 50, PATIENCE)
+            .into_iter()
+            .zip((0..).map(|rank| 500 - rank))
+            .map(|(file, score)| found(file, score))
+            .collect();
+    }
+    let Some(asked) = quoted(query) else {
+        return Vec::new();
+    };
+    let terms = search::terms(query);
+    let list = desktop::everything_search(&asked, 3000, PATIENCE)
+        .into_iter()
+        .filter(|file| scoped || !is_noise(&file.path))
+        .filter_map(|file| {
+            let name = search::fold(file.path.rsplit('\\').next().unwrap_or_default());
+            let score = search::score_file(&name, &file.path, &terms)?;
+            Some(found(file, score))
+        })
+        .collect();
+    if scoped {
+        return keep_best(list, 30, |file: &Found| file.score);
+    }
+    // The same name everywhere ("README.md") would hide the rest.
+    let mut names: HashMap<String, usize> = HashMap::new();
+    let mut best = keep_best(list, usize::MAX, |file: &Found| file.score);
+    best.retain(|file| {
+        let seen = names.entry(file.name.to_lowercase()).or_default();
+        *seen += 1;
+        *seen <= 3
+    });
+    best.truncate(MAX_ENTRIES);
+    best
+}
+
+#[cfg(target_os = "linux")]
+fn everything(_query: &str, _scoped: bool) -> Vec<Found> {
+    Vec::new()
+}
+
+/// Everything runs: the settings say so.
+#[tauri::command]
+pub fn everything_found() -> bool {
+    #[cfg(windows)]
+    return desktop::everything_runs();
+    #[cfg(target_os = "linux")]
+    false
+}
+
+#[derive(Serialize)]
+pub struct Place {
+    /// Known folder, whose name the page translates.
+    id: &'static str,
+    path: PathBuf,
+}
+
+/// What the bar offers before anything is typed.
+#[derive(Serialize)]
+pub struct Home {
+    folders: Vec<Place>,
+    /// Applications opened the most, then others to fill the row.
+    apps: Vec<AppEntry>,
+}
+
+/// Applications on the first screen of the launcher.
+const HOME_APPS: usize = 5;
+
+#[tauri::command]
+pub async fn launcher_home(app: AppHandle) -> Home {
+    let tools = app.state::<Tools>();
+    let known = app.path();
+    let folders = [
+        ("desktop", known.desktop_dir()),
+        ("documents", known.document_dir()),
+        ("downloads", known.download_dir()),
+        ("pictures", known.picture_dir()),
+        ("music", known.audio_dir()),
+        ("videos", known.video_dir()),
+    ]
+    .into_iter()
+    .filter_map(|(id, path)| {
+        let path = path.ok().filter(|path| path.is_dir())?;
+        Some(Place { id, path })
+    })
+    .collect();
+    let mut all = tools.index.apps();
+    let often = if app.state::<AppState>().config().launcher.learn {
+        tools.habits.favourites(50)
+    } else {
+        Vec::new()
+    };
+    // Without habits yet: the applications that everyone knows.
+    all.sort_by_key(|entry| {
+        let used = often.iter().position(|path| *path == entry.path);
+        (used.unwrap_or(usize::MAX), lb_core::apps::rank(&entry.name))
+    });
+    all.truncate(HOME_APPS);
+    Home { folders, apps: all }
+}
+
+/// Every application with its group.
+#[tauri::command]
+pub async fn launcher_apps(app: AppHandle) -> Vec<AppEntry> {
+    app.state::<Tools>().index.apps()
+}
+
+/// One question at a time to the players: a program that does not answer must
+/// not pile up threads, since the page asks every second.
+static PLAYERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Runs `ask` outside of the interface, or fails if another one still runs.
+async fn with_players<T: Send + 'static>(
+    ask: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _one = match PLAYERS.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(guard)) => guard.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err("busy".to_string()),
+        };
+        Ok(ask())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Music or video being played, for the home screen of the launcher.
+#[tauri::command]
+pub async fn media_now(app: AppHandle, last: Option<String>) -> Result<Option<Playing>, String> {
+    if !app.state::<AppState>().config().launcher.media {
+        return Ok(None);
+    }
+    with_players(move || desktop::now_playing(last.as_deref())).await
+}
+
+/// Its picture, or the icon of the program that plays it. Empty without either.
+#[tauri::command]
+pub async fn media_picture(
+    source: String,
+    icon: Option<String>,
+    cover: bool,
+) -> Result<ipc::Response, String> {
+    with_players(move || {
+        let picture = if cover {
+            desktop::media_cover(&source)
+        } else {
+            icon.and_then(|path| desktop::application_icon(&path))
+        };
+        ipc::Response::new(picture.unwrap_or_default())
+    })
+    .await
+}
+
+/// "previous", "toggle" or "next".
+#[tauri::command]
+pub async fn media_command(source: String, command: String) -> bool {
+    let Some(command) = lb_core::media::Command::parse(&command) else {
+        return false;
+    };
+    let send = move || desktop::media_command(&source, command);
+    let sent = tauri::async_runtime::spawn_blocking(send).await;
+    sent.unwrap_or(false)
+}
+
+/// Shows the program that plays: its open window, else the program itself.
+#[tauri::command]
+pub async fn media_open(
+    handle: AppHandle,
+    source: String,
+    app: String,
+    title: String,
+    icon: Option<String>,
+) -> bool {
+    let open = move || {
+        #[cfg(target_os = "linux")]
+        if desktop::media_raise(&source) {
+            return true;
+        }
+        let window = desktop::open_windows()
+            .into_iter()
+            .map(|window| {
+                let file = window.path.rsplit('\\').next().unwrap_or_default();
+                let program = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+                let rank =
+                    lb_core::media::window_rank(&window.title, program, &source, &app, &title);
+                (rank, window.id)
+            })
+            .filter(|(rank, _)| *rank > 0)
+            // The first of the best: the most recently used one.
+            .reduce(|best, other| if other.0 > best.0 { other } else { best });
+        match (window, icon) {
+            (Some((_, id)), _) => desktop::focus_window(id),
+            (None, Some(entry)) => desktop::open_target(&entry),
+            _ => false,
+        }
+    };
+    let done = tauri::async_runtime::spawn_blocking(open).await;
+    // After: only the program in front may choose the next one.
+    close(&handle, LAUNCHER);
+    done.unwrap_or(false)
+}
+
+/// Goes to this position, in milliseconds.
+#[tauri::command]
+pub async fn media_seek(source: String, position: u64) -> bool {
+    let send = move || desktop::media_seek(&source, position);
+    let sent = tauri::async_runtime::spawn_blocking(send).await;
+    sent.unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn launcher_forget(tools: State<'_, Tools>) {
+    tools.habits.forget();
+}
+
+/// Brings an open window to the front.
+#[tauri::command]
+pub fn launcher_window(app: AppHandle, id: isize) -> bool {
+    // Before closing: only the program in front may choose the next one.
+    let done = desktop::focus_window(id);
+    close(&app, LAUNCHER);
+    done
+}
+
+/// Lock, sleep, restart… The page asks to confirm those that lose something.
+#[tauri::command]
+pub fn launcher_session(app: AppHandle, id: String) -> bool {
+    close(&app, LAUNCHER);
+    desktop::session_command(&id)
+}
+
+/// Opens the settings on a page.
+#[tauri::command]
+pub fn launcher_page(app: AppHandle, page: String) {
+    close(&app, LAUNCHER);
+    crate::settings::open_page(&app, &page);
+}
+
+/// Switches a module on or off.
+#[tauri::command]
+pub async fn launcher_module(app: AppHandle, module: String) -> Result<(), String> {
+    close(&app, LAUNCHER);
+    let flip = |value: &mut bool| *value = !*value;
+    crate::settings::change(&app, |config| match module.as_str() {
+        "accents" => flip(&mut config.accents.enabled),
+        "remap" => flip(&mut config.remap.enabled),
+        "keydisplay" => flip(&mut config.key_display.enabled),
+        "snippets" => flip(&mut config.snippets.enabled),
+        "hotcoffee" => flip(&mut config.hot_coffee.enabled),
+        _ => {}
+    });
+    Ok(())
+}
+
+/// Pastes a text into the previous window.
+fn paste_text(app: &AppHandle, text: &str) -> Result<(), String> {
+    let tools = app.state::<Tools>();
+    let target = *lock(&tools.target);
+    let desktop = tools.desktop.as_ref().ok_or("unavailable")?;
+    if !desktop.copy(Content::Text(text)) {
+        return Err("clipboard busy".into());
+    }
+    desktop::paste_into(target);
+    close(app, LAUNCHER);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn launcher_paste(app: AppHandle, text: String) -> Result<(), String> {
+    paste_text(&app, &text)
+}
+
+/// Text of a snippet, its date and clipboard filled in.
+fn expanded(text: &str) -> String {
+    let clipboard = snippets::wants_clipboard(text)
+        .then(desktop::clipboard_text)
+        .flatten();
+    snippets::expand(
+        text,
+        Case::AsWritten,
+        desktop::local_time(),
+        snippets::current_date_pattern(),
+        clipboard.as_deref(),
+    )
+    .text
+}
+
+#[tauri::command]
+pub async fn launcher_snippet(app: AppHandle, id: usize) -> Result<(), String> {
+    let items = app.state::<AppState>().config().snippets.items;
+    let snippet = items.get(id).ok_or("missing")?;
+    paste_text(&app, &expanded(&snippet.text))
+}
+
+/// What a snippet will type, for the settings page.
+#[tauri::command]
+pub async fn snippet_preview(text: String) -> String {
+    expanded(&text)
+}
+
+/// The try-out field of the settings page has the focus, or lost it.
+#[tauri::command]
+pub fn snippet_trying(active: bool) {
+    snippets::TRYING.store(active, Ordering::Relaxed);
 }
 
 /// Icon of an application row: PNG (Windows) or PNG/SVG file (Linux).
@@ -507,12 +1118,39 @@ pub async fn launcher_icon(app: AppHandle, path: String) -> Result<ipc::Response
 }
 
 #[tauri::command]
-pub fn launcher_open(app: AppHandle, path: String, reveal: bool) -> bool {
+pub async fn launcher_open(app: AppHandle, path: String, reveal: bool) -> bool {
     let done = if reveal {
         desktop::reveal(&path)
     } else {
         desktop::open_target(&path)
     };
+    close(&app, LAUNCHER);
+    if done && !reveal && app.state::<AppState>().config().launcher.learn {
+        app.state::<Tools>().habits.record(&path);
+    }
+    done
+}
+
+/// Opens a web address (or a Windows settings page) typed or built by the page.
+#[tauri::command]
+pub async fn launcher_address(app: AppHandle, address: String) -> bool {
+    let allowed = ["https://", "http://", "ms-settings:"];
+    let done =
+        allowed.iter().any(|start| address.starts_with(start)) && desktop::open_target(&address);
+    close(&app, LAUNCHER);
+    done
+}
+
+/// Searches a site of the quick links.
+#[tauri::command]
+pub async fn launcher_link(app: AppHandle, keyword: String, query: String) -> bool {
+    let links = app.state::<AppState>().config().launcher.links;
+    let done = links
+        .iter()
+        .find(|link| link.keyword == keyword)
+        .is_some_and(|link| {
+            desktop::open_target(&lb_core::websearch::url("custom", &link.url, &query))
+        });
     close(&app, LAUNCHER);
     done
 }
@@ -547,15 +1185,37 @@ mod tests {
     #[test]
     fn popup_geometry_clamps_clipboard_inside_work_area() {
         let area = (1900, 1050, 0, 32, 1920, 1080);
-        let (x, y, w, h) = popup_geometry(CLIPBOARD, area, 1.0);
+        let (x, y, w, h) = popup_geometry(CLIPBOARD, area, 1.0, 0.0);
         assert_eq!((w, h), (380, 480));
         assert_eq!((x, y), (1920 - 380, 1080 - 480));
     }
 
     #[test]
+    fn the_margin_does_not_move_the_launcher() {
+        let area = (100, 100, 0, 0, 1920, 1080);
+        let (x, y, w, h) = popup_geometry(LAUNCHER, area, 1.5, 0.0);
+        let around = (LAUNCHER_MARGIN * 1.5) as i32;
+        assert_eq!(
+            popup_geometry(LAUNCHER, area, 1.5, LAUNCHER_MARGIN),
+            (
+                x - around,
+                y - around,
+                w + 2 * around as u32,
+                h + 2 * around as u32
+            )
+        );
+    }
+
+    #[test]
+    fn long_texts_are_shown_on_one_line() {
+        assert_eq!(one_line("  a\n\n b\tc "), "a b c");
+        assert_eq!(one_line(&"x".repeat(500)).len(), 120);
+    }
+
+    #[test]
     fn popup_geometry_places_launcher_in_upper_third_at_compact_height() {
         let area = (100, 100, 0, 0, 1920, 1080);
-        let (x, y, w, h) = popup_geometry(LAUNCHER, area, 1.0);
+        let (x, y, w, h) = popup_geometry(LAUNCHER, area, 1.0, 0.0);
         assert_eq!(w, LAUNCHER_WIDTH as u32);
         assert_eq!(h, LAUNCHER_COMPACT as u32);
         assert_eq!(x, (1920 - LAUNCHER_WIDTH as i32) / 2);

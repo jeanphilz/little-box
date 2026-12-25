@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "drag",
+  "description": "Clipboard: moved by its header",
+  "windows": ["clipboard"],
+  "permissions": ["core:window:allow-start-dragging"]
+}

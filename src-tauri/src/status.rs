@@ -585,6 +585,8 @@ pub fn open(app: &AppHandle) {
             .min_inner_size(360.0, 420.0)
             .resizable(false)
             .always_on_top(true)
+            .decorations(false)
+            .shadow(true)
             .center()
             .build();
         if let Err(error) = built {

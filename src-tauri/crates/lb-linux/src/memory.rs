@@ -812,6 +812,7 @@ mod tests {
                 name: "Text Editor Settings".into(),
                 path: "/usr/share/applications/org.xfce.mousepad-settings.desktop".into(),
                 program: "mousepad".into(),
+                categories: String::new(),
                 shown: true,
             },
             Application {
@@ -819,6 +820,7 @@ mod tests {
                 name: "Mousepad".into(),
                 path: "/usr/share/applications/org.xfce.mousepad.desktop".into(),
                 program: "mousepad".into(),
+                categories: String::new(),
                 shown: true,
             },
         ];

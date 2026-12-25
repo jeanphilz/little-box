@@ -8,15 +8,23 @@ processor (x86-64).
 
 ## What it contains
 
-Clipboard, launcher, disk space and memory. **No keyboard modules yet** (accents,
-test, sounds, remapping).
+Clipboard, launcher, text expander, disk space, memory, and the keyboard modules (accents,
+test, remapping, key display).
+
+The keyboard modules and the text expander read the keys in one of two ways:
+
+- `/dev/input`, on X11 and Wayland, if your account may read it (often the `input` group).
+  Any program of that account can then read every key: only do it if you accept that.
+- otherwise X11 (XInput2), which on Wayland only sees programs running through XWayland.
+
+Typing back needs `xdotool` on X11 and `wtype` on Wayland. GNOME does not accept `wtype`.
 
 ## Install
 
 Debian package (recommended):
 
 ```sh
-sudo apt install ./little-box_1.4.0_amd64.deb
+sudo apt install ./little-box_1.0.0_amd64.deb
 ```
 
 Or the AppImage, without installing (requires `libfuse2`, or `libfuse2t64` on Ubuntu
@@ -24,8 +32,8 @@ Or the AppImage, without installing (requires `libfuse2`, or `libfuse2t64` on Ub
 
 ```sh
 sudo apt install libfuse2
-chmod +x little-box_1.4.0_amd64.AppImage
-./little-box_1.4.0_amd64.AppImage
+chmod +x little-box_1.0.0_amd64.AppImage
+./little-box_1.0.0_amd64.AppImage
 ```
 
 Start it from a terminal while testing: error messages show up there.
@@ -49,13 +57,14 @@ Ubuntu most often opens a `wayland` session. little-box does fewer things there:
 
 | | X11 | Wayland |
 |---|---|---|
-| Shortcuts | taken by little-box | to be created in the system settings |
-| Pasting from history | automatic | `Ctrl+V` by hand |
-| Clipboard history | complete | some copies may be missing |
-| Closing an application (Memory) | yes | no |
-| Memory profile from the icon | yes | no, from the window |
+| Shortcuts | taken by little-box | through the desktop portal, or created in the system settings |
+| Pasting from history | automatic | automatic with `wtype` or `ydotool`, otherwise `Ctrl+V` by hand |
+| Clipboard history | complete | complete with `wl-clipboard`, otherwise some copies may be missing |
+| Text expander | yes | with `wtype`, not on GNOME |
+| Open windows in the launcher | yes | no |
+| Closing an application (Memory) | yes | Hyprland and Sway only |
 
-Under Wayland, create the shortcuts in **Settings → Keyboard → View and Customize
+Under Wayland, if the shortcuts do nothing, create them in **Settings → Keyboard → View and Customize
 Shortcuts → Custom Shortcuts**, with the commands shown on the "Clipboard" and
 "Launcher" pages:
 
@@ -90,12 +99,27 @@ Tick what works, note what does not.
 - [ ] Choosing an item pastes it again (or copies it, under Wayland).
 - [ ] Files copied again paste correctly in the file manager.
 - [ ] A password copied from KeePassXC does **not** appear.
+- [ ] The window moves when its title is dragged.
 
 **Launcher**
 
 - [ ] The shortcut opens the bar and it takes keyboard focus.
 - [ ] Applications, your files, a calculation and web search respond.
 - [ ] An application opened by the launcher stays open after quitting little-box.
+- [ ] Moving the mouse opens the home screen (under Wayland, `↓` does it if the mouse does not).
+- [ ] A video in a browser, then a music player, show in the bar above the power buttons; pause,
+      next, the position and the name of the program work.
+- [ ] "Applications" shows them by group; `Esc` goes back.
+
+- [ ] `<` followed by a word lists the open windows (X11), and `Enter` brings one forward.
+- [ ] `:heart` pastes the sign; `yt cats` opens the search; `?` lists the plugins.
+
+**Text expander**
+
+- [ ] Add an abbreviation, switch the module on, type it in the try-out area, then in
+      another program: only the text remains, accents included.
+- [ ] A text of several lines, and one with `{cursor}`.
+- [ ] Nothing happens in KeePassXC.
 
 **Disk space**
 
