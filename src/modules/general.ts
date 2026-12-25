@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { colorIcon, type ColorIconName } from "../color-icons";
 import { t } from "../i18n";
 import { element, renderers, save, showError, state, type Theme } from "../state";
 
@@ -27,6 +28,24 @@ export function initGeneral(): { show(): void; hide(): void } {
   const swatches = document.querySelectorAll<HTMLButtonElement>("[data-accent-choice]");
   const scale = element<HTMLInputElement>("ui-scale");
   const scaleValue = element<HTMLOutputElement>("ui-scale-value");
+
+  // The three styles of icons, each shown in its own style.
+  const looks = document.querySelectorAll<HTMLButtonElement>("[data-icon-look]");
+  const shown: ColorIconName[] = ["launcher", "snippets", "clipboard", "accents", "memory"];
+  for (const button of looks) {
+    const row = document.createElement("span");
+    row.className = "icon-look-row";
+    for (const name of shown) {
+      const icon = colorIcon(name);
+      icon.setAttribute("data-look", button.dataset.iconLook!);
+      row.append(icon);
+    }
+    button.prepend(row);
+    button.addEventListener("click", () => {
+      state.config.general.icons = button.dataset.iconLook!;
+      save();
+    });
+  }
 
   // Windows settings: their state comes from Windows, not from our file.
   const windows = document.querySelectorAll<HTMLInputElement>("[data-windows]");
@@ -79,6 +98,9 @@ export function initGeneral(): { show(): void; hide(): void } {
     for (const swatch of swatches) {
       const active = swatch.dataset.accentChoice === state.config.general.accent;
       swatch.setAttribute("aria-pressed", String(active));
+    }
+    for (const button of looks) {
+      button.setAttribute("aria-pressed", String(button.dataset.iconLook === state.config.general.icons));
     }
     scale.value = String(state.config.general.uiScale);
     scaleValue.textContent = `${scale.value} %`;

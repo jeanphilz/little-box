@@ -6,6 +6,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use lb_core::config::{GeneralConfig, NativeColors, Theme};
 use windows::Win32::Foundation::{
@@ -42,8 +43,8 @@ use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{Result, w};
-use windows_numerics::Vector2;
+use windows::core::{PCWSTR, Result, w};
+use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::caret::CaretFinder;
 
@@ -51,13 +52,27 @@ use crate::caret::CaretFinder;
 const CELL_WIDTH: f32 = 40.0;
 const PADDING: f32 = 8.0;
 const HEIGHT: f32 = 64.0;
-const GAP: f32 = 8.0;
-// Stroke, hard shadow, and a margin so that the stroke is not clipped.
+/// Between the text cursor and the window, whose margin is transparent.
+const GAP: f32 = 2.0;
 /// Room kept around the drawing for its shadow.
 const SHADOW: f32 = 3.0;
-const MARGIN: f32 = 1.0;
+/// Also the room for the bounce, which goes a little beyond the final size.
+const MARGIN: f32 = 8.0;
+
+/// Bounce of the popup when it opens.
+const BOUNCE: Duration = Duration::from_millis(340);
+const BOUNCE_TIMER: usize = 1;
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
+
+const CLASS: PCWSTR = w!("LittleBoxAccents");
+/// Title of the popup, never displayed.
+const INSTALLED: PCWSTR = w!("Accents");
+const TITLE: PCWSTR = if cfg!(debug_assertions) {
+    w!("Accents (development)")
+} else {
+    INSTALLED
+};
 
 /// Appearance requested by the settings.
 #[derive(Debug, Clone, Copy)]
@@ -89,6 +104,12 @@ pub struct PopupHandle {
     sender: Sender<Command>,
     window: isize,
     thread: Option<JoinHandle<()>>,
+}
+
+/// Whether the installed little-box runs. A development build has other settings
+/// and thus its own instance: both would open a popup for the same held key.
+pub fn installed_is_running() -> bool {
+    unsafe { FindWindowW(CLASS, INSTALLED) }.is_ok()
 }
 
 /// Currently visible popup, so that the mouse hook recognizes clicks on it.
@@ -164,6 +185,10 @@ struct Popup {
     scale: f32,
     dark: bool,
     colors: NativeColors,
+    /// Start of the bounce, while it lasts.
+    opened: Option<Instant>,
+    /// Below the text cursor: grows from its top edge.
+    below: bool,
 }
 
 thread_local! {
@@ -190,6 +215,8 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
                     scale: 1.0,
                     dark: false,
                     colors: GeneralConfig::default().native_colors(false),
+                    opened: None,
+                    below: false,
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
                 let mut message = MSG::default();
@@ -213,7 +240,7 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
 unsafe fn create_window() -> Result<HWND> {
     unsafe {
         let instance = HINSTANCE(GetModuleHandleW(None)?.0);
-        let class_name = w!("LittleBoxAccents");
+        let class_name = CLASS;
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
             hInstance: instance,
@@ -226,7 +253,7 @@ unsafe fn create_window() -> Result<HWND> {
         CreateWindowExW(
             WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             class_name,
-            w!("Accents"),
+            TITLE,
             WS_POPUP,
             0,
             0,
@@ -250,6 +277,10 @@ unsafe extern "system" fn window_proc(
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_APP_WAKE => {
             with_popup(Popup::process_commands);
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            with_popup(Popup::bounce);
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
@@ -312,6 +343,7 @@ impl Popup {
         };
         self.colors = style.colors;
         self.place(style.zoom);
+        self.opened = animations_enabled().then(Instant::now);
         self.paint();
         unsafe {
             let _ = SetWindowPos(
@@ -323,12 +355,34 @@ impl Popup {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
+            if self.opened.is_some() {
+                SetTimer(Some(self.window), BOUNCE_TIMER, 10, None);
+            }
         }
         VISIBLE_WINDOW.store(self.window.0 as isize, Ordering::Relaxed);
     }
 
+    /// Next image of the bounce. The keys answer from the first one.
+    fn bounce(&mut self) {
+        if self.opened.is_some_and(|at| at.elapsed() >= BOUNCE) {
+            self.opened = None;
+        }
+        if self.opened.is_none() {
+            self.stop_bounce();
+        }
+        self.paint();
+    }
+
+    fn stop_bounce(&mut self) {
+        self.opened = None;
+        unsafe {
+            let _ = KillTimer(Some(self.window), BOUNCE_TIMER);
+        }
+    }
+
     fn hide(&mut self) {
         VISIBLE_WINDOW.store(0, Ordering::Relaxed);
+        self.stop_bounce();
         unsafe {
             let _ = ShowWindow(self.window, SW_HIDE);
         }
@@ -381,12 +435,16 @@ impl Popup {
                     } else {
                         caret.bottom + gap
                     };
+                    self.below = y > caret.top;
                     (x, y)
                 }
-                None => (
-                    (anchor.left + anchor.right - self.size.cx) / 2,
-                    anchor.bottom - self.size.cy - gap * 6,
-                ),
+                None => {
+                    self.below = false;
+                    (
+                        (anchor.left + anchor.right - self.size.cx) / 2,
+                        anchor.bottom - self.size.cy - (48.0 * dpi_scale) as i32,
+                    )
+                }
             };
             self.position = POINT {
                 x: x.min(work.right - self.size.cx).max(work.left),
@@ -407,6 +465,30 @@ impl Popup {
             self.painter = None;
         }
     }
+}
+
+/// Size during the bounce: a damped spring, from 0.72 to 1 with a small
+/// overshoot.
+fn spring(elapsed: Duration) -> f32 {
+    let progress = elapsed.as_secs_f32() / BOUNCE.as_secs_f32();
+    if progress >= 1.0 {
+        return 1.0;
+    }
+    1.0 - 0.28 * (-4.8 * progress).exp() * (progress * 6.0).cos()
+}
+
+/// Windows setting "Animation effects".
+fn animations_enabled() -> bool {
+    let mut enabled = windows::core::BOOL(1);
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&raw mut enabled).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+    enabled.as_bool()
 }
 
 /// The mouse pointer as a small rectangle, if it is over the active window:
@@ -567,6 +649,17 @@ impl Painter {
             target.BeginDraw();
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             target.Clear(Some(&D2D1_COLOR_F::default()));
+            // From the middle of the edge next to the text.
+            let size = popup.opened.map_or(1.0, |at| spring(at.elapsed()));
+            let edge = if popup.below { panel.top } else { panel.bottom };
+            target.SetTransform(&Matrix3x2 {
+                M11: size,
+                M12: 0.0,
+                M21: 0.0,
+                M22: size,
+                M31: (panel.left + panel.right) / 2.0 * (1.0 - size),
+                M32: edge * (1.0 - size),
+            });
 
             let surface = target.CreateSolidColorBrush(&palette.surface, None)?;
             let ink = target.CreateSolidColorBrush(&palette.ink, None)?;
@@ -799,4 +892,22 @@ pub(crate) fn system_uses_dark_theme() -> bool {
         )
     };
     read.is_ok() && light == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bounce_starts_small_and_stays_in_the_margin() {
+        assert!(spring(Duration::ZERO) < 0.8);
+        assert_eq!(spring(BOUNCE), 1.0);
+        let biggest = (0..=340)
+            .map(|ms| spring(Duration::from_millis(ms)))
+            .fold(0.0, f32::max);
+        assert!(biggest > 1.01, "it goes beyond its size: {biggest}");
+        // Twelve variants, the widest popup of the languages.
+        let width = PADDING * 2.0 + CELL_WIDTH * 12.0;
+        assert!(width * (biggest - 1.0) / 2.0 < MARGIN, "{biggest}");
+    }
 }

@@ -1,6 +1,7 @@
 //! Clipboard history: newest first, pinned items protected.
 
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,10 @@ pub struct Item {
     /// Paths of the copied files; empty for text.
     pub files: Vec<String>,
     pub pinned: bool,
+    /// Last time it was copied, in milliseconds since 1970; 0 if unknown (item
+    /// pinned by an older version).
+    #[serde(default)]
+    pub copied_at: u64,
     #[serde(default)]
     pub image: Option<Image>,
 }
@@ -36,6 +41,12 @@ pub struct Image {
 pub struct History {
     items: Vec<Item>,
     next_id: u64,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
 }
 
 impl History {
@@ -87,7 +98,7 @@ impl History {
         image: Option<Image>,
         max: usize,
     ) {
-        let item = match existing {
+        let mut item = match existing {
             Some(index) => self.items.remove(index),
             None => {
                 self.next_id += 1;
@@ -96,10 +107,12 @@ impl History {
                     text,
                     files,
                     pinned: false,
+                    copied_at: 0,
                     image,
                 }
             }
         };
+        item.copied_at = now();
         self.items.insert(0, item);
         self.trim(max);
     }
@@ -164,6 +177,19 @@ mod tests {
             history.push(text.into(), vec![], 10);
         }
         assert_eq!(texts(&history), ["a", "b"]);
+    }
+
+    #[test]
+    fn copying_again_updates_the_time() {
+        let mut history = History::default();
+        history.push("a".into(), vec![], 10);
+        assert!(history.items()[0].copied_at > 0);
+        history.items[0].copied_at = 5;
+        history.push("a".into(), vec![], 10);
+        assert!(history.items()[0].copied_at > 5);
+        // Pinned by a version that did not keep the time.
+        let old = r#"{"id":1,"text":"a","files":[],"pinned":true}"#;
+        assert_eq!(serde_json::from_str::<Item>(old).unwrap().copied_at, 0);
     }
 
     #[test]

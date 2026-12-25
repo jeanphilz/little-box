@@ -85,7 +85,7 @@ fn decode_percent(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn parse_uri_list(text: &str) -> Vec<String> {
+pub(crate) fn parse_uri_list(text: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -1073,6 +1073,47 @@ pub fn activate_window(title: &str) {
     });
 }
 
+/// A window that the launcher can bring back.
+#[derive(Debug, Clone)]
+pub struct OpenWindow {
+    pub id: isize,
+    pub title: String,
+    /// Always empty: only Windows gives the program, for its icon.
+    pub path: String,
+}
+
+/// Open X11 windows, from top to bottom. Empty on Wayland, where programs
+/// cannot see each other.
+pub fn open_windows() -> Vec<OpenWindow> {
+    if is_wayland() {
+        return Vec::new();
+    }
+    let Some(display) = Display::open() else {
+        return Vec::new();
+    };
+    display
+        .windows()
+        .into_iter()
+        .rev()
+        .map(|window| OpenWindow {
+            id: window as isize,
+            title: display.title(window),
+            path: String::new(),
+        })
+        .filter(|window| {
+            !window.title.is_empty()
+                && !["little-box launcher", "little-box clipboard"].contains(&window.title.as_str())
+        })
+        .collect()
+}
+
+pub fn focus_window(id: isize) -> bool {
+    let (Ok(window), Some(display)) = (u32::try_from(id), Display::open()) else {
+        return false;
+    };
+    display.ask(window, "_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0])
+}
+
 /// Currently focused X11 window ID, or 0 on Wayland / when unavailable.
 pub fn active_window() -> isize {
     if is_wayland() {
@@ -1300,6 +1341,40 @@ pub fn key_chars(ids: &[u32]) -> Vec<(u32, char)> {
             Some((id, symbol_char(*symbols.first()?)?))
         })
         .collect()
+}
+
+/// Characters of every key: plain, Shift, AltGr, AltGr + Shift. Dead keys are
+/// left out.
+pub fn key_levels() -> Vec<(u32, [Option<char>; 4])> {
+    let Some(display) = Display::open() else {
+        return Vec::new();
+    };
+    let keys = display.keys();
+    (1..=0x58)
+        .filter_map(|id| {
+            let code = x_keycode(id)?;
+            let symbols = &keys.iter().find(|(known, _)| *known == code)?.1;
+            let level = |at: usize| {
+                symbols
+                    .get(at)
+                    .filter(|symbol| !(0xFE50..=0xFE93).contains(*symbol))
+                    .and_then(|&symbol| symbol_char(symbol))
+            };
+            // Columns 2 and 3 belong to a second layout.
+            Some((id, [level(0), level(1), level(4), level(5)]))
+        })
+        .filter(|(_, levels)| levels.iter().any(Option::is_some))
+        .collect()
+}
+
+/// Text on the clipboard, for the `{clipboard}` of a snippet.
+pub fn clipboard_text() -> Option<String> {
+    if is_wayland()
+        && let Some(bytes) = wl_paste_bytes(None)
+    {
+        return String::from_utf8(bytes).ok();
+    }
+    arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
 #[cfg(test)]

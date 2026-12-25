@@ -1,0 +1,671 @@
+/* ==========================================================================
+   Launcher
+   A bar that opens downwards. On Windows the window is transparent and larger
+   than the bar (`body.is-glass`), which leaves room for its shadow and for the
+   overshoot of the springs; elsewhere the window has the size of the bar.
+   The sizes are repeated in view.ts and in src-tauri/src/tools.rs.
+   ========================================================================== */
+
+:root {
+  /* Damped springs, sampled: damping 0.48 and 0.68. */
+  --spring-bouncy: linear(0, 0.091, 0.303, 0.557, 0.795, 0.982, 1.106, 1.167, 1.178, 1.155, 1.114, 1.069, 1.028, 0.997, 0.977, 0.969, 0.969, 0.974, 0.981, 0.99, 0.997, 1.002, 1.005, 1.006, 1.005, 1.004, 1);
+  --spring-soft: linear(0, 0.073, 0.239, 0.434, 0.62, 0.775, 0.893, 0.973, 1.022, 1.047, 1.054, 1.051, 1.043, 1.032, 1.022, 1.013, 1.007, 1.002, 0.999, 0.998, 0.997, 0.997, 0.998, 0.998, 0.999, 0.999, 1);
+}
+
+.popup #launcher {
+  --height: 64px;
+  position: relative;
+  display: block;
+  width: 640px;
+  max-width: 100%;
+  height: var(--height);
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.is-glass #launcher {
+  margin: 40px;
+  overflow: visible;
+}
+
+:root:has(body.is-glass),
+:root[data-style="flat"] body.popup.is-glass {
+  background: transparent;
+}
+
+/* The surface is a layer of its own: it stretches, the text on it does not. */
+.bar-shape {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--lb-bg-canvas);
+}
+
+.is-glass .bar-shape {
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lb-ink-primary) 12%, transparent),
+    0 6px 28px rgb(10 12 20 / 30%);
+}
+
+/* ---------- Field ---------- */
+
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 18px;
+}
+
+#query {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: var(--lb-ink-primary);
+  font-size: 1.25rem;
+  background: transparent;
+  border: 0;
+  /* Only field of the window, always focused: the caret is enough. */
+  outline: none;
+}
+
+#query::placeholder {
+  color: var(--lb-ink-secondary);
+  opacity: 1;
+}
+
+.scope {
+  flex: none;
+  padding: 3px 10px;
+  color: var(--lb-ink-primary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  background: var(--lb-bg-hover);
+  border-radius: var(--lb-radius-pill);
+}
+
+.search-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--lb-ink-secondary);
+}
+
+.search-icon .line-icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- Results: every row has the same height ---------- */
+
+#found {
+  position: relative;
+  height: calc(var(--height) - 64px - 38px);
+  margin: 0;
+  padding: 4px 10px;
+  overflow: hidden auto;
+  list-style: none;
+}
+
+.is-compact #found,
+.is-home #found,
+.is-compact .launcher-foot,
+#launcher:not(.is-home) #home {
+  display: none;
+}
+
+.found-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+/* The selection is one shape that slides from row to row. */
+#pill {
+  position: absolute;
+  top: 4px;
+  inset-inline: 10px;
+  height: 50px;
+  background: var(--lb-accent-soft);
+  border-radius: 14px;
+}
+
+.found-row .badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.found-row .color-icon {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+}
+
+:root[data-icons="duo"] .found-row .color-icon {
+  padding: 2px;
+}
+
+.found-row .app-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.found-row .engine-logo {
+  width: 24px;
+  height: 24px;
+}
+
+.found-row .sign {
+  color: var(--lb-ink-primary);
+  font-size: 23px;
+  line-height: 1;
+}
+
+.color-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%);
+}
+
+.found-row .text {
+  flex: 1;
+  min-width: 0;
+}
+
+.found-row .name,
+.found-row .detail {
+  display: block;
+  overflow: hidden;
+  line-height: 1.35;
+  text-align: start;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.found-row .name {
+  color: var(--lb-ink-primary);
+  font-weight: 500;
+}
+
+.found-row .detail,
+.found-row .kind {
+  color: var(--lb-ink-secondary);
+  font-size: 0.82rem;
+}
+
+.found-row .detail:empty {
+  display: none;
+}
+
+.found-row .kind {
+  flex: none;
+}
+
+/* ---------- Home: power, folders, applications ---------- */
+
+#home {
+  position: relative;
+  height: calc(var(--height) - 64px - 38px);
+  padding: 0 18px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+#home button {
+  font: inherit;
+  color: var(--lb-ink-primary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+#home button:hover,
+#home button:focus-visible {
+  background: var(--lb-bg-hover);
+}
+
+#home button:focus-visible {
+  outline: 2px solid var(--lb-accent);
+  outline-offset: -2px;
+}
+
+.powers {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+
+#home .power {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 56px;
+  padding: 0 4px;
+  font-size: 0.8rem;
+  background: var(--lb-bg-surface);
+  border-radius: 14px;
+}
+
+.power .line-icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+.power .label {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#home .power.is-armed {
+  color: #ffffff;
+  background: #c42b1c;
+}
+
+#home h2 {
+  margin: 0;
+  padding: 10px 4px 4px;
+  color: var(--lb-ink-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+#home .more-apps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -3px -8px;
+  padding: 3px 8px;
+  color: var(--lb-ink-secondary);
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.more-apps .line-icon {
+  width: 15px;
+  height: 15px;
+}
+
+[dir="rtl"] :is(.more-apps, .chips) .line-icon {
+  scale: -1 1;
+}
+
+.app-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+}
+
+#home .app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 88px;
+  padding: 10px 4px 0;
+  border-radius: 14px;
+}
+
+.app-tile .picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+}
+
+.app-tile .app-icon,
+.app-tile .color-icon {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.app-tile .color-icon {
+  padding: 7px;
+}
+
+:root[data-icons="duo"] .app-tile .color-icon {
+  padding: 3px;
+}
+
+.app-tile .label {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* The groups stay in reach while the applications scroll. */
+.chips {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 8px;
+  background: var(--lb-bg-canvas);
+}
+
+#home .chip {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 0.82rem;
+  background: var(--lb-bg-surface);
+  border-radius: var(--lb-radius-pill);
+}
+
+#home .chip[aria-pressed="true"] {
+  color: var(--lb-bg-canvas);
+  background: var(--lb-ink-primary);
+}
+
+/* ---------- What is being played ---------- */
+
+.media {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 68px;
+  margin: 2px 0 8px;
+  padding: 0 14px 0 8px;
+  background: var(--lb-bg-surface);
+  border-radius: 16px;
+}
+
+/* The picture keeps its shape: square for an album, wide for a video. */
+.media-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 52px;
+  height: 52px;
+  cursor: pointer;
+}
+
+.media-picture .is-cover {
+  display: block;
+  width: auto;
+  max-width: 93px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.media-picture :is(.is-icon, .color-icon) {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.media-picture .color-icon {
+  padding: 7px;
+}
+
+.media-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.media-text strong,
+.media-line small:not(.media-time) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.media-text strong {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.media-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lb-ink-secondary);
+  font-size: 0.76rem;
+}
+
+.media-line small:not(.media-time) {
+  flex: 1;
+  min-width: 0;
+}
+
+#home .media-origin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 45%;
+  margin-inline-start: -6px;
+  padding: 1px 6px;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  border-radius: 7px;
+}
+
+.media-origin span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.media-origin span:empty {
+  display: none;
+}
+
+.media-origin .app-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.media-line small {
+  font-size: inherit;
+}
+
+.media-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.media input {
+  --at: 0%;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  background: none;
+}
+
+.media input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--lb-accent) var(--at), var(--lb-line-strong, var(--lb-line)) var(--at));
+  border-radius: 2px;
+}
+
+.media input::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  appearance: none;
+  background: var(--lb-accent);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.media:hover input:enabled::-webkit-slider-thumb,
+.media input:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+
+.media input:focus-visible {
+  outline: 2px solid var(--lb-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.media input:disabled {
+  cursor: default;
+}
+
+.media-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+#home .media-control {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+#home .media-control[hidden] {
+  display: none;
+}
+
+.media-control .line-icon {
+  width: 17px;
+  height: 17px;
+}
+
+#home .media-control.is-main {
+  color: var(--lb-bg-canvas);
+  background: var(--lb-ink-primary);
+}
+
+#home .media-control.is-main:hover {
+  opacity: 0.85;
+}
+
+.launcher-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 38px;
+  margin: 0;
+  padding: 0 20px;
+  color: var(--lb-ink-secondary);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  border-top: 1px solid var(--lb-line);
+}
+
+.launcher-foot #launcher-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.launcher-foot .is-warning {
+  color: var(--lb-danger);
+  font-weight: 600;
+}
+
+.launcher-foot .more {
+  margin-inline-start: auto;
+}
+
+/* ---------- Motion ----------
+   The page is usable from the first frame: nothing waits for an animation.
+   Only the bar that opens, unfolds or folds moves, and the selection under the
+   arrows. Typing never plays anything again. */
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .is-glass #launcher.is-folding,
+  :root[data-motion="on"] .is-glass .is-folding :is(#found, #home) {
+    transition: height 420ms var(--spring-soft);
+  }
+
+  :root[data-motion="on"] #pill.is-sliding {
+    transition: transform 340ms var(--spring-soft);
+  }
+
+  :root[data-motion="on"] .found-row.is-new {
+    animation: lb-row 440ms var(--spring-bouncy) backwards;
+    animation-delay: calc(min(var(--i), 8) * 16ms);
+  }
+
+  /* The rows of the home screen follow the bar that unfolds. */
+  :root[data-motion="on"] .is-folding #home > * {
+    animation: lb-row 440ms var(--spring-bouncy) backwards;
+  }
+
+  :root[data-motion="on"] .is-folding #home > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+
+  :root[data-motion="on"] .is-folding #home > :nth-child(n + 3) {
+    animation-delay: 80ms;
+  }
+
+  /* The bar springs open; the text on it only fades in, it never stretches. */
+  :root[data-motion="on"] .is-glass .is-entering .bar-shape {
+    animation: lb-open 460ms var(--spring-bouncy);
+  }
+
+  :root[data-motion="on"] .is-entering .search-row > * {
+    animation: lb-appear 160ms 60ms ease-out backwards;
+  }
+}
+
+@keyframes lb-row {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+}
+
+@keyframes lb-open {
+  from {
+    transform: translateY(-10px) scale(0.9, 0.82);
+  }
+}
+
+@keyframes lb-appear {
+  from {
+    opacity: 0;
+  }
+}

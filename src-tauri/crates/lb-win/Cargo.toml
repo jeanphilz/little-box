@@ -1,6 +1,6 @@
 [package]
 name = "lb-win"
-version = "1.4.0"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 description = "Windows integration for little-box"
@@ -8,6 +8,8 @@ description = "Windows integration for little-box"
 [target.'cfg(windows)'.dependencies]
 lb-core = { path = "../lb-core" }
 windows ={ version = "0.62", features = [
+    "Media_Control",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Direct2D",
@@ -31,6 +33,7 @@ windows ={ version = "0.62", features = [
     "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
     "Win32_System_Services",
+    "Win32_System_Shutdown",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",

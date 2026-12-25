@@ -1,5 +1,5 @@
 //! Unified Linux keyboard engine powering Keyboard Test capture, Remapping,
-//! Accents, Key Display, and sound preview.
+//! Accents, Key Display, the text expander, and sound preview.
 //!
 //! Automatically selects the best available input backend:
 //! 1. Linux `evdev` (`/dev/input/event*`) when the user has read access (e.g.
@@ -21,13 +21,20 @@ use lb_core::config::{Config, KeyDisplayMode};
 use lb_core::keydisplay::{KeyDisplay, Press, legend};
 use lb_core::remap::Remapper;
 use lb_core::shortcut::{Combo, Modifiers};
+use lb_core::snippets::{self, Expander, Hit};
 use lb_core::sounds;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xinput::{ConnectionExt as _, EventMask as XiEventMask, XIEventMask};
 
+use crate::session::local_time;
 use crate::x11::Display;
-use crate::{foreground, inject, layout};
+use crate::{desktop, foreground, inject, layout};
+
+/// After this pause, a word is considered left: clicks are not observed here.
+const FORGET_AFTER: Duration = Duration::from_secs(5);
+/// Our own keystrokes come back through XInput2 during this time.
+const OWN_KEYS: Duration = Duration::from_millis(150);
 
 const EV_KEY: u16 = 1;
 const KEY_A: usize = 30;
@@ -170,6 +177,11 @@ struct Processor {
     altgr: bool,
     layout_id: String,
     accent_timer: Option<(u64, Instant)>,
+    expander: Expander,
+    /// Read only while the text expander is on.
+    keymap: Option<layout::Keymap>,
+    last_typed: Instant,
+    deaf_until: Instant,
     epoch: Instant,
 }
 
@@ -187,7 +199,7 @@ impl Processor {
                 .then_some(config.key_display.chosen.as_slice()),
             config.key_display.duration_secs * 1000,
         );
-        Self {
+        let mut processor = Self {
             config,
             remapper,
             accents,
@@ -197,8 +209,93 @@ impl Processor {
             altgr: false,
             layout_id: layout::active_layout_id(),
             accent_timer: None,
+            expander: Expander::default(),
+            keymap: None,
+            last_typed: Instant::now(),
+            deaf_until: Instant::now(),
             epoch: Instant::now(),
+        };
+        processor.configure_expander();
+        processor
+    }
+
+    fn configure_expander(&mut self) {
+        let snippets = &self.config.snippets;
+        let items = if snippets.enabled {
+            snippets.items.as_slice()
+        } else {
+            &[]
+        };
+        self.expander
+            .set(items, snippets.trigger, snippets.follow_case);
+        self.keymap = (!self.expander.is_empty()).then(layout::Keymap::load);
+    }
+
+    /// Text expander. The keys cannot be held back here: the abbreviation is
+    /// already on screen, last character included.
+    fn follow_typing(&mut self, key: u32) {
+        let Some(keymap) = &self.keymap else {
+            return;
+        };
+        if Instant::now() < self.deaf_until {
+            return;
         }
+        if self.last_typed.elapsed() > FORGET_AFTER {
+            self.expander.reset();
+        }
+        self.last_typed = Instant::now();
+        if lb_core::keys::is_modifier(key) || key == 0x3A {
+            return;
+        }
+        if self.modifiers.ctrl || self.modifiers.alt || self.modifiers.win {
+            self.expander.reset();
+            return;
+        }
+        let ch = match key {
+            0x0E => {
+                self.expander.backspace();
+                return;
+            }
+            0x1C | 0x11C => Some('\n'),
+            0x0F => Some('\t'),
+            _ => keymap.char(key, self.modifiers.shift, self.caps, self.altgr),
+        };
+        let Some(ch) = ch else {
+            self.expander.reset();
+            return;
+        };
+        // Enter may have sent the message, Tab may have left the field.
+        if let Some(hit) = self.expander.typed(ch)
+            && !matches!(hit.delimiter, Some('\n' | '\t'))
+        {
+            self.expand(hit);
+        }
+    }
+
+    fn expand(&mut self, hit: Hit) {
+        let snippets = &self.config.snippets;
+        let Some(snippet) = snippets.items.get(hit.index) else {
+            return;
+        };
+        if foreground::is_blocked(&snippets.excluded_apps)
+            || (foreground::is_ours() && !snippets::TRYING.load(Ordering::Relaxed))
+        {
+            return;
+        }
+        let clipboard = snippets::wants_clipboard(&snippet.text)
+            .then(desktop::clipboard_text)
+            .flatten();
+        let expanded = snippets::expand(
+            &snippet.text,
+            hit.case,
+            local_time(),
+            snippets::current_date_pattern(),
+            clipboard.as_deref(),
+        );
+        let delimiter = hit.delimiter.filter(|_| !expanded.has_cursor);
+        let text = expanded.text + delimiter.map(String::from).unwrap_or_default().as_str();
+        inject::type_text(hit.erase + 1, &text, expanded.left, snippets.plain_enter);
+        self.deaf_until = Instant::now() + OWN_KEYS;
     }
 
     fn apply_config(&mut self, config: Config) {
@@ -216,6 +313,7 @@ impl Processor {
         self.accent_timer = None;
         self.layout_id = layout::active_layout_id();
         self.config = config;
+        self.configure_expander();
     }
 
     fn sync(&mut self, shared: &Mutex<Shared>) {
@@ -329,6 +427,11 @@ impl Processor {
             );
             self.apply_effects(output.effects);
         }
+
+        // 5. Text expander.
+        if pressed {
+            self.follow_typing(key);
+        }
     }
 
     fn apply_effects(&mut self, effects: Vec<Effect>) {
@@ -341,7 +444,10 @@ impl Processor {
                     ));
                 }
                 Effect::StopTimer => self.accent_timer = None,
-                Effect::Replace { ch } => inject::replace_with(ch),
+                Effect::Replace { ch } => {
+                    inject::replace_with(ch);
+                    self.expander.replace_last(ch);
+                }
                 Effect::Show { .. } | Effect::Select { .. } | Effect::Hide => {}
             }
         }

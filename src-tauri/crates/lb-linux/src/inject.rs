@@ -56,6 +56,58 @@ pub fn replace_with(ch: char) {
         .status();
 }
 
+fn run(program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Erases `erase` characters, types `text`, then moves the caret `left` times.
+/// `wtype` on Wayland, `xdotool` on X11 and XWayland.
+pub fn type_text(erase: usize, text: &str, left: usize, plain_enter: bool) {
+    let wayland = is_wayland() && {
+        let keys = ["-k", "BackSpace"].repeat(erase);
+        erase == 0 || run("wtype", &keys)
+    };
+    let press = |name: &str, times: usize| {
+        if times == 0 {
+            return;
+        }
+        if wayland {
+            run("wtype", &["-k", name].repeat(times));
+        } else {
+            let mut args = vec!["key", "--clearmodifiers"];
+            args.extend(std::iter::repeat_n(name, times));
+            run("xdotool", &args);
+        }
+    };
+    if !wayland {
+        press("BackSpace", erase);
+    }
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            match (plain_enter, wayland) {
+                (true, _) => press("Return", 1),
+                (false, true) => {
+                    run("wtype", &["-M", "shift", "-k", "Return", "-m", "shift"]);
+                }
+                (false, false) => press("shift+Return", 1),
+            }
+        }
+        if line.is_empty() {
+            continue;
+        }
+        if wayland {
+            run("wtype", &["--", line]);
+        } else {
+            run("xdotool", &["type", "--clearmodifiers", "--", line]);
+        }
+    }
+    press("Left", left);
+}
+
 /// Scales 16-bit mono PCM samples by `volume` (0..=100) and plays them on a
 /// background thread using `pw-play`, `paplay`, or `aplay` when available.
 pub fn play_pcm(samples: Vec<i16>, volume: u32) {

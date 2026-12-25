@@ -5,6 +5,7 @@ mod config_store;
 mod desktop;
 mod disk;
 mod engine;
+mod habits;
 mod i18n;
 mod index;
 mod memory;
@@ -133,6 +134,26 @@ pub fn run() {
             tools::launcher_open,
             tools::launcher_web,
             tools::launcher_copy,
+            tools::launcher_everything,
+            tools::everything_found,
+            tools::launcher_home,
+            tools::launcher_apps,
+            tools::media_now,
+            tools::media_picture,
+            tools::media_command,
+            tools::media_seek,
+            tools::media_open,
+            tools::launcher_forget,
+            tools::launcher_window,
+            tools::launcher_session,
+            tools::launcher_page,
+            tools::launcher_module,
+            tools::launcher_paste,
+            tools::launcher_snippet,
+            tools::launcher_address,
+            tools::launcher_link,
+            tools::snippet_preview,
+            tools::snippet_trying,
             tools::clear_history,
             disk::disk_drives,
             disk::disk_pick,
@@ -181,6 +202,7 @@ pub fn run() {
                 // Window closed: the keyboard test stops and the disk scan frees
                 // its memory.
                 WindowEvent::Destroyed => {
+                    tools::snippet_trying(false);
                     settings::capture_keys(app, false);
                     disk::release(app);
                 }

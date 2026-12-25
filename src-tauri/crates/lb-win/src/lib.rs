@@ -9,32 +9,38 @@ mod audio;
 mod awake;
 mod caret;
 mod desktop;
+mod everything;
 mod files;
 mod foreground;
 mod hook;
 mod icons;
 mod inject;
 mod layout;
+mod media;
 mod memory;
 mod overlay;
 mod popup;
 mod process;
+mod session;
 mod winsettings;
 
 pub use awake::Awake;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
-    cursor_area, open_target, paste_into, reveal,
+    clipboard_text, cursor_area, open_target, paste_into, reveal, store_apps,
 };
+pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, drives, pick_folder, recycle};
-pub use foreground::{RunningApp, running_apps};
+pub use foreground::{OpenWindow, RunningApp, open_windows, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use icons::icon_png;
 pub use layout::{Layout, key_chars, layouts};
+pub use media::{media_command, media_cover, media_seek, now_playing};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, lower, memory_status, own_mark,
     priority, processes, restore_priority, resume, running_services, suspend, system_folders,
     wait_for_exit,
 };
 pub use process::is_running;
+pub use session::{focus_window, local_time, session_command};
 pub use winsettings::{SettingState, WindowsSetting};

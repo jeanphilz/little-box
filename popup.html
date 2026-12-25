@@ -9,14 +9,16 @@
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/flat.css" />
     <link rel="stylesheet" href="/src/palettes.css" />
+    <link rel="stylesheet" href="/src/color-icons.css" />
     <link rel="stylesheet" href="/src/popup.css" />
+    <link rel="stylesheet" href="/src/launcher/launcher.css" />
     <title>little-box</title>
     <script type="module" src="/src/popup.ts"></script>
   </head>
 
   <body class="lb-app popup">
     <section id="clipboard" hidden>
-      <header>
+      <header data-tauri-drag-region="deep">
         <h1 data-i18n="clipboard.title"></h1>
         <button type="button" id="clear" class="lb-btn" data-i18n="clipboard.clear"></button>
       </header>
@@ -25,13 +27,31 @@
     </section>
 
     <section id="launcher" class="is-compact" hidden>
+      <div class="bar-shape" aria-hidden="true"></div>
       <div class="search-row">
-        <input id="query" class="lb-input" spellcheck="false" autocomplete="off" data-i18n-placeholder="launcher.placeholder" />
+        <span id="search-icon" class="search-icon" aria-hidden="true"></span>
+        <span id="scope" class="scope" hidden></span>
+        <input
+          id="query"
+          role="combobox"
+          aria-controls="found"
+          aria-autocomplete="list"
+          aria-expanded="false"
+          spellcheck="false"
+          autocomplete="off"
+          data-i18n-placeholder="launcher.placeholder"
+        />
         <button type="button" id="close" class="icon" data-i18n-label="tool.close" hidden></button>
       </div>
-      <ul id="found" class="results"></ul>
-      <p id="indexing" class="hint" data-i18n="launcher.indexing" hidden></p>
-      <p class="hint keys" data-i18n="launcher.keys"></p>
+      <ul id="found" role="listbox" data-i18n-label="launcher.title">
+        <li id="pill" role="presentation" aria-hidden="true" hidden></li>
+      </ul>
+      <div id="home"></div>
+      <p class="launcher-foot">
+        <span id="launcher-hint"></span>
+        <span id="indexing" data-i18n="launcher.indexing" hidden></span>
+        <span class="more" data-i18n="launcher.more"></span>
+      </p>
     </section>
   </body>
 </html>

@@ -12,6 +12,9 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
 };
+use windows::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
@@ -19,7 +22,11 @@ use windows::Win32::System::Memory::{
 };
 use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Shell::{DROPFILES, DragQueryFileW, HDROP, ShellExecuteW};
+use windows::Win32::UI::Shell::{
+    BHID_EnumItems, DROPFILES, DragQueryFileW, FOLDERID_AppsFolder, HDROP, IEnumShellItems,
+    IShellItem, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN,
+    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, Result, w};
 
@@ -417,6 +424,12 @@ unsafe fn read_text() -> Option<String> {
     }
 }
 
+/// Text on the clipboard, for the `{clipboard}` of a snippet.
+pub fn clipboard_text() -> Option<String> {
+    let _clipboard = Clipboard::open(HWND::default())?;
+    unsafe { read_text() }
+}
+
 /// Files first, otherwise text, otherwise an image.
 fn read(window: HWND, images: bool) -> Option<DesktopEvent> {
     let _clipboard = Clipboard::open(window)?;
@@ -555,6 +568,8 @@ pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     )
 }
 
+pub(crate) const APPS_FOLDER: &str = "shell:AppsFolder";
+
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
@@ -583,7 +598,85 @@ pub fn open_target(target: &str) -> bool {
     shell(target, None)
 }
 
-/// Shows a file in Explorer.
+/// Applications of the Microsoft Store: name, and address to open them. The other
+/// ones have a shortcut in the Start menu.
+pub fn store_apps() -> Vec<(String, String)> {
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let list = unsafe { read_store_apps() }.unwrap_or_default();
+    if com.is_ok() {
+        unsafe { CoUninitialize() };
+    }
+    list
+}
+
+unsafe fn read_store_apps() -> windows::core::Result<Vec<(String, String)>> {
+    let text = |item: &IShellItem, form: SIGDN| unsafe {
+        let raw = item.GetDisplayName(form).ok()?;
+        let text = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0.cast()));
+        text
+    };
+    let folder: IShellItem =
+        unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }?;
+    let items: IEnumShellItems = unsafe { folder.BindToHandler(None, &BHID_EnumItems) }?;
+    let mut list = Vec::new();
+    loop {
+        let mut item = [None];
+        if unsafe { items.Next(&mut item, None) }.is_err() {
+            break;
+        }
+        let [Some(item)] = item else { break };
+        // Only the identifier of a packaged application has a "!".
+        if let Some(id) = text(&item, SIGDN_PARENTRELATIVEPARSING)
+            && id.contains('!')
+            && let Some(name) = text(&item, SIGDN_NORMALDISPLAY)
+        {
+            list.push((name, format!("{APPS_FOLDER}\\{id}")));
+        }
+    }
+    Ok(list)
+}
+
+/// Name that the shell shows for this item; `None` if it does not exist.
+pub(crate) fn shell_name(path: &str) -> Option<String> {
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let wide = wide(path);
+    let name = unsafe {
+        SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None)
+            .and_then(|item| item.GetDisplayName(SIGDN_NORMALDISPLAY))
+            .ok()
+            .and_then(|raw| {
+                let text = raw.to_string().ok();
+                CoTaskMemFree(Some(raw.0.cast()));
+                text
+            })
+    };
+    if com.is_ok() {
+        unsafe { CoUninitialize() };
+    }
+    name
+}
+
+/// Shows a file in Explorer; for an application of the Store, their list.
 pub fn reveal(path: &str) -> bool {
+    if path.starts_with(APPS_FOLDER) {
+        return shell(APPS_FOLDER, None);
+    }
     shell("explorer.exe", Some(&format!("/select,\"{path}\"")))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn store_applications_have_a_name_an_address_and_an_icon() {
+        let apps = super::store_apps();
+        // A server edition of Windows, as in CI, may have none.
+        for (name, address) in &apps {
+            assert!(!name.is_empty());
+            assert!(address.starts_with("shell:AppsFolder\\") && address.contains('!'));
+        }
+        if let Some((name, address)) = apps.iter().find(|(name, _)| name == "Paint") {
+            assert!(crate::icon_png(address).is_some(), "{name}");
+        }
+    }
 }

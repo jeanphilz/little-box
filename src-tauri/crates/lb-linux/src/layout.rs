@@ -272,9 +272,95 @@ pub fn translate_key(scancode: u32, shift: bool, caps: bool, layout_id: &str) ->
     }
 }
 
+/// What each key writes, for the text expander: plain, with Shift, with AltGr
+/// and with both.
+pub struct Keymap {
+    /// From the X server (or XWayland); empty if there is none.
+    levels: Vec<(u32, [Option<char>; 4])>,
+    layout_id: String,
+}
+
+impl Keymap {
+    pub fn load() -> Self {
+        Self {
+            levels: desktop::key_levels(),
+            layout_id: active_layout_id(),
+        }
+    }
+
+    pub fn char(&self, scancode: u32, shift: bool, caps: bool, altgr: bool) -> Option<char> {
+        let base = match self.levels.iter().find(|(known, _)| *known == scancode) {
+            Some((_, levels)) => {
+                let ch = levels[usize::from(shift) + 2 * usize::from(altgr)]?;
+                // Caps Lock only acts on letters.
+                return Some(match (caps, shift, ch.is_alphabetic()) {
+                    (true, false, true) => single(ch.to_uppercase(), ch),
+                    (true, true, true) => single(ch.to_lowercase(), ch),
+                    _ => ch,
+                });
+            }
+            None if altgr => return None,
+            None => fallback_char(scancode, &self.layout_id)?,
+        };
+        if base.is_alphabetic() {
+            Some(if shift ^ caps {
+                single(base.to_uppercase(), base)
+            } else {
+                base
+            })
+        } else if !shift {
+            Some(base)
+        } else if self.layout_id.starts_with("us") {
+            us_shifted(base)
+        } else {
+            // Unknown sign: better no expansion than a wrong one.
+            None
+        }
+    }
+}
+
+/// "ß" has no single capital: it stays as it is.
+fn single(mut chars: impl Iterator<Item = char>, otherwise: char) -> char {
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) => ch,
+        _ => otherwise,
+    }
+}
+
+fn us_shifted(base: char) -> Option<char> {
+    const PLAIN: &str = "`1234567890-=[]\\;',./ ";
+    const SHIFTED: &str = "~!@#$%^&*()_+{}|:\"<>? ";
+    let at = PLAIN.chars().position(|ch| ch == base)?;
+    SHIFTED.chars().nth(at)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_keymap_knows_shift_altgr_and_caps_lock() {
+        let french = Keymap {
+            levels: vec![
+                (0x03, [Some('é'), Some('2'), Some('~'), None]),
+                (0x10, [Some('a'), Some('A'), Some('æ'), None]),
+            ],
+            layout_id: "fr".into(),
+        };
+        assert_eq!(french.char(0x03, false, true, false), Some('É'));
+        assert_eq!(french.char(0x03, true, false, false), Some('2'));
+        assert_eq!(french.char(0x03, false, false, true), Some('~'));
+        assert_eq!(french.char(0x10, true, true, false), Some('a'));
+        assert_eq!(french.char(0x10, true, false, true), None);
+
+        let us = Keymap {
+            levels: Vec::new(),
+            layout_id: "us".into(),
+        };
+        assert_eq!(us.char(0x27, false, false, false), Some(';'));
+        assert_eq!(us.char(0x27, true, false, false), Some(':'));
+        assert_eq!(us.char(0x1E, true, false, false), Some('A'));
+    }
 
     #[test]
     fn evdev_and_scancode_roundtrip() {

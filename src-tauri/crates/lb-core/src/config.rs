@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::snippets::{Snippet, Trigger};
+
 pub const CONFIG_VERSION: u32 = 1;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
@@ -14,6 +16,8 @@ pub const DEFAULT_VOLUME: u32 = 50;
 /// `src/palettes.css` (and `src/flat.css` for the default one).
 pub const PALETTES: [&str; 5] = ["default", "absolutely", "ayu", "catppuccin", "everforest"];
 pub const ACCENT_COLORS: [&str; 7] = ["ink", "blue", "green", "red", "violet", "orange", "amber"];
+/// Looks of the coloured icons (`src/color-icons.css`); the first one is the default.
+pub const ICON_STYLES: [&str; 3] = ["vivid", "duo", "soft"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
@@ -46,6 +50,39 @@ pub struct Config {
     pub memory: MemoryConfig,
     pub key_display: KeyDisplayConfig,
     pub hot_coffee: HotCoffeeConfig,
+    pub snippets: SnippetsConfig,
+}
+
+/// Text expander: an abbreviation typed anywhere becomes a longer text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SnippetsConfig {
+    pub enabled: bool,
+    pub trigger: Trigger,
+    /// "Btw" gives a text that starts with a capital.
+    pub follow_case: bool,
+    /// Line breaks of a text are typed with Enter alone; otherwise with
+    /// Shift+Enter, which does not send a message in a chat.
+    pub plain_enter: bool,
+    pub items: Vec<Snippet>,
+    pub excluded_apps: Vec<String>,
+}
+
+impl Default for SnippetsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            trigger: Trigger::Instant,
+            follow_case: true,
+            plain_enter: false,
+            items: Vec::new(),
+            // Password managers: nothing typed there is looked at.
+            excluded_apps: DEFAULT_KEY_DISPLAY_EXCLUDED
+                .iter()
+                .map(|app| (*app).into())
+                .collect(),
+        }
+    }
 }
 
 /// Hot Coffee: keeps the computer awake while it is switched on.
@@ -182,7 +219,64 @@ pub struct LauncherConfig {
     pub search_engine: String,
     /// Address template of the `custom` engine, with `{query}` in it.
     pub search_url: String,
+    /// Plugins switched off, by id (`src/launcher/plugins.ts`).
+    pub disabled_plugins: Vec<String>,
+    /// Sites opened with a keyword: "yt cats".
+    pub links: Vec<QuickLink>,
+    /// Drop and bounce of the bar, spring of the results.
+    pub animations: bool,
+    /// Keep the hidden window loaded: opens at once, at the cost of memory.
+    pub keep_ready: bool,
+    /// Rank first what is opened often. The counts stay on the computer.
+    pub learn: bool,
+    /// Also ask Everything, when it runs, for the files of the whole computer.
+    /// Windows only.
+    pub everything: bool,
+    /// Show what is being played on the home screen, with its controls.
+    pub media: bool,
+    /// Show the usual folders on the home screen.
+    pub folders_shown: bool,
 }
+
+/// Site opened from the launcher with a keyword.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuickLink {
+    pub keyword: String,
+    pub name: String,
+    /// Address with `{query}` in it.
+    pub url: String,
+}
+
+const MAX_LINKS: usize = 100;
+const DEFAULT_LINKS: [(&str, &str, &str); 6] = [
+    (
+        "yt",
+        "YouTube",
+        "https://www.youtube.com/results?search_query={query}",
+    ),
+    (
+        "w",
+        "Wikipedia",
+        "https://www.wikipedia.org/search-redirect.php?search={query}",
+    ),
+    (
+        "def",
+        "Wiktionary",
+        "https://en.wiktionary.org/wiki/Special:Search?search={query}",
+    ),
+    ("gh", "GitHub", "https://github.com/search?q={query}"),
+    (
+        "map",
+        "OpenStreetMap",
+        "https://www.openstreetmap.org/search?query={query}",
+    ),
+    (
+        "tr",
+        "DeepL",
+        "https://www.deepl.com/translator#auto/en/{query}",
+    ),
+];
 
 impl Default for LauncherConfig {
     fn default() -> Self {
@@ -193,6 +287,21 @@ impl Default for LauncherConfig {
             minimized: true,
             search_engine: crate::websearch::DEFAULT.into(),
             search_url: String::new(),
+            disabled_plugins: Vec::new(),
+            links: DEFAULT_LINKS
+                .iter()
+                .map(|(keyword, name, url)| QuickLink {
+                    keyword: (*keyword).into(),
+                    name: (*name).into(),
+                    url: (*url).into(),
+                })
+                .collect(),
+            animations: true,
+            keep_ready: false,
+            learn: true,
+            everything: true,
+            media: true,
+            folders_shown: true,
         }
     }
 }
@@ -268,6 +377,8 @@ pub struct GeneralConfig {
     pub palette: String,
     /// Accent colour: a value of `ACCENT_COLORS`.
     pub accent: String,
+    /// Look of the coloured icons: a value of `ICON_STYLES`.
+    pub icons: String,
     /// Size of the settings content, as a percentage.
     pub ui_scale: u32,
     /// Show the window at launch; otherwise, only the icon appears.
@@ -415,6 +526,7 @@ impl Default for GeneralConfig {
             theme: Theme::Auto,
             palette: PALETTES[0].into(),
             accent: ACCENT_COLORS[0].into(),
+            icons: ICON_STYLES[0].into(),
             ui_scale: 100,
             open_window_on_start: false,
             quit_on_close: false,
@@ -510,6 +622,9 @@ impl Config {
         if !ACCENT_COLORS.contains(&general.accent.as_str()) {
             general.accent = ACCENT_COLORS[0].into();
         }
+        if !ICON_STYLES.contains(&general.icons.as_str()) {
+            general.icons = ICON_STYLES[0].into();
+        }
         general.ui_scale = general.ui_scale.clamp(MIN_UI_SCALE, MAX_UI_SCALE);
 
         let accents = &mut self.accents;
@@ -551,6 +666,15 @@ impl Config {
             self.launcher.search_engine = crate::websearch::DEFAULT.into();
         }
         self.launcher.search_url = self.launcher.search_url.trim().to_string();
+
+        self.launcher.links = clean_links(&self.launcher.links);
+        let plugins = &mut self.launcher.disabled_plugins;
+        plugins.retain(|id| !id.is_empty() && id.len() <= 32);
+        plugins.sort();
+        plugins.dedup();
+
+        self.snippets.items = crate::snippets::clean(&self.snippets.items);
+        self.snippets.excluded_apps = clean_apps(&self.snippets.excluded_apps);
 
         let mut rules: Vec<RemapRule> = Vec::new();
         for rule in self.remap.rules.drain(..) {
@@ -623,6 +747,28 @@ fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
     kept
 }
 
+/// A keyword in one word, unique, and an address that search words can complete.
+fn clean_links(list: &[QuickLink]) -> Vec<QuickLink> {
+    let mut kept: Vec<QuickLink> = Vec::new();
+    for link in list {
+        let keyword: String = link
+            .keyword
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .take(16)
+            .collect::<String>()
+            .to_lowercase();
+        let url = link.url.trim().to_string();
+        let name = link.name.trim().chars().take(60).collect();
+        let known = kept.iter().any(|other| other.keyword == keyword);
+        let usable = !keyword.is_empty() && crate::websearch::valid_template(&url);
+        if usable && !known && kept.len() < MAX_LINKS {
+            kept.push(QuickLink { keyword, name, url });
+        }
+    }
+    kept
+}
+
 /// Executable names in lowercase, without blanks or duplicates.
 fn clean_apps(list: &[String]) -> Vec<String> {
     let mut apps: Vec<String> = Vec::new();
@@ -654,6 +800,34 @@ mod tests {
         // An old configuration has neither field.
         let config: Config = serde_json::from_str(r#"{"launcher":{"enabled":true}}"#).unwrap();
         assert_eq!(config.launcher.search_engine, "google");
+    }
+
+    #[test]
+    fn quick_links_and_snippets_are_cleaned() {
+        let config: Config = serde_json::from_str(
+            r#"{"launcher":{"disabledPlugins":["units","units",""],"links":[
+                {"keyword":" Y T ","name":" You ","url":"https://e.org/?q={query}"},
+                {"keyword":"yt","name":"again","url":"https://e.org/?q={query}"},
+                {"keyword":"x","name":"unsafe","url":"javascript:alert({query})"}]},
+              "snippets":{"trigger":"delimiter","items":[
+                {"abbreviation":"a","text":"b"},{"abbreviation":"a","text":"c"}]}}"#,
+        )
+        .unwrap();
+        let config = config.sanitized();
+        assert_eq!(config.launcher.disabled_plugins, ["units"]);
+        assert_eq!(config.launcher.links.len(), 1);
+        assert_eq!(config.launcher.links[0].keyword, "yt");
+        assert_eq!(config.launcher.links[0].name, "You");
+        assert_eq!(config.snippets.trigger, Trigger::Delimiter);
+        assert_eq!(config.snippets.items.len(), 1);
+        assert!(!config.snippets.enabled);
+    }
+
+    #[test]
+    fn default_links_are_usable() {
+        let links = LauncherConfig::default().links;
+        assert_eq!(clean_links(&links), links);
+        assert_eq!(links.len(), DEFAULT_LINKS.len());
     }
 
     #[test]

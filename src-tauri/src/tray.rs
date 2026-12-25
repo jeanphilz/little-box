@@ -18,6 +18,8 @@ struct Items {
     remap: CheckMenuItem<Wry>,
     /// Quick switch before typing something private.
     key_display: CheckMenuItem<Wry>,
+    /// Emergency switch if an abbreviation gets in the way of typing.
+    snippets: CheckMenuItem<Wry>,
     hot_coffee: CheckMenuItem<Wry>,
     profile: CheckMenuItem<Wry>,
     resume: MenuItem<Wry>,
@@ -62,6 +64,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         config.key_display.enabled,
         None::<&str>,
     )?;
+    let snippets = CheckMenuItem::with_id(
+        app,
+        "snippets",
+        text.snippets,
+        true,
+        config.snippets.enabled,
+        None::<&str>,
+    )?;
     let hot_coffee = CheckMenuItem::with_id(
         app,
         "hotcoffee",
@@ -78,7 +88,12 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let mut entries: Vec<&dyn IsMenuItem<Wry>> = vec![&open];
     // Show keyboard module toggles whenever the keyboard engine is active.
     if cfg!(windows) || app.state::<AppState>().has_keyboard() {
-        entries.extend([&accents as &dyn IsMenuItem<Wry>, &remap, &key_display]);
+        entries.extend([
+            &accents as &dyn IsMenuItem<Wry>,
+            &remap,
+            &key_display,
+            &snippets,
+        ]);
     }
     entries.push(&hot_coffee);
     entries.push(&above);
@@ -92,6 +107,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         accents,
         remap,
         key_display,
+        snippets,
         hot_coffee,
         profile,
         resume,
@@ -110,6 +126,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "keydisplay" => {
                 settings::change(app, |c| c.key_display.enabled = !c.key_display.enabled)
             }
+            "snippets" => settings::change(app, |c| c.snippets.enabled = !c.snippets.enabled),
             "hotcoffee" => settings::change(app, |c| c.hot_coffee.enabled = !c.hot_coffee.enabled),
             "profile" => memory::toggle_profile(app),
             "resume" => memory::resume_from_menu(app),
@@ -145,6 +162,8 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.remap.set_checked(config.remap.enabled);
     let _ = items.key_display.set_text(text.key_display);
     let _ = items.key_display.set_checked(config.key_display.enabled);
+    let _ = items.snippets.set_text(text.snippets);
+    let _ = items.snippets.set_checked(config.snippets.enabled);
     let _ = items.hot_coffee.set_text(text.hot_coffee);
     let _ = items.hot_coffee.set_checked(config.hot_coffee.enabled);
     let _ = items.quit.set_text(text.quit);

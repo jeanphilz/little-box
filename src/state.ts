@@ -14,6 +14,8 @@ export interface Config {
     /** Colour theme: `default`, `absolutely`, `ayu`, `catppuccin` or `everforest`. */
     palette: string;
     accent: string;
+    /** Style of the coloured icons: `vivid`, `duo` or `soft`. */
+    icons: string;
     uiScale: number;
     openWindowOnStart: boolean;
     quitOnClose: boolean;
@@ -65,6 +67,26 @@ export interface Config {
     searchEngine: string;
     /** Address of the `custom` engine, with `{query}` in it. */
     searchUrl: string;
+    /** Ids of `PLUGINS` (src/launcher/plugins.ts). */
+    disabledPlugins: string[];
+    links: { keyword: string; name: string; url: string }[];
+    animations: boolean;
+    keepReady: boolean;
+    learn: boolean;
+    /** Search the whole computer with Everything (Windows). */
+    everything: boolean;
+    /** Show what is being played on the home screen. */
+    media: boolean;
+    /** Show the usual folders on the home screen. */
+    foldersShown: boolean;
+  };
+  snippets: {
+    enabled: boolean;
+    trigger: "instant" | "delimiter";
+    followCase: boolean;
+    plainEnter: boolean;
+    items: { abbreviation: string; label: string; text: string }[];
+    excludedApps: string[];
   };
   memory: {
     apps: string[];
@@ -121,11 +143,12 @@ export function showError(key?: Key, detail?: unknown) {
 const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
 
 export function applyAppearance(config: Config) {
-  const { theme, palette, accent, uiScale } = config.general;
+  const { theme, palette, accent, icons, uiScale } = config.general;
   const root = document.documentElement;
   root.dataset.style = "flat";
   root.dataset.palette = palette;
   root.dataset.accent = accent;
+  root.dataset.icons = icons;
   const content = document.querySelector<HTMLElement>("[data-scaled]");
   if (content) content.style.zoom = String(uiScale / 100);
   const dark = theme === "dark" || (theme === "auto" && darkSystem.matches);
