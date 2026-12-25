@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- CLI (Linux): handle `--help`/`-h` and `--version`/`-V` before Tauri startup and single-instance forwarding so they immediately print output and exit `0`, honor `--show` on initial launch, and enforce single-instance locking with Unix domain socket argument forwarding on Linux sessions without D-Bus.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

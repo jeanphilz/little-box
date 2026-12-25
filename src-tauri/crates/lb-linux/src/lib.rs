@@ -17,6 +17,7 @@ mod media;
 mod memory;
 mod portal_shortcuts;
 mod session;
+mod single_instance;
 mod x11;
 
 pub use apps::{Application, application_icon, applications, user_folders};
@@ -37,3 +38,4 @@ pub use memory::{
 };
 pub use portal_shortcuts::available as portal_shortcuts_available;
 pub use session::{is_wayland, local_time, own_command, own_program, session_command};
+pub use single_instance::{AcquireOutcome, SingleInstance};
