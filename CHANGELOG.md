@@ -12,6 +12,12 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Changed
+
+- A required update now pauses the whole app until it is installed: shortcuts, keyboard features, windows and the icon menu, except "Quit". Settings are left as they are.
+- little-box asks for required updates every few minutes instead of once a day.
+- The update window offers the download page when installing fails, and the Microsoft Store for a Store copy.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

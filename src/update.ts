@@ -3,7 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { showRequiredUpdate } from "./modules/status";
 import { installTitleBar } from "./titlebar";
 
-installTitleBar(document.getElementById("titlebar")!, false);
+// This window only exists while an update is required: it has no close button.
+installTitleBar(document.getElementById("titlebar")!, false, false);
 
 // This window never loads the settings: follow the system theme.
 const dark = window.matchMedia("(prefers-color-scheme: dark)");

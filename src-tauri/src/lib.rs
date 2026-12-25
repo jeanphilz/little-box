@@ -5,6 +5,7 @@ mod config_store;
 mod desktop;
 mod disk;
 mod engine;
+mod gate;
 mod habits;
 mod i18n;
 mod index;
@@ -173,6 +174,7 @@ pub fn run() {
             status::record_feature,
             status::retry_status,
             status::install_update,
+            status::open_download,
             status::check_update,
         ])
         .on_window_event(|window, event| {
@@ -213,10 +215,14 @@ pub fn run() {
             let folder = app.path().app_config_dir()?;
             let path = folder.join("config.json");
             let first_run = !path.exists();
+            // Read first: a required update known from last time holds the
+            // features back from the start.
+            let status = status::StatusState::load(folder.join("status.json"));
+            gate::init(status.blocks());
+            app.manage(status);
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);
-            app.manage(status::StatusState::load(folder.join("status.json")));
             app.manage(disk::DiskState::default());
             app.manage(memory::MemoryState::load(memory::journal_path(&folder)));
             tray::build(app.handle())?;
@@ -228,7 +234,9 @@ pub fn run() {
                 tools::request(app.handle(), label);
             }
             // On first launch, the window is shown to reveal where the app is.
-            if first_run || (open_window && popup.is_none()) {
+            if gate::suspended() {
+                status::open(app.handle());
+            } else if first_run || (open_window && popup.is_none()) {
                 settings::open(app.handle());
             }
             status::start(app.handle());

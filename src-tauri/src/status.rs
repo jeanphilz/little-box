@@ -2,28 +2,41 @@
 //!
 //! Release builds talk to the status service over HTTPS. The application holds
 //! no secret: a modified copy can drop these calls. Development builds stay
-//! silent so a test never touches the installed settings or the service.
+//! silent so a test never touches the installed settings or the service, unless
+//! `LITTLE_BOX_STATUS_URL` points them at a test server.
+//!
+//! A required update suspends the application (see `gate`) until it is
+//! installed or the service withdraws it.
 //!
 //! The host must stay the same as the updater endpoint in `tauri.conf.json`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use lb_core::config::Config;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::{i18n, settings};
+use crate::{desktop, gate, i18n, settings};
 
 pub const WINDOW: &str = "update";
 /// Public origin of the status service. No secret is derived from it.
 pub const ORIGIN: &str = "https://little-box-api.vercel.app";
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+/// Between two questions about the version: an order to update reaches everyone
+/// within this time.
+const CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Between two fetches of the terms, and two attempts to send what is waiting.
+const EXTRAS_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// Usage counts are sent once a day at most.
+const USAGE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+/// Where the installers are, when the application cannot install one itself.
+const DOWNLOAD_PAGE: &str = "https://little-box-api.vercel.app/versions";
+const STORE_UPDATES: &str = "ms-windows-store://downloadsandupdates";
 const MAX_COUNT: u32 = 1000;
 
 const FEATURES: &[&str] = &[
@@ -38,7 +51,7 @@ const FEATURES: &[&str] = &[
     "memory",
 ];
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Store {
     #[serde(default)]
@@ -97,6 +110,11 @@ impl StatusState {
             path,
             inner: Mutex::new(store),
         }
+    }
+
+    /// An update is required: known before the service is asked again.
+    pub fn blocks(&self) -> bool {
+        active() && blocks(&lock(&self.inner))
     }
 }
 
@@ -174,8 +192,28 @@ fn blocks(store: &Store) -> bool {
     version_below(VERSION, &store.min_version) || (store.force && behind_latest)
 }
 
+/// Development builds only: the test server given by the environment.
+fn test_server() -> Option<String> {
+    cfg!(debug_assertions)
+        .then(|| std::env::var("LITTLE_BOX_STATUS_URL").ok())
+        .flatten()
+}
+
+fn origin() -> String {
+    test_server().unwrap_or_else(|| ORIGIN.into())
+}
+
 fn active() -> bool {
-    !cfg!(debug_assertions)
+    !cfg!(debug_assertions) || test_server().is_some()
+}
+
+/// Shortened by the environment in development builds, for tests.
+fn check_interval() -> Duration {
+    cfg!(debug_assertions)
+        .then(|| std::env::var("LITTLE_BOX_STATUS_SECONDS").ok())
+        .flatten()
+        .and_then(|seconds| seconds.parse().ok())
+        .map_or(CHECK_INTERVAL, Duration::from_secs)
 }
 
 #[derive(Serialize)]
@@ -189,6 +227,8 @@ pub struct StatusView {
     pub update_available: bool,
     pub required: bool,
     pub offline_required: bool,
+    /// This copy is updated by the Microsoft Store.
+    pub store: bool,
     pub latest: String,
     pub message: String,
     pub features: Vec<String>,
@@ -217,6 +257,7 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
         update_available: active() && behind && !blocked,
         required: blocked,
         offline_required: blocked && store.offline_while_required,
+        store: is_store_package(),
         latest: store.latest.clone(),
         message: store.message.clone(),
         features: store.features.clone(),
@@ -368,24 +409,28 @@ fn http_client() -> Option<reqwest::blocking::Client> {
     }
 }
 
-/// One exchange with the service, then a daily wait. Failures leave the
-/// previous decision in place.
-fn tick(app: &AppHandle) {
+/// One exchange with the service; `extras` adds the terms and what is waiting
+/// to be sent. Failures leave the previous decision in place.
+fn tick(app: &AppHandle, extras: bool) {
     let Some(client) = http_client() else {
         return;
     };
+    let origin = origin();
     let status = client
-        .get(format!("{ORIGIN}/api/status?v={VERSION}&os={}", os_name()))
+        .get(format!("{origin}/api/status?v={VERSION}&os={}", os_name()))
         .send()
         .and_then(|response| response.error_for_status()?.json::<RemoteStatus>());
-    let terms = client
-        .get(format!("{ORIGIN}/api/terms"))
-        .send()
-        .and_then(|response| response.error_for_status()?.json::<RemoteTerms>());
+    let terms = extras.then(|| {
+        client
+            .get(format!("{origin}/api/terms"))
+            .send()
+            .and_then(|response| response.error_for_status()?.json::<RemoteTerms>())
+    });
 
-    let show = {
+    let (required, changed) = {
         let state = app.state::<StatusState>();
         let mut store = lock(&state.inner);
+        let before = store.clone();
         match status {
             Ok(remote) => {
                 store.latest = remote
@@ -409,38 +454,47 @@ fn tick(app: &AppHandle) {
                 store.offline_while_required = blocks(&store);
             }
         }
-        if let Ok(remote) = terms {
+        if let Some(Ok(remote)) = terms {
             store.terms_version = remote.version;
             store.terms_fr = clip(remote.fr, 8000);
             store.terms_en = clip(remote.en, 8000);
         }
-        let show = blocks(&store);
-        save(&state.path, &store);
-        show
+        let changed = *store != before;
+        if changed {
+            save(&state.path, &store);
+        }
+        (blocks(&store), changed)
     };
-    if show {
-        open(app);
-    } else if let Some(window) = app.get_webview_window(WINDOW) {
-        let _ = window.close();
+    gate::apply(app, active() && required);
+    // Only news: the pages redraw, and a dismissed notice comes back.
+    if changed {
+        let _ = app.emit("status-changed", ());
     }
-    let _ = app.emit("status-changed", ());
-    flush(app);
+    if extras {
+        flush(app);
+    }
 }
 
 fn version_parts_ok(value: &str) -> bool {
     version_below("0.0.0", value) || value == "0.0.0"
 }
 
-/// Checks at startup, then about once a day, without loading a window.
+/// Checks at startup, then every few minutes, without loading a window.
 pub fn start(app: &AppHandle) {
     if !active() {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        let every = check_interval();
+        let mut extras_at: Option<Instant> = None;
         loop {
-            tick(&app);
-            std::thread::sleep(INTERVAL);
+            let extras = extras_at.is_none_or(|at| at.elapsed() >= EXTRAS_INTERVAL);
+            if extras {
+                extras_at = Some(Instant::now());
+            }
+            tick(&app, extras);
+            std::thread::sleep(every);
         }
     });
 }
@@ -494,7 +548,7 @@ fn report_install(app: &AppHandle, client: &reqwest::blocking::Client) {
         store.terms_version
     };
     let response = client
-        .post(format!("{ORIGIN}/api/install"))
+        .post(format!("{}/api/install", origin()))
         .json(&InstallBody {
             terms_version: version,
             os: os_name(),
@@ -519,7 +573,7 @@ fn send_usage(app: &AppHandle, client: &reqwest::blocking::Client) {
     let (version, features, sent_at) = {
         let state = app.state::<StatusState>();
         let mut store = lock(&state.inner);
-        let due = now().saturating_sub(store.last_sent_unix) >= INTERVAL.as_secs();
+        let due = now().saturating_sub(store.last_sent_unix) >= USAGE_INTERVAL.as_secs();
         let accepted = store.accepted_terms == Some(store.terms_version) && store.terms_version > 0;
         if !due || !accepted || store.pending.is_empty() {
             return;
@@ -531,7 +585,7 @@ fn send_usage(app: &AppHandle, client: &reqwest::blocking::Client) {
         (store.terms_version, features, sent_at)
     };
     let response = client
-        .post(format!("{ORIGIN}/api/usage"))
+        .post(format!("{}/api/usage", origin()))
         .json(&UsageBody {
             terms_version: version,
             app_version: VERSION,
@@ -589,8 +643,13 @@ pub fn open(app: &AppHandle) {
             .shadow(true)
             .center()
             .build();
-        if let Err(error) = built {
-            eprintln!("Update window: {error}");
+        match built {
+            // Withdrawn while the window was being created.
+            Ok(window) if !is_required(&app) => {
+                let _ = window.destroy();
+            }
+            Ok(_) => {}
+            Err(error) => eprintln!("Update window: {error}"),
         }
     });
 }
@@ -599,7 +658,7 @@ pub fn open(app: &AppHandle) {
 pub async fn retry_status(app: AppHandle) -> StatusView {
     if active() {
         let background = app.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || tick(&background)).await;
+        let _ = tauri::async_runtime::spawn_blocking(move || tick(&background, true)).await;
     }
     status_view(app)
 }
@@ -633,8 +692,8 @@ pub async fn check_update(app: AppHandle) -> UpdateCheck {
         return checked("store", VERSION);
     }
     let background = app.clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || tick(&background)).await;
-    let Ok(updater) = app.updater() else {
+    let _ = tauri::async_runtime::spawn_blocking(move || tick(&background, true)).await;
+    let Ok(updater) = updater(&app) else {
         return checked("error", VERSION);
     };
     match updater.check().await {
@@ -647,14 +706,37 @@ pub async fn check_update(app: AppHandle) -> UpdateCheck {
     }
 }
 
+/// The updater, with a limit so that a stalled download ends in an error.
+fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
+    let mut builder = app.updater_builder().timeout(Duration::from_secs(10 * 60));
+    if let Some(server) = test_server() {
+        let address = format!("{server}/api/update/{{{{target}}}}/{{{{arch}}}}/{VERSION}");
+        let address = tauri::Url::parse(&address).map_err(|error| error.to_string())?;
+        builder = builder
+            .endpoints(vec![address])
+            .map_err(|error| error.to_string())?;
+    }
+    builder.build().map_err(|error| error.to_string())
+}
+
+/// The installers on the web, for when installing from here fails.
+#[tauri::command]
+pub fn open_download() {
+    desktop::open_target(DOWNLOAD_PAGE);
+}
+
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
     if !active() {
         return Err("development build".into());
     }
-    let update = app
-        .updater()
-        .map_err(|error| error.to_string())?
+    // A Store package is replaced by the Store, not by our updater.
+    if is_store_package() {
+        return desktop::open_target(STORE_UPDATES)
+            .then_some(())
+            .ok_or_else(|| "store".to_string());
+    }
+    let update = updater(&app)?
         .check()
         .await
         .map_err(|error| error.to_string())?

@@ -9,6 +9,7 @@ use lb_core::config::Config;
 use crate::i18n;
 use crate::memory::{self, MemoryState};
 use crate::settings::{self, AppState};
+use crate::{gate, status};
 
 /// Entries to retranslate or to check when the settings change.
 struct Items {
@@ -113,13 +114,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         resume,
         quit,
     });
-    refresh_memory(app);
+    refresh(app, &config);
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("little-box")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
+            // A menu opened before the suspension may still be clicked.
+            id if gate::suspended() && id != "quit" => status::open(app),
             "settings" => settings::open(app),
             "accents" => settings::change(app, |c| c.accents.enabled = !c.accents.enabled),
             "remap" => settings::change(app, |c| c.remap.enabled = !c.remap.enabled),
@@ -167,6 +170,17 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.hot_coffee.set_text(text.hot_coffee);
     let _ = items.hot_coffee.set_checked(config.hot_coffee.enabled);
     let _ = items.quit.set_text(text.quit);
+    let usable = !gate::suspended();
+    let _ = items.settings.set_enabled(usable);
+    for item in [
+        &items.accents,
+        &items.remap,
+        &items.key_display,
+        &items.snippets,
+        &items.hot_coffee,
+    ] {
+        let _ = item.set_enabled(usable);
+    }
     refresh_memory(app);
 }
 
@@ -185,7 +199,8 @@ pub fn refresh_memory(app: &AppHandle) {
     let chosen = !config.memory.apps.is_empty() || !config.memory.services.is_empty();
     let _ = items.profile.set_text(text.profile);
     let _ = items.profile.set_checked(active);
-    let _ = items.profile.set_enabled(active || chosen);
+    let usable = !gate::suspended();
+    let _ = items.profile.set_enabled(usable && (active || chosen));
     let _ = items.resume.set_text(text.resume);
-    let _ = items.resume.set_enabled(changed);
+    let _ = items.resume.set_enabled(usable && changed);
 }

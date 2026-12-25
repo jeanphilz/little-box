@@ -295,9 +295,12 @@ docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh 
 ## Updates and usage counts
 
 Official release builds ask `https://little-box-api.vercel.app` whether a newer
-signed build exists, and what it contains. A critical update can be marked
-required: the application then asks to install it and keeps asking if the
-service cannot be reached after that. Development builds do not call the service.
+signed build exists, and what it contains, at startup and then every few
+minutes. A critical update can be marked required: the application is then
+paused, with only the update window and "Quit" left, until the update is
+installed or the order is withdrawn. It stays paused if the service cannot be
+reached after that. Development builds do not call the service, unless
+`LITTLE_BOX_STATUS_URL` points them at a test server.
 
 The same service can receive how often each module is opened or switched on,
 and nothing else. The first time the settings open, and again when the terms
