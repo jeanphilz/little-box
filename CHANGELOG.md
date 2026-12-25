@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Text expander (Linux): serialize keystroke injection with atomic X11 XTest (and single-call `wtype` on Wayland) so continuous typing no longer interleaves with or erases surrounding text, and reconcile modifier state against live X11/evdev state so missed modifier releases after shortcuts never lock out expansion.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->
