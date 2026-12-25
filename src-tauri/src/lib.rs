@@ -160,6 +160,7 @@ pub fn run() {
             disk::disk_pick,
             disk::disk_scan,
             disk::disk_cancel,
+            disk::disk_forget,
             disk::disk_view,
             disk::disk_reveal,
             disk::disk_trash,

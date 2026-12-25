@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- The Disk space module keeps its result in about a third of the memory, and frees it when another place is chosen instead of waiting for the window to close.
+
 ## 1.0.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->
