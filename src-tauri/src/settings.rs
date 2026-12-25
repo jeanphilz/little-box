@@ -172,6 +172,8 @@ pub struct Platform {
     wayland: bool,
     keyboard_engine: bool,
     portal_shortcuts: bool,
+    /// Whether little-box can detect foreground windows and close windows in this session.
+    window_control: bool,
     /// Command to give to a shortcut created in the system.
     command: String,
 }
@@ -183,6 +185,7 @@ fn platform(keyboard_engine: bool) -> Platform {
         wayland: false,
         keyboard_engine,
         portal_shortcuts: false,
+        window_control: true,
         command: String::new(),
     }
 }
@@ -198,6 +201,7 @@ fn platform(keyboard_engine: bool) -> Platform {
         wayland,
         keyboard_engine,
         portal_shortcuts: wayland && crate::desktop::portal_shortcuts_available(),
+        window_control: crate::desktop::knows_foreground(),
         command: if command.contains(' ') {
             format!("\"{command}\"")
         } else {

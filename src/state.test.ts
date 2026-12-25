@@ -80,6 +80,7 @@ describe("state", () => {
       <section data-session="direct">direct</section>
       <section data-shortcuts="direct">direct-shortcuts</section>
       <section data-shortcuts="manual">manual-shortcuts</section>
+      <section data-window-control="unsupported">wayland-memory-banner</section>
       <code data-command="--clipboard"></code>
     `;
   });
@@ -146,9 +147,67 @@ describe("state", () => {
     await save();
     const err = document.getElementById("error");
     expect(err?.hidden).toBe(false);
-    expect(err?.textContent).toContain("disk full");
+    expect(err?.textContent).toBe("Settings not saved: disk full");
 
     showError();
     expect(err?.hidden).toBe(true);
+  });
+
+  it("hides the Wayland memory warning when windowControl is supported (Hyprland/Sway)", async () => {
+    const invokeMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        platform: {
+          os: "linux",
+          wayland: true,
+          windowControl: true,
+          command: "little-box",
+        },
+        config: makeConfig(),
+        language: "en",
+        accentLanguages: ["fr"],
+        autostart: false,
+        sounds: [],
+        customSound: false,
+        refused: [],
+        overridden: [],
+        quickAccent: false,
+        version: "1.0.0",
+        error: null,
+        hotCoffeeError: null,
+      })
+      .mockResolvedValueOnce({
+        platform: {
+          os: "linux",
+          wayland: true,
+          windowControl: false,
+          command: "little-box",
+        },
+        config: makeConfig(),
+        language: "en",
+        accentLanguages: ["fr"],
+        autostart: false,
+        sounds: [],
+        customSound: false,
+        refused: [],
+        overridden: [],
+        quickAccent: false,
+        version: "1.0.0",
+        error: null,
+        hotCoffeeError: null,
+      });
+
+    vi.doMock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+    const { load } = await import("./state");
+
+    await load();
+    expect(document.querySelector<HTMLElement>('[data-window-control="unsupported"]')?.hidden).toBe(
+      true,
+    );
+
+    await load();
+    expect(document.querySelector<HTMLElement>('[data-window-control="unsupported"]')?.hidden).toBe(
+      false,
+    );
   });
 });

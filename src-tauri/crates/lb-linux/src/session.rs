@@ -107,21 +107,52 @@ pub(crate) fn launch(mut command: Command) -> bool {
         Err(_) => false,
     }
 }
+/// Runs `command` with standard streams silenced and reports whether it exited cleanly.
+fn run_checked(mut command: Command) -> bool {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+fn session_command_spec(id: &str, session_id: Option<&str>) -> Option<(&'static str, Vec<String>)> {
+    let owned = |args: &[&str]| args.iter().map(|arg| (*arg).to_string()).collect();
+    let session = session_id.map(str::trim).filter(|value| !value.is_empty());
+    match id {
+        "lock" => {
+            let mut args = vec!["lock-session".to_string()];
+            if let Some(session) = session {
+                args.push(session.to_string());
+            }
+            Some(("loginctl", args))
+        }
+        "sleep" => Some(("systemctl", owned(&["suspend"]))),
+        "restart" => Some(("systemctl", owned(&["reboot"]))),
+        "shutdown" => Some(("systemctl", owned(&["poweroff"]))),
+        // Terminate only the active session rather than all sessions of `$USER` (SSH/tmux/etc.).
+        "signout" => Some((
+            "loginctl",
+            vec![
+                "terminate-session".to_string(),
+                session.unwrap_or("self").to_string(),
+            ],
+        )),
+        "trash" => Some(("gio", owned(&["trash", "--empty"]))),
+        _ => None,
+    }
+}
+
 /// `lock`, `sleep`, `restart`, `shutdown`, `signout` or `trash`.
 pub fn session_command(id: &str) -> bool {
-    let user = env::var("USER").unwrap_or_default();
-    let (program, arguments): (&str, &[&str]) = match id {
-        "lock" => ("loginctl", &["lock-session"]),
-        "sleep" => ("systemctl", &["suspend"]),
-        "restart" => ("systemctl", &["reboot"]),
-        "shutdown" => ("systemctl", &["poweroff"]),
-        "signout" if !user.is_empty() => ("loginctl", &["terminate-user", &user]),
-        "trash" => ("gio", &["trash", "--empty"]),
-        _ => return false,
+    let session_id = env::var("XDG_SESSION_ID").ok();
+    let Some((program, arguments)) = session_command_spec(id, session_id.as_deref()) else {
+        return false;
     };
     let mut command = Command::new(program);
     command.args(arguments);
-    launch(command)
+    run_checked(command)
 }
 
 pub fn local_time() -> lb_core::snippets::Now {
@@ -139,5 +170,76 @@ pub fn local_time() -> lb_core::snippets::Now {
         hour: local.tm_hour as u32,
         minute: local.tm_min as u32,
         second: local.tm_sec as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signout_targets_current_session_never_terminate_user() {
+        assert_eq!(
+            session_command_spec("signout", Some("42")),
+            Some((
+                "loginctl",
+                vec!["terminate-session".to_string(), "42".to_string()]
+            ))
+        );
+        assert_eq!(
+            session_command_spec("signout", Some("  ")),
+            Some((
+                "loginctl",
+                vec!["terminate-session".to_string(), "self".to_string()]
+            ))
+        );
+        assert_eq!(
+            session_command_spec("signout", None),
+            Some((
+                "loginctl",
+                vec!["terminate-session".to_string(), "self".to_string()]
+            ))
+        );
+    }
+
+    #[test]
+    fn lock_and_other_session_commands_map_cleanly() {
+        assert_eq!(
+            session_command_spec("lock", Some("7")),
+            Some((
+                "loginctl",
+                vec!["lock-session".to_string(), "7".to_string()]
+            ))
+        );
+        assert_eq!(
+            session_command_spec("lock", None),
+            Some(("loginctl", vec!["lock-session".to_string()]))
+        );
+        assert_eq!(
+            session_command_spec("sleep", None),
+            Some(("systemctl", vec!["suspend".to_string()]))
+        );
+        assert_eq!(
+            session_command_spec("restart", None),
+            Some(("systemctl", vec!["reboot".to_string()]))
+        );
+        assert_eq!(
+            session_command_spec("shutdown", None),
+            Some(("systemctl", vec!["poweroff".to_string()]))
+        );
+        assert_eq!(
+            session_command_spec("trash", None),
+            Some(("gio", vec!["trash".to_string(), "--empty".to_string()]))
+        );
+        assert_eq!(session_command_spec("unknown", None), None);
+    }
+
+    #[test]
+    fn run_checked_reflects_command_exit_status() {
+        assert!(run_checked(Command::new("true")));
+        assert!(!run_checked(Command::new("false")));
+        assert!(!run_checked(Command::new(
+            "/nonexistent/little-box-missing-binary"
+        )));
     }
 }

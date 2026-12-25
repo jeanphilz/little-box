@@ -12,6 +12,15 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Linux/Memory: hid the unsupported-Wayland warning banner on Hyprland and Sway where window closing and foreground detection work.
+- Linux/Popup: added a subtle 1px edge border on non-glass Launcher and Clipboard windows so light popups stay legible over white windows on non-composited X11.
+- Launcher: web search rows now show "Enter search" in the footer, heart emoji rows keep "heart" in their titles, and abbreviations show expanded placeholder previews in results.
+- UI/i18n: fixed French colon spacing (" : ") appearing in English UI labels and error messages while preserving French typography.
+- Linux/Session: sign-out now terminates only the active session (`XDG_SESSION_ID`) instead of all sessions of `$USER`, and session commands report actual command exit status.
+- Linux/Media: MPRIS now retries connecting to the session D-Bus if unavailable on first call, and refreshes cached `.desktop` entries with a bounded TTL.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

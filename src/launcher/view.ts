@@ -85,7 +85,7 @@ function badge(suggestion: Suggestion, engine: string) {
 const KIND: Partial<Record<Suggestion["icon"], Key>> = { app: "kind.app", folder: "kind.folder", window: "kind.window" };
 
 /** What Enter, and Shift+Enter, do to the selected row. */
-const HINTS: Record<Action["do"], Key> = {
+export const HINTS: Record<Action["do"], Key> = {
   copy: "launcher.keys.copy",
   paste: "launcher.keys.paste",
   clip: "launcher.keys.insert",
@@ -94,11 +94,11 @@ const HINTS: Record<Action["do"], Key> = {
   fill: "launcher.keys.fill",
   window: "launcher.keys.window",
   address: "launcher.keys.run",
-  link: "launcher.keys.run",
+  link: "launcher.keys.search",
   session: "launcher.keys.run",
   page: "launcher.keys.run",
   module: "launcher.keys.run",
-  web: "launcher.keys.run",
+  web: "launcher.keys.search",
 };
 
 function fromSystem(results: Results, scope: Scope, query: string): Suggestion[] {

@@ -44,7 +44,7 @@ const en = {
   "keytest.hint": "During the test your keys do nothing else: leave with the mouse.",
   "keytest.shape": "Shape",
   "keytest.numpad": "Numeric keypad",
-  "keytest.tested": "Keys tested",
+  "keytest.tested": "Keys tested:",
   "keytest.reset": "Reset",
   "keytest.idle": "Never pressed",
   "keytest.pressed": "Pressed",
@@ -474,6 +474,7 @@ const en = {
   "launcher.keys.fill": "Enter choose",
   "launcher.keys.window": "Enter bring to the front",
   "launcher.keys.run": "Enter run",
+  "launcher.keys.search": "Enter search",
   "launcher.sec.feel": "Animations and speed",
   "launcher.animations": "Bouncing animations",
   "launcher.animationsHint": "The bar opens with a small bounce. You can type from the first instant.",
@@ -617,7 +618,7 @@ const fr: Dictionary = {
   "keytest.hint": "Pendant le test, vos touches n'agissent pas : quittez avec la souris.",
   "keytest.shape": "Forme",
   "keytest.numpad": "Pavé numérique",
-  "keytest.tested": "Touches testées",
+  "keytest.tested": "Touches testées :",
   "keytest.reset": "Réinitialiser",
   "keytest.idle": "Jamais pressée",
   "keytest.pressed": "Pressée",
@@ -1047,6 +1048,7 @@ const fr: Dictionary = {
   "launcher.keys.fill": "Entrée choisir",
   "launcher.keys.window": "Entrée mettre au premier plan",
   "launcher.keys.run": "Entrée lancer",
+  "launcher.keys.search": "Entrée chercher",
   "launcher.sec.feel": "Animations et rapidité",
   "launcher.animations": "Animations avec rebond",
   "launcher.animationsHint": "La barre s'ouvre avec un léger rebond. Vous pouvez taper dès le premier instant.",
@@ -1187,7 +1189,7 @@ const es: Dictionary = {
   "keytest.hint": "Durante la prueba, las teclas no hacen nada más: sal con el ratón.",
   "keytest.shape": "Forma",
   "keytest.numpad": "Teclado numérico",
-  "keytest.tested": "Teclas probadas",
+  "keytest.tested": "Teclas probadas:",
   "keytest.reset": "Restablecer",
   "keytest.idle": "Sin pulsar",
   "keytest.pressed": "Pulsada",
@@ -1617,6 +1619,7 @@ const es: Dictionary = {
   "launcher.keys.fill": "Intro elegir",
   "launcher.keys.window": "Intro traer al frente",
   "launcher.keys.run": "Intro ejecutar",
+  "launcher.keys.search": "Intro buscar",
   "launcher.sec.feel": "Animaciones y rapidez",
   "launcher.animations": "Animaciones con rebote",
   "launcher.animationsHint": "La barra se abre con un pequeño rebote. Puedes escribir desde el primer instante.",
@@ -1757,7 +1760,7 @@ const pt: Dictionary = {
   "keytest.hint": "Durante o teste, as teclas não fazem mais nada: saia com o mouse.",
   "keytest.shape": "Formato",
   "keytest.numpad": "Teclado numérico",
-  "keytest.tested": "Teclas testadas",
+  "keytest.tested": "Teclas testadas:",
   "keytest.reset": "Redefinir",
   "keytest.idle": "Nunca pressionada",
   "keytest.pressed": "Pressionada",
@@ -2187,6 +2190,7 @@ const pt: Dictionary = {
   "launcher.keys.fill": "Enter escolher",
   "launcher.keys.window": "Enter trazer para a frente",
   "launcher.keys.run": "Enter executar",
+  "launcher.keys.search": "Enter pesquisar",
   "launcher.sec.feel": "Animações e rapidez",
   "launcher.animations": "Animações com efeito elástico",
   "launcher.animationsHint": "A barra se abre com um leve quique. Você pode digitar desde o primeiro instante.",
@@ -2327,7 +2331,7 @@ const ar: Dictionary = {
   "keytest.hint": "أثناء الاختبار لا تؤدي المفاتيح أي عمل آخر: غادر بالفأرة.",
   "keytest.shape": "الشكل",
   "keytest.numpad": "لوحة الأرقام",
-  "keytest.tested": "المفاتيح المختبرة",
+  "keytest.tested": "المفاتيح المختبرة:",
   "keytest.reset": "إعادة الضبط",
   "keytest.idle": "لم يُضغط",
   "keytest.pressed": "مضغوط",
@@ -2757,6 +2761,7 @@ const ar: Dictionary = {
   "launcher.keys.fill": "Enter اختيار",
   "launcher.keys.window": "Enter إحضار إلى الأمام",
   "launcher.keys.run": "Enter تنفيذ",
+  "launcher.keys.search": "Enter بحث",
   "launcher.sec.feel": "الحركة والسرعة",
   "launcher.animations": "حركات مرنة",
   "launcher.animationsHint": "يُفتح الشريط بارتداد خفيف. يمكنك الكتابة من اللحظة الأولى.",
@@ -2870,6 +2875,11 @@ export function t(key: Key, name = ""): string {
   const dictionary = dictionaries[current] ?? en;
   const variant = `${key}.${platform}` as Key;
   return (dictionary[variant] ?? dictionary[key]).replace("{name}", name);
+}
+
+/** Joins a label and value using French colon spacing in `fr` and standard `: ` elsewhere. */
+export function joinColon(label: string, value: string): string {
+  return current === "fr" ? `${label} : ${value}` : `${label}: ${value}`;
 }
 
 export function soundName(id: string): string {

@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import { setPlatform, t, translate, type Key } from "./i18n";
+import { joinColon, setPlatform, t, translate, type Key } from "./i18n";
 
 export type Theme = "auto" | "light" | "dark";
 
@@ -104,6 +104,7 @@ export interface Platform {
   wayland: boolean;
   keyboardEngine?: boolean;
   portalShortcuts?: boolean;
+  windowControl?: boolean;
   /** Command to give to a shortcut created in the system settings. */
   command: string;
 }
@@ -136,7 +137,7 @@ export function element<T extends HTMLElement>(id: string): T {
 
 export function showError(key?: Key, detail?: unknown) {
   const box = element("error");
-  box.textContent = key ? `${t(key)} : ${String(detail)}` : "";
+  box.textContent = key ? joinColon(t(key), String(detail)) : "";
   box.hidden = !key;
 }
 
@@ -160,8 +161,9 @@ darkSystem.addEventListener("change", () => state.config && applyAppearance(stat
 /** Shows what applies to this system and this session:
     `data-platform="windows|linux"`, `data-session="wayland|direct"`,
     `data-shortcuts="direct|manual"` (portal shortcuts on Wayland),
+    `data-window-control="unsupported"` (Wayland compositors without window control),
     `data-keyboard-notice` (shown on Linux only when the keyboard engine is unavailable). */
-function showPlatform({ os, wayland, keyboardEngine, portalShortcuts, command }: Platform) {
+function showPlatform({ os, wayland, keyboardEngine, portalShortcuts, windowControl, command }: Platform) {
   for (const node of document.querySelectorAll<HTMLElement>("[data-platform]")) {
     node.hidden = node.dataset.platform !== os;
   }
@@ -174,6 +176,10 @@ function showPlatform({ os, wayland, keyboardEngine, portalShortcuts, command }:
   const directShortcuts = !wayland || Boolean(portalShortcuts);
   for (const node of document.querySelectorAll<HTMLElement>("[data-shortcuts]")) {
     node.hidden = (node.dataset.shortcuts === "direct") !== directShortcuts;
+  }
+  const hasWindowControl = windowControl ?? !wayland;
+  for (const node of document.querySelectorAll<HTMLElement>("[data-window-control]")) {
+    node.hidden = (node.dataset.windowControl === "unsupported") === hasWindowControl;
   }
   for (const node of document.querySelectorAll<HTMLElement>("[data-command]")) {
     node.textContent = `${command} ${node.dataset.command}`;
