@@ -4,6 +4,7 @@
 import { colorIcon, type ColorIconName } from "../color-icons";
 import { t, type Key } from "../i18n";
 import { element, renderers, save, state, type Platform } from "../state";
+import { installTitleBar } from "../titlebar";
 import { playDemo } from "./demos";
 
 interface Module {
@@ -51,6 +52,9 @@ export function initTour(ready: Promise<void>) {
   let shown: Module | null = null;
   let stop = () => {};
   let offered = false;
+  const shell = element("shell");
+  // The dialog leaves the title bar of the window out of reach: it has its own.
+  installTitleBar(element("tour-titlebar"));
 
   /** Fades from the logo to the scene of a module, or back to the logo. */
   function preview(chosen: Module | null) {
@@ -141,6 +145,8 @@ export function initTour(ready: Promise<void>) {
   // Skipped, finished or closed with Escape: it is not offered again.
   dialog.addEventListener("close", () => {
     preview(null);
+    // The application appears once the welcome has gone.
+    if (shell.classList.replace("is-held", "is-revealed")) offered = true;
     if (!state.config.general.showTour) return;
     state.config.general.showTour = false;
     save();
@@ -153,7 +159,11 @@ export function initTour(ready: Promise<void>) {
       fill();
       page(onModules() ? "modules" : "welcome");
     }
-    if (offered || !state.config.general.showTour) return;
+    if (offered) return;
+    if (!state.config.general.showTour) {
+      shell.classList.remove("is-held");
+      return;
+    }
     offered = true;
     ready.then(open);
   });

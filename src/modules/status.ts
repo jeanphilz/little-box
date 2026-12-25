@@ -146,7 +146,8 @@ export function initStatus() {
     dismissed = false;
     refresh().catch(() => {});
   });
-  refresh().catch(() => {});
+  // Without an answer there are no terms to ask for: nothing must wait on them.
+  refresh().catch(() => settle());
 }
 
 /** Required-update window: it stays until the update is installed or withdrawn. */
