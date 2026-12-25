@@ -19,6 +19,7 @@ use tauri::{
 };
 
 use crate::desktop::{self, Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut};
+use crate::gate;
 use crate::habits::Habits;
 use crate::index::{AppEntry, Found, Index};
 use crate::pins;
@@ -87,6 +88,7 @@ pub fn start(app: &AppHandle) {
     });
     let config = app.state::<AppState>().config();
     configure(app, &config);
+    let config = gate::effective(&config);
     if config.launcher.enabled && !config.launcher.minimized {
         show_bar(app);
     } else {
@@ -105,7 +107,7 @@ fn warm_up(app: &AppHandle, config: &Config) {
             return;
         };
         let _opening = lock(&tools.opening);
-        if app.get_webview_window(LAUNCHER).is_some() {
+        if gate::suspended() || app.get_webview_window(LAUNCHER).is_some() {
             return;
         }
         refresh_index(&app, &tools);
@@ -134,6 +136,7 @@ pub fn configure(app: &AppHandle, config: &Config) {
     let Some(tools) = app.try_state::<Tools>() else {
         return;
     };
+    let config = &gate::effective(config);
     lock(&tools.history).trim(config.clipboard.max_items as usize);
     // A launcher kept ready reads the settings each time it is shown; it only
     // goes away with its option.
@@ -233,7 +236,23 @@ fn to_png(copied: Picture) -> Option<picture::Png> {
     (png.data.len() <= picture::MAX_PNG).then_some(png)
 }
 
+/// Closes the floating windows, shown or kept ready.
+pub fn close_all(app: &AppHandle) {
+    let tools = app.try_state::<Tools>();
+    // Not while one of them is being created.
+    let _opening = tools.as_ref().map(|tools| lock(&tools.opening));
+    for label in [CLIPBOARD, LAUNCHER] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+}
+
 fn on_event(app: &AppHandle, event: DesktopEvent) {
+    // Nothing is recorded or opened while suspended.
+    if gate::suspended() {
+        return;
+    }
     let Some(tools) = app.try_state::<Tools>() else {
         return;
     };
@@ -259,6 +278,10 @@ fn on_event(app: &AppHandle, event: DesktopEvent) {
 
 /// Request from the command line: ignored if the feature is turned off.
 pub fn request(app: &AppHandle, label: &'static str) {
+    if gate::suspended() {
+        crate::status::open(app);
+        return;
+    }
     let config = app.state::<AppState>().config();
     let enabled = if label == CLIPBOARD {
         config.clipboard.enabled
@@ -278,6 +301,9 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
     std::thread::spawn(move || {
         let tools = app.try_state::<Tools>();
         let _opening = tools.as_ref().map(|tools| lock(&tools.opening));
+        if gate::suspended() {
+            return;
+        }
         // A panel of the taskbar is closed before our window opens. What is
         // pasted then goes to the program behind it.
         #[cfg(windows)]

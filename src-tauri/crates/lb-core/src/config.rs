@@ -611,6 +611,23 @@ impl AccentsConfig {
 }
 
 impl Config {
+    /// The same settings with every feature switched off, for the time a
+    /// required update is pending. The saved settings are not touched.
+    pub fn suspended(&self) -> Self {
+        let mut config = self.clone();
+        config.accents.enabled = false;
+        config.sound.enabled = false;
+        config.remap.enabled = false;
+        // The Linux engine loads the rules whatever the switch says.
+        config.remap.rules.clear();
+        config.key_display.enabled = false;
+        config.snippets.enabled = false;
+        config.clipboard.enabled = false;
+        config.launcher.enabled = false;
+        config.hot_coffee.enabled = false;
+        config
+    }
+
     /// Brings read or received values back within their bounds.
     pub fn sanitized(mut self) -> Self {
         self.version = CONFIG_VERSION;
@@ -788,6 +805,27 @@ fn clean_apps(list: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suspending_switches_every_feature_off_and_keeps_the_rest() {
+        let mut config = Config::default();
+        config.accents.enabled = true;
+        config.remap.enabled = true;
+        config.remap.rules = vec![RemapRule {
+            from: 0x3A,
+            to: vec![0x1D],
+        }];
+        config.hot_coffee.enabled = true;
+        config.general.language = "fr".into();
+        let off = config.suspended();
+        assert!(!off.accents.enabled && !off.remap.enabled && !off.hot_coffee.enabled);
+        assert!(!off.launcher.enabled && !off.clipboard.enabled);
+        assert!(off.remap.rules.is_empty());
+        assert_eq!(off.general, config.general);
+        assert_eq!(off.launcher.hotkey, config.launcher.hotkey);
+        // The settings themselves are left as they were.
+        assert!(config.accents.enabled && config.remap.rules.len() == 1);
+    }
 
     #[test]
     fn the_search_engine_is_kept_to_a_known_choice() {

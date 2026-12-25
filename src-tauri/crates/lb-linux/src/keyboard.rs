@@ -299,6 +299,11 @@ impl Processor {
     }
 
     fn apply_config(&mut self, config: Config) {
+        // Once remapping is off, releases no longer reach the remapper: let go
+        // of what it still holds.
+        if !config.remap.enabled {
+            inject::send_strokes(&self.remapper.release_all());
+        }
         self.remapper.set_rules(&config.remap.rules);
         self.accents = AccentMachine::new(
             VariantTable::new(&config.accents.languages),

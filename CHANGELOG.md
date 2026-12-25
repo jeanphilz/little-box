@@ -22,6 +22,9 @@ version. It can be changed later on the status service.
 - The Memory list shows the icon of each application (#47).
 - Rounder corners for the launcher on Windows.
 - A Refresh button and a right-click Refresh on the Disk space page read the drives again and stay on the shown folder (#45).
+- A required update now pauses the whole app until it is installed: shortcuts, keyboard features, windows and the icon menu, except "Quit". Settings are left as they are.
+- little-box asks for required updates every few minutes instead of once a day.
+- The update window offers the download page when installing fails, and the Microsoft Store for a Store copy.
 
 ### Fixes
 

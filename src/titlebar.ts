@@ -34,7 +34,7 @@ function button(shape: keyof typeof SHAPES, label: Key, action: () => void) {
 }
 
 /** Fills the title bar of the page. */
-export function installTitleBar(bar: HTMLElement, resizable = true) {
+export function installTitleBar(bar: HTMLElement, resizable = true, closable = true) {
   const current = getCurrentWindow();
   const buttons = document.createElement("div");
   buttons.className = "window-buttons";
@@ -53,6 +53,6 @@ export function installTitleBar(bar: HTMLElement, resizable = true) {
   }
 
   // Goes through the same path as Alt+F4: hide or quit, as chosen in the settings.
-  buttons.append(button("close", "tool.close", () => current.close()));
+  if (closable) buttons.append(button("close", "tool.close", () => current.close()));
   bar.append(buttons);
 }

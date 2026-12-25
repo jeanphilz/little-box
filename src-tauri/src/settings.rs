@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::engine::{self, KeyReport, Keyboard, Listener};
-use crate::{config_store, i18n, tray};
+use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
@@ -41,12 +41,13 @@ impl AppState {
     pub fn load(path: PathBuf) -> Self {
         let mut config = config_store::load(&path);
         lb_core::snippets::set_language(i18n::language(&config));
-        let keyboard = Keyboard::start(config.clone());
+        let active = gate::effective(&config);
+        let keyboard = Keyboard::start(active.clone());
         if let (Ok(keyboard), Some(samples)) = (&keyboard, config_store::load_sound(&path)) {
             keyboard.set_custom_sound(samples);
         }
         let awake = engine::Awake::new();
-        if awake.apply(&config.hot_coffee).is_err() {
+        if awake.apply(&active.hot_coffee).is_err() {
             config.hot_coffee.enabled = false;
         }
         Self {
@@ -87,13 +88,17 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     let state = app.state::<AppState>();
     let previous = state.config();
     let mut config = config.sanitized();
-    if state.awake.apply(&config.hot_coffee).is_err() {
+    if state
+        .awake
+        .apply(&gate::effective(&config).hot_coffee)
+        .is_err()
+    {
         config.hot_coffee.enabled = false;
     }
     lb_core::snippets::set_language(i18n::language(&config));
     *lock(&state.config) = config.clone();
     if let Ok(keyboard) = &state.keyboard {
-        keyboard.set_config(config.clone());
+        keyboard.set_config(gate::effective(&config));
     }
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
@@ -104,6 +109,22 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     config_store::save(&state.path, &config).map_err(|error| error.to_string())?;
     crate::status::note_enabled(app, &previous, &config);
     Ok(config)
+}
+
+/// Hands the features the settings again, after a suspension starts or ends.
+/// Nothing is saved.
+pub fn follow(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let config = state.config();
+    let active = gate::effective(&config);
+    if let Err(error) = state.awake.apply(&active.hot_coffee) {
+        eprintln!("Hot Coffee: {error}");
+    }
+    if let Ok(keyboard) = &state.keyboard {
+        keyboard.set_config(active);
+    }
+    tray::refresh(app, &config);
+    crate::tools::configure(app, &config);
 }
 
 pub fn persist(app: &AppHandle) {
@@ -130,6 +151,10 @@ pub fn open(app: &AppHandle) {
 
 /// Same, on the page of a module.
 pub fn open_page(app: &AppHandle, page: &str) {
+    if gate::suspended() {
+        crate::status::open(app);
+        return;
+    }
     // Only the name of a page: it goes into an address.
     let page: String = page
         .chars()
@@ -163,8 +188,13 @@ pub fn open_page(app: &AppHandle, page: &str) {
             .shadow(true)
             .center()
             .build();
-        if let Err(error) = built {
-            eprintln!("Settings window: {error}");
+        match built {
+            // A required update arrived while it was being created.
+            Ok(window) if gate::suspended() => {
+                let _ = window.destroy();
+            }
+            Ok(_) => {}
+            Err(error) => eprintln!("Settings window: {error}"),
         }
     });
 }

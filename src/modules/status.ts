@@ -15,6 +15,7 @@ export interface StatusView {
   updateAvailable: boolean;
   required: boolean;
   offlineRequired: boolean;
+  store: boolean;
   latest: string;
   message: string;
   features: string[];
@@ -88,27 +89,33 @@ async function refresh() {
   draw();
 }
 
+/** False if the update did not install. On success the application restarts. */
 async function install(error: HTMLElement, button: HTMLButtonElement) {
-  if (installing) return;
+  if (installing) return true;
   installing = true;
   button.disabled = true;
   const label = button.textContent;
   button.textContent = t("status.installing");
   error.hidden = true;
+  let done = true;
   try {
     await invoke("install_update");
   } catch {
+    done = false;
     error.hidden = false;
     error.textContent = t("status.failed");
     button.disabled = false;
     button.textContent = label;
   }
   installing = false;
+  return done;
 }
 
 export function initStatus() {
   element("status-install").addEventListener("click", () => {
-    install(element("status-error"), element("status-install")).catch(() => {});
+    // The Store only opens: nothing downloads here.
+    if (latest?.store) invoke("install_update").catch(() => {});
+    else install(element("status-error"), element("status-install")).catch(() => {});
   });
   element("status-later").addEventListener("click", () => {
     dismissed = true;
@@ -143,60 +150,78 @@ export function initStatus() {
   refresh().catch(() => settle());
 }
 
-/** Required-update window. Closing it is refused while the update stays required. */
+/** Required-update window: it stays until the update is installed or withdrawn. */
 export async function showRequiredUpdate() {
+  // A redraw would bring the buttons back in the middle of a download.
+  if (installing) return;
   const view = await invoke<StatusView>("status_view");
   translate(view.language);
   const root = element("update-root");
   root.replaceChildren();
-  const title = document.createElement("h1");
-  title.textContent = t("status.updateTitle");
-  const lead = document.createElement("p");
-  lead.textContent = view.offlineRequired ? t("status.updateOffline") : t("status.updateForce");
-  root.append(title, lead);
-  if (view.latest) {
-    const version = document.createElement("p");
-    version.dir = "ltr";
-    version.textContent = view.latest;
-    root.append(version);
-  }
-  if (view.message) {
-    const message = document.createElement("p");
-    message.textContent = view.message;
-    root.append(message);
-  }
+  const add = (tag: "h1" | "h2" | "p", text: string) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    root.append(node);
+    return node;
+  };
+  add("h1", t("status.updateTitle"));
+  add("p", view.offlineRequired ? t("status.updateOffline") : t("status.updateForce"));
+  add("p", t("status.paused"));
+  if (view.latest) add("p", view.latest).dir = "ltr";
+  if (view.message) add("p", view.message);
   const addList = (heading: string, items: string[]) => {
     if (items.length === 0) return;
-    const name = document.createElement("h2");
-    name.textContent = heading;
+    add("h2", heading);
     const list = document.createElement("ul");
     lines(list, items);
-    root.append(name, list);
+    root.append(list);
   };
   addList(t("status.features"), view.features);
   addList(t("status.fixes"), view.fixes);
+
   const actions = document.createElement("p");
   actions.className = "actions";
-  const installButton = document.createElement("button");
-  installButton.type = "button";
-  installButton.className = "lb-btn lb-btn-solid";
-  installButton.textContent = t("status.install");
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.className = "lb-btn";
-  retry.textContent = t("status.retry");
-  const error = document.createElement("p");
+  const button = (label: string, solid = false) => {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = solid ? "lb-btn lb-btn-solid" : "lb-btn";
+    node.textContent = label;
+    actions.append(node);
+    return node;
+  };
+  const installButton = button(t(view.store ? "status.openStore" : "status.install"), true);
+  const retry = button(t("status.retry"));
+  // Offered once installing from here has failed.
+  const download = button(t("status.download"));
+  download.hidden = true;
+  root.append(actions);
+  const error = add("p", "");
   error.className = "error";
   error.hidden = true;
   error.setAttribute("role", "alert");
-  installButton.addEventListener("click", () => {
-    install(error, installButton).catch(() => {});
+
+  const failed = () => {
+    error.hidden = false;
+    error.textContent = `${t("status.failed")} ${t("status.failedHint")}`;
+    download.hidden = false;
+  };
+  installButton.addEventListener("click", async () => {
+    if (view.store) {
+      await invoke("install_update").catch(failed);
+      return;
+    }
+    retry.disabled = true;
+    if (!(await install(error, installButton))) failed();
+    retry.disabled = false;
   });
-  retry.addEventListener("click", () => {
-    invoke("retry_status")
-      .then(() => showRequiredUpdate())
-      .catch(() => {});
+  retry.addEventListener("click", async () => {
+    retry.disabled = true;
+    retry.textContent = t("update.checking");
+    // If the order was withdrawn, this window closes by itself.
+    await invoke("retry_status").catch(() => {});
+    await showRequiredUpdate();
   });
-  actions.append(installButton, retry);
-  root.append(actions, error);
+  download.addEventListener("click", () => {
+    invoke("open_download").catch(() => {});
+  });
 }

@@ -421,7 +421,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
 }
 
 /// Notifies the icon menu and the open page.
-fn announce(app: &AppHandle) {
+pub fn announce(app: &AppHandle) {
     crate::tray::refresh_memory(app);
     let _ = app.emit_to(settings::WINDOW, "memory-changed", ());
 }
