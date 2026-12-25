@@ -105,4 +105,7 @@ function openPage(page: string) {
 listen<string>("open-page", ({ payload }) => openPage(payload));
 load()
   .then(() => openPage(new URLSearchParams(location.search).get("page") ?? ""))
-  .catch((error) => showError("error.engine", error));
+  .catch((error) => {
+    element("shell").classList.remove("is-held");
+    showError("error.engine", error);
+  });

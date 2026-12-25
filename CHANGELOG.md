@@ -18,7 +18,7 @@ version. It can be changed later on the status service.
 
 ### Features
 
-- A welcome window on first launch, and again from the home page: the logo, then the modules under it; pointing at one fades the logo into a short demo of it (#46).
+- A welcome on first launch, filling the window before the application shows, and again from the home page: the logo, then the modules under it; pointing at one fades the logo into a short demo of it (#46).
 - The Memory list shows the icon of each application (#47).
 - Rounder corners for the launcher on Windows.
 - A Refresh button and a right-click Refresh on the Disk space page read the drives again and stay on the shown folder (#45).
