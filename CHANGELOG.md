@@ -12,6 +12,11 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Keyboard: responsive keycap typography and a compact return glyph on vertical Numpad Enter prevent label clipping at the default 1060x720 window size and in narrow containers across Remapping, Keyboard test, and Accents.
+- Terms of use: separated the scrollable terms body from a dedicated non-overlapping action footer bar in light and dark themes.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

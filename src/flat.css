@@ -391,6 +391,29 @@
   border: 1px solid var(--lb-line-strong);
 }
 
+:root[data-style="flat"] .terms-header,
+:root[data-style="flat"] #terms-text {
+  background: var(--lb-bg-canvas);
+}
+
+:root[data-style="flat"] .terms-header {
+  border-bottom-color: var(--lb-line);
+}
+
+:root[data-style="flat"] .terms-footer {
+  background: var(--lb-bg-surface);
+  border-top-color: var(--lb-line);
+}
+
+:root[data-style="flat"] .terms-footer .lb-btn:not(.lb-btn-solid) {
+  background: var(--lb-bg-canvas);
+  border-color: var(--lb-line-strong);
+}
+
+:root[data-style="flat"] .terms-footer .lb-btn:not(.lb-btn-solid):hover:enabled {
+  background: var(--lb-bg-hover);
+}
+
 /* ---------- Floating windows (clipboard, launcher) ---------- */
 
 :root[data-style="flat"] body.popup {

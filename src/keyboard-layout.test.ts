@@ -15,9 +15,11 @@ import {
   NUMPAD_COLUMNS,
   PAGE_CODES,
   ROWS,
+  isCompactKeycap,
   keyLabel,
   keyName,
   keyboard,
+  keycapLabel,
   knownKeys,
   loadChars,
 } from "./keyboard-layout";
@@ -100,5 +102,29 @@ describe("keyboard-layout", () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain(0x120);
     expect(keys).toContain(0x01);
+  });
+
+  it("uses a compact glyph on vertical numpad Enter while keeping full keyName", () => {
+    expect(keycapLabel(0x11c)).toBe("↵");
+    expect(keyLabel(0x11c)).toBe("Enter");
+    expect(keyName(0x11c)).toBe("Enter (keypad)");
+    expect(keycapLabel(0x1c)).toBe("Enter");
+  });
+
+  it("marks dense 1u keycaps as compact across ANSI and ISO layouts", () => {
+    for (const iso of [false, true]) {
+      const keys = keyboard(iso, true);
+      const compactIds = keys
+        .filter((key) => isCompactKeycap(key, keycapLabel(key.id)))
+        .map((key) => key.id);
+
+      // Dense 1u navigation/system labels must be marked compact.
+      expect(compactIds).toEqual(expect.arrayContaining([0x137, 0x46, 0x45, 0x147, 0x149, 0x151]));
+      // Wide keys and vertical numpad Enter (rendered as "↵") stay at normal size.
+      expect(compactIds).not.toContain(0x11c);
+      expect(compactIds).not.toContain(0x1c);
+      expect(compactIds).not.toContain(0x3a);
+      expect(compactIds).not.toContain(0x01);
+    }
   });
 });

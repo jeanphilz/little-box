@@ -1,7 +1,15 @@
 // Drawn, clickable keyboard, with a choice of shape. The shape is shared with
 // the keyboard test.
 
-import { COMPACT_COLUMNS, NUMPAD_COLUMNS, ROWS, keyLabel, keyName, keyboard } from "./keyboard-layout";
+import {
+  COMPACT_COLUMNS,
+  NUMPAD_COLUMNS,
+  ROWS,
+  isCompactKeycap,
+  keyName,
+  keyboard,
+  keycapLabel,
+} from "./keyboard-layout";
 
 export interface Keyboard {
   /** Redraws; `decorate` completes each key (state, text, disabling). */
@@ -67,9 +75,13 @@ export function keyboardView(host: HTMLElement, onKey: (id: number) => void): Ke
         const cap = node("button", "keycap");
         cap.type = "button";
         const label = node("span", "");
-        label.textContent = keyLabel(key.id);
+        const text = keycapLabel(key.id);
+        label.textContent = text;
+        cap.classList.toggle("is-compact", isCompactKeycap(key, text));
         cap.append(label);
-        cap.title = keyName(key.id);
+        const name = keyName(key.id);
+        cap.title = name;
+        cap.setAttribute("aria-label", name);
         for (const name of ["x", "y", "w", "h"] as const) {
           cap.style.setProperty(`--${name}`, String(key[name]));
         }
