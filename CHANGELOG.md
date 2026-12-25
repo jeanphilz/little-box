@@ -12,9 +12,13 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Release status: increase changelog note line limit to 600 bytes with UTF-8 word-boundary clipping so release notes are never truncated mid-word, and mark `1.0.0` as `beta="false"`.
+
 ## 1.0.0
 
-<!-- status force="false" min="0.0.0" message="" beta="true" -->
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
 
 The numbering starts again at 1.0.0: this version comes after 1.4.0.
 
