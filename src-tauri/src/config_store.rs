@@ -12,7 +12,13 @@ pub fn load(path: &Path) -> Config {
         return Config::default().sanitized();
     };
     match serde_json::from_str::<Config>(text.trim_start_matches('\u{feff}')) {
-        Ok(config) => config.sanitized(),
+        Ok(parsed) => {
+            let cleaned = parsed.clone().sanitized();
+            if cleaned != parsed {
+                let _ = save(path, &cleaned);
+            }
+            cleaned
+        }
         Err(error) => {
             eprintln!("unreadable config.json: {error}");
             let _ = fs::rename(path, path.with_extension("json.bak"));
@@ -110,6 +116,52 @@ mod tests {
         save(&path, &config).unwrap();
         assert!(!path.with_extension("json.tmp").exists());
         assert_eq!(load(&path), config);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn load_migrates_legacy_windows_excluded_apps_and_persists_on_linux() {
+        let dir = temp_dir("migrate-excluded");
+        let path = dir.join("config.json");
+        let legacy = r#"{
+            "version": 1,
+            "accents": {
+                "excludedApps": ["searchhost.exe", "startmenuexperiencehost.exe"]
+            },
+            "keyDisplay": {
+                "excludedApps": ["1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe"]
+            }
+        }"#;
+        fs::write(&path, legacy).unwrap();
+
+        let loaded = load(&path);
+        let on_disk = fs::read_to_string(&path).unwrap();
+        if cfg!(target_os = "linux") {
+            assert!(loaded.accents.excluded_apps.is_empty());
+            assert_eq!(
+                loaded.key_display.excluded_apps,
+                ["1password", "bitwarden", "keepass", "keepassxc"]
+            );
+            assert!(!on_disk.contains("searchhost.exe"));
+            assert!(!on_disk.contains("1password.exe"));
+            assert!(on_disk.contains("\"keepassxc\""));
+        } else {
+            assert_eq!(
+                loaded.accents.excluded_apps,
+                ["searchhost.exe", "startmenuexperiencehost.exe"]
+            );
+            assert_eq!(
+                loaded.key_display.excluded_apps,
+                [
+                    "1password.exe",
+                    "bitwarden.exe",
+                    "keepass.exe",
+                    "keepassxc.exe"
+                ]
+            );
+        }
+        assert!(!path.with_extension("json.tmp").exists());
+        assert_eq!(load(&path), loaded);
         fs::remove_dir_all(&dir).unwrap();
     }
 

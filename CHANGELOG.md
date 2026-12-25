@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Linux: migrate legacy Windows `.exe` default `excludedApps` entries from pre-1.0.0 configs on load (renaming password managers to Linux names and dropping Windows-only shell hosts `searchhost.exe` and `startmenuexperiencehost.exe`) and persist the migrated config cleanly.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->
