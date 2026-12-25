@@ -68,6 +68,8 @@ struct State {
     icons: HashMap<String, Option<Arc<Vec<u8>>>>,
     /// Programs of the open windows: their icon can be read too.
     programs: HashSet<String>,
+    /// Programs of the memory list: their icon can be read too.
+    measured: HashSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -127,6 +129,11 @@ impl Index {
         self.lock().programs = programs.collect();
     }
 
+    /// Same, for the programs of the memory list.
+    pub fn allow_measured(&self, programs: impl Iterator<Item = String>) {
+        self.lock().measured = programs.collect();
+    }
+
     /// Icon of an application of the index. Read once, then kept; a path that
     /// is not an application of the index is refused.
     pub fn icon(
@@ -140,6 +147,7 @@ impl Index {
                 return known.clone();
             }
             let known = state.programs.contains(path)
+                || state.measured.contains(path)
                 || state
                     .entries
                     .iter()

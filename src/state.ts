@@ -19,6 +19,8 @@ export interface Config {
     uiScale: number;
     openWindowOnStart: boolean;
     quitOnClose: boolean;
+    /** The getting started tour is still to be shown. */
+    showTour: boolean;
   };
   accents: {
     enabled: boolean;

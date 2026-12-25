@@ -261,6 +261,7 @@ const SCENES: Record<string, Scene> = {
   hotcoffee,
 };
 
+/** Plays `scene` in `box` while it is on screen; returns what stops it for good. */
 function run(box: HTMLElement, scene: Scene) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   /** Changes at each start and stop: an older loop ends by itself. */
@@ -291,15 +292,27 @@ function run(box: HTMLElement, scene: Scene) {
     if (visible && !document.hidden) play();
     else turn++;
   };
-  new IntersectionObserver(([entry]) => {
+  const observer = new IntersectionObserver(([entry]) => {
     if (visible === entry.isIntersecting) return;
     visible = entry.isIntersecting;
     update();
-  }).observe(box);
+  });
+  observer.observe(box);
   document.addEventListener("visibilitychange", update);
   still.addEventListener("change", update);
+  return () => {
+    turn++;
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", update);
+    still.removeEventListener("change", update);
+  };
+}
+
+/** The scene named by `data-demo`. */
+export function playDemo(box: HTMLElement) {
+  return run(box, SCENES[box.dataset.demo!]);
 }
 
 export function initDemos() {
-  for (const box of document.querySelectorAll<HTMLElement>("[data-demo]")) run(box, SCENES[box.dataset.demo!]);
+  for (const box of document.querySelectorAll<HTMLElement>("[data-demo]")) playDemo(box);
 }

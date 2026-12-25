@@ -2,6 +2,9 @@ import { listen } from "@tauri-apps/api/event";
 
 import { showRequiredUpdate } from "./modules/status";
 import { installTitleBar } from "./titlebar";
+import { blockReload } from "./webview-guard";
+
+blockReload();
 
 // This window only exists while an update is required: it has no close button.
 installTitleBar(document.getElementById("titlebar")!, false, false);

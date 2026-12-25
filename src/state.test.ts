@@ -12,6 +12,7 @@ function makeConfig() {
       uiScale: 110,
       openWindowOnStart: false,
       quitOnClose: false,
+      showTour: false,
     },
     accents: {
       enabled: true,

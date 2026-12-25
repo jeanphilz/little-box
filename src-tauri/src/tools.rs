@@ -304,6 +304,10 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
         if gate::suspended() {
             return;
         }
+        // A panel of the taskbar is closed before our window opens. What is
+        // pasted then goes to the program behind it.
+        #[cfg(windows)]
+        let target = desktop::dismiss_shell_panel().unwrap_or(target);
         if let Some(window) = app.get_webview_window(label) {
             if !window.is_visible().unwrap_or(true) {
                 // Launcher kept ready: the page shows it once it is reset.
@@ -1130,6 +1134,13 @@ pub fn snippet_trying(active: bool) {
 }
 
 /// Icon of an application row: PNG (Windows) or PNG/SVG file (Linux).
+/// Lets the memory page ask for the icons of the programs it lists.
+pub fn allow_icons(app: &AppHandle, programs: impl Iterator<Item = String>) {
+    if let Some(tools) = app.try_state::<Tools>() {
+        tools.index.allow_measured(programs);
+    }
+}
+
 #[tauri::command]
 pub async fn launcher_icon(app: AppHandle, path: String) -> Result<ipc::Response, String> {
     let index = app.state::<Tools>().index.clone();

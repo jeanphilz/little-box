@@ -423,6 +423,21 @@ impl Tree {
         &self.root
     }
 
+    /// Number of the folder at `path`, or else of the closest of its parents
+    /// that the scan found. The root for a path outside of it.
+    pub fn closest(&self, path: &Path) -> usize {
+        let mut current = 0;
+        for name in path.strip_prefix(&self.root).into_iter().flatten() {
+            let child = self.folders[current]
+                .folders
+                .iter()
+                .find(|&&child| self.folders[child].name == name);
+            let Some(&child) = child else { break };
+            current = child;
+        }
+        current
+    }
+
     /// Path of a folder, or of its file of rank `file`.
     pub fn path(&self, folder: usize, file: Option<usize>) -> Option<PathBuf> {
         let mut names = Vec::new();
@@ -654,6 +669,22 @@ mod tests {
             .iter()
             .map(|e| (e.name.as_str(), e.kind, e.count))
             .collect()
+    }
+
+    #[test]
+    fn a_new_scan_finds_the_folder_again_or_its_parent() {
+        let temp = Temp::new("closest");
+        temp.file("video/old/clip.mp4", 1_000);
+        let tree = analyse(&temp);
+        let shown = tree.path(tree.closest(&tree.root().join("video/old")), None);
+        let shown = shown.unwrap();
+        assert!(shown.ends_with("old"));
+
+        fs::remove_dir_all(&shown).unwrap();
+        let tree = analyse(&temp);
+        let parent = tree.path(tree.closest(&shown), None).unwrap();
+        assert!(parent.ends_with("video"));
+        assert_eq!(tree.closest(Path::new("elsewhere")), 0);
     }
 
     #[test]

@@ -5,8 +5,8 @@ use lb_core::remap::Stroke;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MapVirtualKeyW,
-    SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_LCONTROL, VK_LEFT, VK_LSHIFT, VK_NUMLOCK,
-    VK_PAUSE, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_TAB, VK_V,
+    SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LSHIFT,
+    VK_NUMLOCK, VK_PAUSE, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_TAB, VK_V,
 };
 
 /// Marks our letter replacements so that the hook ignores them.
@@ -175,6 +175,14 @@ pub fn mask() {
     send(&[
         key(NEUTRAL, 0, KEYBD_EVENT_FLAGS(0), MAGIC),
         key(NEUTRAL, 0, KEYEVENTF_KEYUP, MAGIC),
+    ]);
+}
+
+/// Escape, to close a panel of the shell. The hook lets it through.
+pub fn escape() {
+    send(&[
+        key(VK_ESCAPE, 0, KEYBD_EVENT_FLAGS(0), MAGIC),
+        key(VK_ESCAPE, 0, KEYEVENTF_KEYUP, MAGIC),
     ]);
 }
 

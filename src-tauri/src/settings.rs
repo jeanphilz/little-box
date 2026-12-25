@@ -14,8 +14,8 @@ use crate::engine::{self, KeyReport, Keyboard, Listener};
 use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
-/// Displayed version: semantic number followed by the date (ddmmyy).
-const VERSION_LABEL: &str = "1.0.0.251226";
+/// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
+const VERSION_LABEL: &str = "1.0.1.25122615";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -60,6 +60,11 @@ impl AppState {
 
     pub fn config(&self) -> Config {
         lock(&self.config).clone()
+    }
+
+    /// First launch: the settings window will show the getting started tour.
+    pub fn offer_tour(&self) {
+        lock(&self.config).general.show_tour = true;
     }
 
     pub fn has_keyboard(&self) -> bool {

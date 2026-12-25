@@ -11,6 +11,7 @@ mod caret;
 mod desktop;
 mod everything;
 mod files;
+mod focus;
 mod foreground;
 mod hook;
 mod icons;
@@ -31,6 +32,7 @@ pub use desktop::{
 };
 pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, drives, pick_folder, recycle};
+pub use focus::dismiss_shell_panel;
 pub use foreground::{OpenWindow, RunningApp, open_windows, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use icons::icon_png;

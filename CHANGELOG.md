@@ -12,11 +12,24 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
-### Changed
+## 1.0.1
 
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
+### Features
+
+- A welcome window on first launch, and again from the home page: the logo, then the modules under it; pointing at one fades the logo into a short demo of it (#46).
+- The Memory list shows the icon of each application (#47).
+- Rounder corners for the launcher on Windows.
+- A Refresh button and a right-click Refresh on the Disk space page read the drives again and stay on the shown folder (#45).
 - A required update now pauses the whole app until it is installed: shortcuts, keyboard features, windows and the icon menu, except "Quit". Settings are left as they are.
 - little-box asks for required updates every few minutes instead of once a day.
 - The update window offers the download page when installing fails, and the Microsoft Store for a Store copy.
+
+### Fixes
+
+- Right-click Refresh, `F5` and `Ctrl+R` no longer reload the whole app (#45).
+- On Windows, the launcher and the clipboard history no longer open without the keyboard over the quick settings, the notification centre or the Start menu: the panel is closed first (#48).
 
 ## 1.0.0
 
