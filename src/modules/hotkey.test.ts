@@ -59,6 +59,7 @@ describe("hotkeyField", () => {
         uiScale: 100,
         openWindowOnStart: false,
         quitOnClose: false,
+        showTour: false,
       },
       accents: {
         enabled: true,

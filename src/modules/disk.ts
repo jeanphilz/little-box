@@ -203,6 +203,8 @@ export function initDisk() {
     element("disk-start").hidden = name !== "start";
     element("disk-progress").hidden = name !== "progress";
     element("disk-result").hidden = name !== "result";
+    // Nothing to read again while a scan is running.
+    element("disk-refresh").hidden = name === "progress";
   }
 
   function message(text = "") {
@@ -458,14 +460,18 @@ export function initDisk() {
   /** Request number: only the latest one updates the page. */
   let asked = 0;
 
-  async function scan(path: string) {
+  /** Start of the latest scan, to run it again. */
+  let root = "";
+
+  async function scan(path: string, shown?: string) {
     const ticket = ++asked;
+    root = path;
     report = null;
     message();
     element("disk-advance").textContent = t("disk.scanning");
     stage("progress");
     try {
-      const result = await invoke<Report | null>("disk_scan", { path });
+      const result = await invoke<Report | null>("disk_scan", { path, shown });
       if (ticket !== asked) return;
       report = result;
       stage(report ? "result" : "start");
@@ -476,6 +482,29 @@ export function initDisk() {
       message(`${t("error.disk")} : ${error}`);
     }
   }
+
+  /** Reads the disk again, staying on the shown folder. */
+  function refresh() {
+    if (busy || !element("disk-progress").hidden) return;
+    message();
+    show();
+    if (report) scan(root, report.view.path);
+  }
+
+  const menu = element("disk-menu");
+  element("disk-refresh").addEventListener("click", refresh);
+  element("disk-menu-refresh").addEventListener("click", () => {
+    menu.hidePopover();
+    refresh();
+  });
+  element("content").addEventListener("contextmenu", (event) => {
+    if (element("view-disk").hidden || !element("disk-progress").hidden) return;
+    event.preventDefault();
+    menu.showPopover();
+    // Kept inside the window.
+    menu.style.left = `${Math.min(event.clientX, innerWidth - menu.offsetWidth - 4)}px`;
+    menu.style.top = `${Math.min(event.clientY, innerHeight - menu.offsetHeight - 4)}px`;
+  });
 
   // ---------- Choice of the starting point ----------
 

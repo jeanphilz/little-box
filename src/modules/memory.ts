@@ -7,11 +7,15 @@ import { listen } from "@tauri-apps/api/event";
 
 import { appPicker } from "../app-picker";
 import { t, type Key } from "../i18n";
+import { iconElement } from "../icons";
+import { showAppIcon } from "../launcher/app-icons";
 import { element, renderers, save, showError, state } from "../state";
 
 interface Row {
   id: string;
   name: string;
+  /** Program, empty when unknown. */
+  path: string;
   memory: number;
   count: number;
   window: boolean;
@@ -62,6 +66,22 @@ export function initMemory() {
   let snapshot: Snapshot | null = null;
   let timer = 0;
   let busy = false;
+
+  /** Kept from one reading to the next: a new image each time would flicker. */
+  const icons = new Map<string, HTMLElement>();
+
+  function appIcon(path: string) {
+    let box = icons.get(path);
+    if (!box) {
+      box = node("span", "memory-icon");
+      box.append(iconElement("app"));
+      if (path) {
+        icons.set(path, box);
+        showAppIcon(box, path);
+      }
+    }
+    return box;
+  }
 
   function message(text = "") {
     const box = element("memory-message");
@@ -148,7 +168,7 @@ export function initMemory() {
     const actions = node("div", "memory-actions");
     actions.append(pause, slow, close);
 
-    item.append(text, node("span", "disk-size", gigabytes(app.memory)), actions);
+    item.append(appIcon(app.path), text, node("span", "disk-size", gigabytes(app.memory)), actions);
     return item;
   }
 

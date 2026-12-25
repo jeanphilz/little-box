@@ -61,6 +61,11 @@ impl AppState {
         lock(&self.config).clone()
     }
 
+    /// First launch: the settings window will show the getting started tour.
+    pub fn offer_tour(&self) {
+        lock(&self.config).general.show_tour = true;
+    }
+
     pub fn has_keyboard(&self) -> bool {
         self.keyboard.is_ok()
     }

@@ -12,11 +12,11 @@ mod platform {
 
     pub use lb_win::{
         Content, Desktop, DesktopEvent, DesktopSettings, FoundFile, Picture, Shortcut, busy_pids,
-        clipboard_text, close_windows, control_services, cursor_area, drives, everything_runs,
-        everything_search, file_description, focus_window, local_time, lower, media_command,
-        media_cover, media_seek, memory_status, now_playing, open_target, open_windows, own_mark,
-        paste_into, pick_folder, priority, recycle, restore_priority, resume, reveal,
-        running_services, session_command, store_apps, suspend, wait_for_exit,
+        clipboard_text, close_windows, control_services, cursor_area, dismiss_shell_panel, drives,
+        everything_runs, everything_search, file_description, focus_window, local_time, lower,
+        media_command, media_cover, media_seek, memory_status, now_playing, open_target,
+        open_windows, own_mark, paste_into, pick_folder, priority, recycle, restore_priority,
+        resume, reveal, running_services, session_command, store_apps, suspend, wait_for_exit,
     };
 
     /// Services that the memory profile can stop.

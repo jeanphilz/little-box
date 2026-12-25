@@ -17,16 +17,19 @@ import { initHotCoffee } from "./modules/hotcoffee";
 import { initKeyDisplay } from "./modules/keydisplay";
 import { initKeytest } from "./modules/keytest";
 import { initMemory } from "./modules/memory";
-import { initStatus } from "./modules/status";
+import { initStatus, termsSettled } from "./modules/status";
 import { initRemap } from "./modules/remap";
 // Keyboard sounds are hidden for now (see index.html and the Rust hook).
 // import { initSounds } from "./modules/sounds";
 import { initLauncherPlugins } from "./modules/launcher-plugins";
 import { initSnippets } from "./modules/snippets";
 import { initClipboard, initLauncher } from "./modules/tools";
+import { initTour } from "./modules/tour";
 import { element, load, showError } from "./state";
 import { installTitleBar } from "./titlebar";
+import { blockReload } from "./webview-guard";
 
+blockReload();
 installIcons();
 installTitleBar(element("titlebar"));
 
@@ -92,6 +95,7 @@ pages.memory = initMemory();
 initHotCoffee();
 initDemos();
 initStatus();
+initTour(termsSettled);
 listen("config-changed", load);
 
 /** Page asked by the launcher, at opening or later. */

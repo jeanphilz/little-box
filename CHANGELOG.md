@@ -12,6 +12,18 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Added
+
+- A welcome window on first launch, and again from the home page: the logo, then the modules under it; pointing at one fades the logo into a short demo of it (#46).
+- The Memory list shows the icon of each application (#47).
+- Rounder corners for the launcher on Windows.
+- A Refresh button and a right-click Refresh on the Disk space page read the drives again and stay on the shown folder (#45).
+
+### Fixed
+
+- Right-click Refresh, `F5` and `Ctrl+R` no longer reload the whole app (#45).
+- On Windows, the launcher and the clipboard history no longer open without the keyboard over the quick settings, the notification centre or the Start menu: the panel is closed first (#48).
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

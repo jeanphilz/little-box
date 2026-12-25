@@ -63,6 +63,11 @@ fn exe_name(process: &Handle) -> Option<String> {
     path.rsplit('\\').next().map(str::to_lowercase)
 }
 
+/// Lowercase executable name of the program that owns `window`.
+pub(crate) fn window_exe_name(window: HWND) -> Option<String> {
+    exe_name(&open_process_of(window)?)
+}
+
 /// `None` if the token cannot be read, which happens with an elevated process.
 fn is_elevated(process: HANDLE) -> Option<bool> {
     let mut token = HANDLE::default();

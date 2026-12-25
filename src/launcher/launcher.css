@@ -43,7 +43,7 @@
 }
 
 .is-glass .bar-shape {
-  border-radius: 22px;
+  border-radius: 28px;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--lb-ink-primary) 12%, transparent),
     0 6px 28px rgb(10 12 20 / 30%);
@@ -133,7 +133,7 @@
   inset-inline: 10px;
   height: 50px;
   background: var(--lb-accent-soft);
-  border-radius: 14px;
+  border-radius: 18px;
 }
 
 .found-row .badge {
@@ -264,7 +264,7 @@
   padding: 0 4px;
   font-size: 0.8rem;
   background: var(--lb-bg-surface);
-  border-radius: 14px;
+  border-radius: 18px;
 }
 
 .power .line-icon {
@@ -327,7 +327,7 @@
   min-width: 0;
   height: 88px;
   padding: 10px 4px 0;
-  border-radius: 14px;
+  border-radius: 18px;
 }
 
 .app-tile .picture {
@@ -402,7 +402,7 @@
   margin: 2px 0 8px;
   padding: 0 14px 0 8px;
   background: var(--lb-bg-surface);
-  border-radius: 16px;
+  border-radius: 20px;
 }
 
 /* The picture keeps its shape: square for an album, wide for a video. */

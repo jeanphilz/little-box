@@ -294,6 +294,29 @@ code.command {
   gap: 8px 12px;
 }
 
+.title-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+/* Right-click menu of a page. */
+.context-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .view-header p {
   max-width: 75ch;
   margin: 8px 0 0;
@@ -575,6 +598,209 @@ input[type="file"] {
 .confirm .segmented {
   justify-content: flex-end;
   margin-top: 20px;
+}
+
+/* Getting started: its button on the home page, then its two pages. The logo
+   welcomes, rises above the modules, and gives way to the scene of the one
+   pointed at. */
+#tour-open {
+  margin-top: 12px;
+}
+
+@property --tour-glow {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+#tour {
+  width: min(700px, calc(100vw - 32px));
+  overflow-wrap: normal;
+}
+
+#tour-hero {
+  position: relative;
+  height: 170px;
+}
+
+.tour-glow {
+  --tour-glow: color-mix(in srgb, var(--h1, var(--lb-accent)) 34%, transparent);
+  position: absolute;
+  inset: -22px -24px -60px;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--tour-glow), transparent);
+  transition:
+    --tour-glow 400ms var(--lb-ease),
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-logo {
+  position: absolute;
+  top: 1px;
+  left: calc(50% - 84px);
+  width: 168px;
+  height: 168px;
+  transform: scale(0.62);
+  transition:
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms var(--lb-ease);
+}
+
+#tour[data-page="welcome"] :is(.tour-logo, .tour-glow) {
+  transform: translateY(72px);
+}
+
+#tour-demos {
+  position: absolute;
+  inset: 0;
+}
+
+#tour-demos .demo {
+  position: absolute;
+  inset: 8px 0;
+  height: auto;
+  margin: auto;
+  background: color-mix(in srgb, var(--lb-ink-primary) 5%, var(--lb-bg-surface));
+  opacity: 0;
+  transition: opacity 300ms var(--lb-ease);
+}
+
+#tour-demos .demo.is-shown {
+  opacity: 1;
+}
+
+#tour.has-demo .tour-logo {
+  opacity: 0;
+}
+
+/* Both pages hold the same place: the window keeps its size from one to the
+   other. */
+#tour-pages {
+  display: grid;
+}
+
+.tour-page {
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
+  text-align: center;
+  transition:
+    opacity 300ms var(--lb-ease),
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-page[inert] {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+#tour-welcome {
+  padding-top: 94px;
+}
+
+#tour-welcome h2 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+#tour-welcome p {
+  max-width: 26rem;
+  margin: 0 auto;
+  color: var(--lb-ink-secondary);
+  font-size: 1.05rem;
+}
+
+#tour-line {
+  min-height: 1.5em;
+  margin: 8px 0 14px;
+  color: var(--lb-ink-secondary);
+}
+
+#tour-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.tour-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  transition:
+    background-color var(--lb-fast) var(--lb-ease),
+    border-color var(--lb-fast) var(--lb-ease);
+}
+
+.tour-tile .color-icon {
+  width: 34px;
+  height: 34px;
+  transition: transform var(--lb-base) var(--lb-ease);
+}
+
+.tour-tile.is-shown {
+  background: color-mix(in srgb, var(--h1) 14%, transparent);
+  border-color: color-mix(in srgb, var(--h1) 45%, transparent);
+}
+
+.tour-tile.is-shown .color-icon {
+  transform: translateY(-2px) scale(1.08);
+}
+
+.tour-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.tour-bar #tour-next {
+  margin-inline-start: auto;
+}
+
+/* The entrance: the logo grows into place, then the words and the tiles come
+   up one after the other. */
+@media (prefers-reduced-motion: no-preference) {
+  #tour[open] .tour-logo {
+    animation: tour-logo-in 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  #tour[open] #tour-welcome > * {
+    animation: tour-rise 500ms 250ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  #tour[open] #tour-welcome > p {
+    animation-delay: 350ms;
+  }
+
+  #tour[data-page="modules"] .tour-tile {
+    animation: tour-rise 450ms calc(150ms + var(--i) * 40ms) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+
+@keyframes tour-logo-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+
+@keyframes tour-rise {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
 }
 
 .update-page {
@@ -1427,6 +1653,22 @@ i.family {
   gap: 8px 14px;
   padding: 10px 4px;
   border-bottom: var(--lb-stroke-width) solid var(--lb-line-soft);
+}
+
+/* Icon of the application, or the generic one in the same room. */
+.memory-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--lb-ink-secondary);
+}
+
+.memory-icon > * {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .memory-row .disk-name {

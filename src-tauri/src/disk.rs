@@ -199,9 +199,14 @@ struct Advance {
     bytes: u64,
 }
 
-/// `None` if the scan was cancelled.
+/// `None` if the scan was cancelled. `shown` is the folder to report, the root
+/// without it: a refresh stays where the user was.
 #[tauri::command]
-pub async fn disk_scan(app: AppHandle, path: String) -> Result<Option<Report>, String> {
+pub async fn disk_scan(
+    app: AppHandle,
+    path: String,
+    shown: Option<String>,
+) -> Result<Option<Report>, String> {
     let state = app.state::<DiskState>();
     let cancel = Arc::new(AtomicBool::new(false));
     if let Some(previous) = lock(&state.running).replace(cancel.clone()) {
@@ -246,7 +251,8 @@ pub async fn disk_scan(app: AppHandle, path: String) -> Result<Option<Report>, S
         return Ok(None);
     }
     current.0 += 1;
-    let result = report(&app, current.0, &tree, 0);
+    let folder = shown.map_or(0, |path| tree.closest(Path::new(&path)));
+    let result = report(&app, current.0, &tree, folder);
     current.1 = Some(tree);
     Ok(result)
 }

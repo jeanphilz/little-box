@@ -65,11 +65,18 @@ function drawBanner() {
   lines(element("status-fixes"), view.fixes);
 }
 
+let settle: () => void;
+/** Resolves once the terms of use ask for nothing. */
+export const termsSettled = new Promise<void>((done) => {
+  settle = done;
+});
+
 function drawTerms() {
   const dialog = element<HTMLDialogElement>("terms");
   const view = latest;
   if (!view?.active || !view.needsDecision || view.termsText.length === 0) {
     if (dialog.open) dialog.close();
+    if (view) settle();
     return;
   }
   element("terms-text").textContent = view.termsText;

@@ -222,6 +222,7 @@ pub fn run() {
             tray::build(app.handle())?;
             tools::start(app.handle());
             if first_run {
+                app.state::<settings::AppState>().offer_tour();
                 settings::persist(app.handle());
             }
             if let Some(label) = popup {

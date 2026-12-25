@@ -386,6 +386,9 @@ pub struct GeneralConfig {
     /// Closing the settings window quits the application; otherwise, it stays
     /// among the hidden icons.
     pub quit_on_close: bool,
+    /// The getting started tour is still to be shown: set on first launch only,
+    /// so that an update does not bring it up.
+    pub show_tour: bool,
 }
 
 /// Colours of the native drawings (accent popup, key display): the same values as the
@@ -530,6 +533,7 @@ impl Default for GeneralConfig {
             ui_scale: 100,
             open_window_on_start: false,
             quit_on_close: false,
+            show_tour: false,
         }
     }
 }
