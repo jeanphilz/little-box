@@ -24,7 +24,7 @@ import { initRemap } from "./modules/remap";
 import { initLauncherPlugins } from "./modules/launcher-plugins";
 import { initSnippets } from "./modules/snippets";
 import { initClipboard, initLauncher } from "./modules/tools";
-import { element, load, showError } from "./state";
+import { clearPageError, element, load, showError } from "./state";
 import { installTitleBar } from "./titlebar";
 
 installIcons();
@@ -53,6 +53,7 @@ function open(module: string) {
       invoke("record_feature", { feature: module }).catch(() => {});
     }
     pages[current]?.hide();
+    clearPageError();
     current = module;
     // After display: the keyboard drawing needs its width.
     queueMicrotask(() => pages[module]?.show());
@@ -101,4 +102,4 @@ function openPage(page: string) {
 listen<string>("open-page", ({ payload }) => openPage(payload));
 load()
   .then(() => openPage(new URLSearchParams(location.search).get("page") ?? ""))
-  .catch((error) => showError("error.engine", error));
+  .catch((error) => showError("error.engine", error, { persistent: true }));

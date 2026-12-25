@@ -134,10 +134,23 @@ export function element<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
-export function showError(key?: Key, detail?: unknown) {
+let persistentError = false;
+
+export function showError(key?: Key, detail?: unknown, options?: { persistent?: boolean }) {
   const box = element("error");
   box.textContent = key ? `${t(key)} : ${String(detail)}` : "";
   box.hidden = !key;
+  persistentError = Boolean(key && options?.persistent);
+}
+
+/** Clears page-scoped errors when leaving a view, keeping any global engine error. */
+export function clearPageError() {
+  if (persistentError) return;
+  if (state.error) {
+    showError("error.engine", state.error, { persistent: true });
+  } else {
+    showError();
+  }
 }
 
 const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
@@ -191,7 +204,7 @@ export function render() {
 export async function load() {
   Object.assign(state, await invoke<SettingsState>("get_state"));
   render();
-  if (state.error) showError("error.engine", state.error);
+  if (state.error) showError("error.engine", state.error, { persistent: true });
 }
 
 export async function save() {

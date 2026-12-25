@@ -12,6 +12,11 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Accents (Linux): return valid BCP-47 language tags from Linux keyboard layout discovery, safely fall back in the custom-keys layout picker so `Intl.DisplayNames` never throws `RangeError`, report layout loading errors accurately, and clear page-scoped errors when navigating away.
+- Accents (Linux): accept Linux XKB keyboard layout IDs alongside Windows hex HKLs in config sanitization and match layout rules case-insensitively so per-layout custom characters are preserved and applied.
+
 ## 1.0.0
 
 <!-- status force="false" min="0.0.0" message="" beta="true" -->

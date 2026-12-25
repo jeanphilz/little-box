@@ -93,25 +93,64 @@ pub fn scancode_to_evdev(id: u32) -> Option<u16> {
     u16::try_from(code).ok()
 }
 
+fn is_bcp47_primary_subtag(tag: &str) -> bool {
+    (2..=3).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
 fn layout_info(code: &str) -> Layout {
     let base = code.split('+').next().unwrap_or(code).trim().to_lowercase();
-    let (locale, sample) = match base.as_str() {
-        "fr" => ("French", "azerty"),
-        "de" => ("German", "qwertz"),
-        "es" => ("Spanish", "qwerty"),
-        "pt" | "br" => ("Portuguese", "qwerty"),
-        "it" => ("Italian", "qwerty"),
-        "pl" => ("Polish", "qwerty"),
-        "cz" => ("Czech", "qwertz"),
-        "gb" => ("English (UK)", "qwerty"),
-        "us" => ("English (US)", "qwerty"),
-        "ara" | "ar" => ("Arabic", "ضصثقفغ"),
-        "ru" => ("Russian", "йцукен"),
-        other => (other, "qwerty"),
+    let primary = base.split(['-', '_', '(']).next().unwrap_or(base.as_str());
+    let (locale, sample) = match primary {
+        "fr" => ("fr", "azerty"),
+        "be" => ("fr-BE", "azerty"),
+        "ca" => ("fr-CA", "qwerty"),
+        "de" => ("de", "qwertz"),
+        "at" => ("de-AT", "qwertz"),
+        "ch" => ("de-CH", "qwertz"),
+        "es" => ("es", "qwerty"),
+        "latam" => ("es-419", "qwerty"),
+        "pt" => ("pt", "qwerty"),
+        "br" => ("pt-BR", "qwerty"),
+        "it" => ("it", "qwerty"),
+        "pl" => ("pl", "qwerty"),
+        "cz" => ("cs", "qwertz"),
+        "gb" | "uk" => ("en-GB", "qwerty"),
+        "us" => ("en-US", "qwerty"),
+        "ie" => ("en-IE", "qwerty"),
+        "ara" | "ar" => ("ar", "ضصثقفغ"),
+        "ru" => ("ru", "йцукен"),
+        "ua" => ("uk", "йцукен"),
+        "by" => ("be", "йцукен"),
+        "kz" => ("kk", "йцукен"),
+        "dk" => ("da", "qwerty"),
+        "se" => ("sv", "qwerty"),
+        "no" => ("nb", "qwerty"),
+        "gr" => ("el", "qwerty"),
+        "il" => ("he", "qwerty"),
+        "jp" => ("ja", "qwerty"),
+        "kr" => ("ko", "qwerty"),
+        "cn" => ("zh", "qwerty"),
+        "ir" => ("fa", "qwerty"),
+        "ee" => ("et", "qwerty"),
+        "si" => ("sl", "qwertz"),
+        "rs" => ("sr", "qwertz"),
+        "sk" => ("sk", "qwertz"),
+        "hu" => ("hu", "qwertz"),
+        "hr" => ("hr", "qwertz"),
+        "al" => ("sq", "qwerty"),
+        "am" => ("hy", "qwerty"),
+        "ge" => ("ka", "qwerty"),
+        "bd" => ("bn", "qwerty"),
+        "pk" => ("ur", "qwerty"),
+        "vn" => ("vi", "qwerty"),
+        "ph" => ("fil", "qwerty"),
+        other if is_bcp47_primary_subtag(other) => (other, "qwerty"),
+        _ => ("und", "qwerty"),
     };
+    let locale = locale.to_string();
     Layout {
-        id: base.clone(),
-        locale: locale.to_string(),
+        id: base,
+        locale,
         sample: sample.to_string(),
     }
 }
@@ -401,5 +440,49 @@ mod tests {
         assert_eq!(translate_key(0x10, false, false, "fr"), Some('a'));
         assert_eq!(translate_key(0x10, false, true, "fr"), Some('A'));
         assert_eq!(translate_key(0x10, true, true, "fr"), Some('a'));
+    }
+
+    #[test]
+    fn layout_locales_are_valid_bcp47_tags() {
+        let cases = [
+            ("us", "us", "en-US", "qwerty"),
+            ("gb", "gb", "en-GB", "qwerty"),
+            ("fr", "fr", "fr", "azerty"),
+            ("de", "de", "de", "qwertz"),
+            ("es", "es", "es", "qwerty"),
+            ("pt", "pt", "pt", "qwerty"),
+            ("br", "br", "pt-BR", "qwerty"),
+            ("it", "it", "it", "qwerty"),
+            ("pl", "pl", "pl", "qwerty"),
+            ("cz", "cz", "cs", "qwertz"),
+            ("ara", "ara", "ar", "ضصثقفغ"),
+            ("ar", "ar", "ar", "ضصثقفغ"),
+            ("ru", "ru", "ru", "йцукен"),
+            ("se", "se", "sv", "qwerty"),
+            ("latam", "latam", "es-419", "qwerty"),
+            ("us-intl", "us-intl", "en-US", "qwerty"),
+            ("fr_oss", "fr_oss", "fr", "azerty"),
+            ("fr+oss", "fr", "fr", "azerty"),
+            ("nl", "nl", "nl", "qwerty"),
+            ("dvorak", "dvorak", "und", "qwerty"),
+            ("custom_1", "custom_1", "und", "qwerty"),
+            ("123", "123", "und", "qwerty"),
+        ];
+
+        for (code, expected_id, expected_locale, expected_sample) in cases {
+            let info = layout_info(code);
+            assert_eq!(info.id, expected_id, "id mismatch for {code}");
+            assert_eq!(info.locale, expected_locale, "locale mismatch for {code}");
+            assert_eq!(info.sample, expected_sample, "sample mismatch for {code}");
+            // Verify BCP-47 subtag syntax: ASCII alphanumeric subtags separated by '-'.
+            assert!(
+                !info.locale.is_empty()
+                    && info.locale.split('-').all(
+                        |sub| !sub.is_empty() && sub.bytes().all(|b| b.is_ascii_alphanumeric())
+                    ),
+                "locale {:?} for {code} is not a valid BCP-47 tag",
+                info.locale
+            );
+        }
     }
 }
