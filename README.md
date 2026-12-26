@@ -13,7 +13,8 @@ without their resource use.
 At rest, little-box fits in **less than 10 MB of private memory**, with no noticeable
 processor activity: no window or WebView is loaded until you open one. The first
 time the launcher opens, it builds an index that stays in memory (about 30 MB
-in total on the test machine).
+in total on the test machine). The one module that takes much more is "Disk space",
+as long as it holds a scan result.
 
 ## The window
 
@@ -198,6 +199,9 @@ once. Links are not followed and cloud files that have not been downloaded count
 nothing.
 Without administrator rights, protected folders are missing and a large drive takes a
 few minutes.
+
+The result stays in memory (about 240 MB for a drive of 4.4 million files) until you
+scan another place or close the window.
 
 ## "Memory" module
 

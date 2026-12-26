@@ -1,5 +1,6 @@
 //! "Disk space" module: scan, browsing, Explorer and Trash.
-//! The result stays in memory as long as the settings window is open.
+//! The result stays in memory until another place is chosen or the settings
+//! window closes.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -261,6 +262,17 @@ pub async fn disk_scan(
 pub fn disk_cancel(state: State<'_, DiskState>) {
     if let Some(cancel) = lock(&state.running).take() {
         cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The page is back to the choice of a place: this result has no use any more.
+/// A scan started since is left alone.
+#[tauri::command]
+pub async fn disk_forget(app: AppHandle, scan: u64) {
+    let state = app.state::<DiskState>();
+    let mut current = lock(&state.tree);
+    if current.0 == scan {
+        current.1 = None;
     }
 }
 

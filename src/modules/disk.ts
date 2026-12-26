@@ -545,6 +545,7 @@ export function initDisk() {
   element("disk-cancel").addEventListener("click", () => invoke("disk_cancel"));
   element("disk-reveal").addEventListener("click", () => report && reveal(report.view.id, null));
   element("disk-new").addEventListener("click", () => {
+    if (report) invoke("disk_forget", { scan: report.scan });
     report = null;
     message();
     stage("start");
