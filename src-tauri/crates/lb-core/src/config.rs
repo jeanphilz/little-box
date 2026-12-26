@@ -24,6 +24,7 @@ pub const MAX_REMAP_KEYS: usize = 4;
 /// Most characters that can be added to a key.
 pub const MAX_CUSTOM_CHARS: usize = 12;
 const MAX_CUSTOM_KEYS: usize = 200;
+const MAX_LAYOUT_ID_LEN: usize = 32;
 /// Places of the key display on screen; the first one is the default.
 pub const DISPLAY_POSITIONS: [&str; 6] = [
     "bottom-center",
@@ -566,7 +567,7 @@ pub struct CustomKey {
     /// Physical key (see `crate::keys`).
     pub key: u32,
     pub chars: String,
-    /// Keyboard layout ("0409040C"); empty: all of them.
+    /// Keyboard layout ("0409040C" on Windows, "us" / "fr" on Linux); empty: all of them.
     pub layout: String,
 }
 
@@ -601,10 +602,14 @@ impl AccentsConfig {
         let find = |wanted: &str| {
             self.custom
                 .iter()
-                .find(|entry| entry.key == key && entry.layout == wanted)
+                .find(|entry| entry.key == key && entry.layout.eq_ignore_ascii_case(wanted))
         };
-        find(layout)
-            .or_else(|| find(""))
+        if !layout.is_empty()
+            && let Some(entry) = find(layout)
+        {
+            return entry.chars.chars().collect();
+        }
+        find("")
             .map(|entry| entry.chars.chars().collect())
             .unwrap_or_default()
     }
@@ -735,6 +740,33 @@ impl Config {
     }
 }
 
+/// Normalizes a keyboard layout identifier:
+/// - Empty: applies to all layouts.
+/// - 8-char ASCII hex (Windows HKL, e.g. `"0409040C"`): uppercased.
+/// - Linux XKB layout ID (ASCII alphanumeric plus `-` / `_`, up to 32 chars): lowercased.
+/// - Invalid values: cleared to `""` (all layouts).
+fn clean_layout_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_LAYOUT_ID_LEN {
+        return String::new();
+    }
+    if trimmed.len() == 8 && trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+        return trimmed.to_ascii_uppercase();
+    }
+    let valid_xkb = trimmed
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphanumeric())
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if valid_xkb {
+        trimmed.to_ascii_lowercase()
+    } else {
+        String::new()
+    }
+}
+
 /// One entry per key and per layout; no whitespace, no duplicates.
 fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
     let mut kept: Vec<CustomKey> = Vec::new();
@@ -746,17 +778,12 @@ fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
             }
         }
         let chars: String = chars.chars().take(MAX_CUSTOM_CHARS).collect();
-        let layout = entry.layout.to_uppercase();
-        let layout = if layout.len() <= 8 && layout.chars().all(|c| c.is_ascii_hexdigit()) {
-            layout
-        } else {
-            String::new()
-        };
+        let layout = clean_layout_id(&entry.layout);
         // Only character keys, without the extended prefix.
         let usable = (1..=0xFF).contains(&entry.key) && !crate::keys::is_modifier(entry.key);
         let known = kept
             .iter()
-            .any(|other| other.key == entry.key && other.layout == layout);
+            .any(|other| other.key == entry.key && other.layout.eq_ignore_ascii_case(&layout));
         if usable && !chars.is_empty() && !known && kept.len() < MAX_CUSTOM_KEYS {
             kept.push(CustomKey {
                 key: entry.key,
@@ -988,9 +1015,76 @@ mod tests {
             .sanitized()
             .accents;
         assert_eq!(accents.custom.len(), 2);
+        assert_eq!(accents.custom[1].layout, "0409040C");
         assert_eq!(accents.custom_chars(3, "040C040C"), ['@', '#']);
         assert_eq!(accents.custom_chars(3, "0409040C"), ['<', '>']);
+        assert_eq!(accents.custom_chars(3, "0409040c"), ['<', '>']);
         assert!(accents.custom_chars(4, "0409040C").is_empty());
+    }
+
+    #[test]
+    fn custom_keys_preserve_linux_xkb_layouts_and_match_case_insensitively() {
+        let json = r#"{"accents":{"custom":[
+            {"key":3,"chars":"*","layout":""},
+            {"key":3,"chars":"@","layout":"us"},
+            {"key":3,"chars":"£","layout":"gb"},
+            {"key":3,"chars":"€","layout":"fr"},
+            {"key":3,"chars":"§","layout":"DE"},
+            {"key":3,"chars":"!","layout":"de"},
+            {"key":3,"chars":"؟","layout":"ara"},
+            {"key":3,"chars":"~","layout":"us-intl"},
+            {"key":3,"chars":"œ","layout":"fr_oss"},
+            {"key":5,"chars":"x","layout":"bad layout"},
+            {"key":6,"chars":"y","layout":"../evil"},
+            {"key":7,"chars":"z","layout":"-leading"},
+            {"key":8,"chars":"w","layout":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}"#;
+        let accents = serde_json::from_str::<Config>(json)
+            .unwrap()
+            .sanitized()
+            .accents;
+
+        // "DE" normalizes to "de", so the duplicate "de" entry is dropped.
+        let layouts_for_3: Vec<&str> = accents
+            .custom
+            .iter()
+            .filter(|e| e.key == 3)
+            .map(|e| e.layout.as_str())
+            .collect();
+        assert_eq!(
+            layouts_for_3,
+            ["", "us", "gb", "fr", "de", "ara", "us-intl", "fr_oss"]
+        );
+
+        assert_eq!(accents.custom_chars(3, "us"), ['@']);
+        assert_eq!(accents.custom_chars(3, "US"), ['@']);
+        assert_eq!(accents.custom_chars(3, "gb"), ['£']);
+        assert_eq!(accents.custom_chars(3, "fr"), ['€']);
+        assert_eq!(accents.custom_chars(3, "de"), ['§']);
+        assert_eq!(accents.custom_chars(3, "DE"), ['§']);
+        assert_eq!(accents.custom_chars(3, "ara"), ['؟']);
+        assert_eq!(accents.custom_chars(3, "us-intl"), ['~']);
+        assert_eq!(accents.custom_chars(3, "fr_oss"), ['œ']);
+        // Unmatched layout falls back to the global ("") entry.
+        assert_eq!(accents.custom_chars(3, "it"), ['*']);
+        assert_eq!(accents.custom_chars(3, ""), ['*']);
+
+        // Invalid layout strings are cleared to "" (all layouts).
+        for key in [5, 6, 7, 8] {
+            let entry = accents.custom.iter().find(|e| e.key == key).unwrap();
+            assert_eq!(
+                entry.layout, "",
+                "expected invalid layout cleared for key {key}"
+            );
+        }
+
+        // Unsanitized mixed-case layout entries still match case-insensitively.
+        let mut raw = AccentsConfig::default();
+        raw.custom.push(CustomKey {
+            key: 30,
+            chars: "ä".into(),
+            layout: "DE".into(),
+        });
+        assert_eq!(raw.custom_chars(30, "de"), ['ä']);
     }
 
     #[test]

@@ -25,7 +25,7 @@ import { initLauncherPlugins } from "./modules/launcher-plugins";
 import { initSnippets } from "./modules/snippets";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { initTour } from "./modules/tour";
-import { element, load, showError } from "./state";
+import { clearPageError, element, load, showError } from "./state";
 import { installTitleBar } from "./titlebar";
 import { blockReload } from "./webview-guard";
 
@@ -56,6 +56,7 @@ function open(module: string) {
       invoke("record_feature", { feature: module }).catch(() => {});
     }
     pages[current]?.hide();
+    clearPageError();
     current = module;
     // After display: the keyboard drawing needs its width.
     queueMicrotask(() => pages[module]?.show());
@@ -107,5 +108,5 @@ load()
   .then(() => openPage(new URLSearchParams(location.search).get("page") ?? ""))
   .catch((error) => {
     element("shell").classList.remove("is-held");
-    showError("error.engine", error);
+    showError("error.engine", error, { persistent: true });
   });

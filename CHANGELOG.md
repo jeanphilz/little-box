@@ -34,6 +34,8 @@ version. It can be changed later on the status service.
 
 - Right-click Refresh, `F5` and `Ctrl+R` no longer reload the whole app (#45).
 - On Windows, the launcher and the clipboard history no longer open without the keyboard over the quick settings, the notification centre or the Start menu: the panel is closed first (#48).
+- Accents (Linux): return valid BCP-47 language tags from Linux keyboard layout discovery, safely fall back in the custom-keys layout picker so `Intl.DisplayNames` never throws `RangeError`, report layout loading errors accurately, and clear page-scoped errors when navigating away.
+- Accents (Linux): accept Linux XKB keyboard layout IDs alongside Windows hex HKLs in config sanitization and match layout rules case-insensitively so per-layout custom characters are preserved and applied.
 
 ## 1.0.0
 
