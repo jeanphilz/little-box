@@ -2,7 +2,8 @@
 //! browsers on the session D-Bus.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use lb_core::media::{Command, Playing};
 use zbus::blocking::Connection;
@@ -13,12 +14,29 @@ const ROOT: &str = "org.mpris.MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const MAX_COVER: u64 = 8 * 1024 * 1024;
+const DESKTOP_CACHE_TTL: Duration = Duration::from_secs(60);
+const DESKTOP_MISS_COOLDOWN: Duration = Duration::from_secs(5);
 
 type Properties = HashMap<String, OwnedValue>;
 
-fn bus() -> Option<&'static Connection> {
-    static BUS: OnceLock<Option<Connection>> = OnceLock::new();
-    BUS.get_or_init(|| Connection::session().ok()).as_ref()
+static BUS: Mutex<Option<Connection>> = Mutex::new(None);
+
+fn bus_with<T: Clone>(slot: &Mutex<Option<T>>, connect: impl FnOnce() -> Option<T>) -> Option<T> {
+    let mut guard = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(connection) = guard.as_ref() {
+        return Some(connection.clone());
+    }
+    let connection = connect()?;
+    *guard = Some(connection.clone());
+    Some(connection)
+}
+
+fn reset_bus() {
+    *BUS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+fn bus() -> Option<Connection> {
+    bus_with(&BUS, || Connection::session().ok())
 }
 
 fn properties(player: &str, interface: &str) -> Option<Properties> {
@@ -58,7 +76,8 @@ fn metadata(player: &mut Properties) -> Properties {
 
 fn players() -> Vec<String> {
     let names = || -> Option<Vec<String>> {
-        bus()?
+        let connection = bus()?;
+        let reply = connection
             .call_method(
                 Some("org.freedesktop.DBus"),
                 "/org/freedesktop/DBus",
@@ -66,10 +85,9 @@ fn players() -> Vec<String> {
                 "ListNames",
                 &(),
             )
-            .ok()?
-            .body()
-            .deserialize()
-            .ok()
+            .inspect_err(|_| reset_bus())
+            .ok()?;
+        reply.body().deserialize().ok()
     };
     let mut names = names().unwrap_or_default();
     names.retain(|name| name.starts_with(PREFIX));
@@ -123,16 +141,53 @@ fn describe(source: String, mut player: Properties, playing: bool) -> Playing {
     }
 }
 
-/// `.desktop` file of this application. Kept: the page asks every second.
+struct DesktopFileCache {
+    files: HashMap<String, String>,
+    loaded_at: Instant,
+}
+
+impl DesktopFileCache {
+    fn lookup(
+        slot: &mut Option<Self>,
+        id: &str,
+        now: Instant,
+        load: impl FnOnce() -> HashMap<String, String>,
+    ) -> Option<String> {
+        let key = id.to_lowercase();
+        let expired = slot.as_ref().is_none_or(|cache| {
+            now.saturating_duration_since(cache.loaded_at) >= DESKTOP_CACHE_TTL
+        });
+        if !expired
+            && let Some(cache) = slot.as_ref()
+            && let Some(path) = cache.files.get(&key)
+        {
+            return Some(path.clone());
+        }
+        let can_refresh = expired
+            || slot.as_ref().is_none_or(|cache| {
+                now.saturating_duration_since(cache.loaded_at) >= DESKTOP_MISS_COOLDOWN
+            });
+        if can_refresh {
+            *slot = Some(Self {
+                files: load(),
+                loaded_at: now,
+            });
+        }
+        slot.as_ref()?.files.get(&key).cloned()
+    }
+}
+
+/// `.desktop` file of this application. Cached with a bounded TTL so polling
+/// stays cheap while newly installed players are picked up without a restart.
 fn desktop_file(id: &str) -> Option<String> {
-    static FILES: OnceLock<HashMap<String, String>> = OnceLock::new();
-    let files = FILES.get_or_init(|| {
+    static FILES: Mutex<Option<DesktopFileCache>> = Mutex::new(None);
+    let mut guard = FILES.lock().unwrap_or_else(PoisonError::into_inner);
+    DesktopFileCache::lookup(&mut guard, id, Instant::now(), || {
         crate::applications()
             .into_iter()
             .map(|application| (application.id, application.path))
             .collect()
-    });
-    files.get(&id.to_lowercase()).cloned()
+    })
 }
 
 /// Picture of what this player plays. Only a file of this computer: nothing is
@@ -214,5 +269,104 @@ mod tests {
     fn only_players_are_called() {
         assert!(allowed("org.mpris.MediaPlayer2.vlc").is_some());
         assert!(allowed("org.freedesktop.login1").is_none());
+    }
+
+    #[test]
+    fn bus_retries_after_initial_failure() {
+        let slot: Mutex<Option<u32>> = Mutex::new(None);
+        let mut attempts = 0;
+
+        assert_eq!(
+            bus_with(&slot, || {
+                attempts += 1;
+                None
+            }),
+            None
+        );
+        assert_eq!(attempts, 1);
+
+        assert_eq!(
+            bus_with(&slot, || {
+                attempts += 1;
+                Some(42)
+            }),
+            Some(42)
+        );
+        assert_eq!(attempts, 2);
+
+        // Cached once connected.
+        assert_eq!(
+            bus_with(&slot, || {
+                attempts += 1;
+                Some(99)
+            }),
+            Some(42)
+        );
+        assert_eq!(attempts, 2);
+    }
+
+    #[test]
+    fn desktop_file_cache_refreshes_after_cooldown_and_ttl() {
+        let mut slot: Option<DesktopFileCache> = None;
+        let t0 = Instant::now();
+        let mut loads = 0;
+
+        let first = DesktopFileCache::lookup(&mut slot, "vlc", t0, || {
+            loads += 1;
+            HashMap::from([("vlc".into(), "/usr/share/applications/vlc.desktop".into())])
+        });
+        assert_eq!(
+            first.as_deref(),
+            Some("/usr/share/applications/vlc.desktop")
+        );
+        assert_eq!(loads, 1);
+
+        // Cache hit within TTL does not reload.
+        let hit = DesktopFileCache::lookup(&mut slot, "VLC", t0 + Duration::from_secs(1), || {
+            loads += 1;
+            HashMap::new()
+        });
+        assert_eq!(hit.as_deref(), Some("/usr/share/applications/vlc.desktop"));
+        assert_eq!(loads, 1);
+
+        // Miss within cooldown does not thrash.
+        let miss_early =
+            DesktopFileCache::lookup(&mut slot, "spotify", t0 + Duration::from_secs(2), || {
+                loads += 1;
+                HashMap::from([(
+                    "spotify".into(),
+                    "/usr/share/applications/spotify.desktop".into(),
+                )])
+            });
+        assert_eq!(miss_early, None);
+        assert_eq!(loads, 1);
+
+        // Miss after cooldown refreshes and finds newly installed app.
+        let miss_refreshed =
+            DesktopFileCache::lookup(&mut slot, "spotify", t0 + DESKTOP_MISS_COOLDOWN, || {
+                loads += 1;
+                HashMap::from([(
+                    "spotify".into(),
+                    "/usr/share/applications/spotify.desktop".into(),
+                )])
+            });
+        assert_eq!(
+            miss_refreshed.as_deref(),
+            Some("/usr/share/applications/spotify.desktop")
+        );
+        assert_eq!(loads, 2);
+
+        // Expired TTL refreshes even for previously cached keys.
+        let expired = DesktopFileCache::lookup(
+            &mut slot,
+            "spotify",
+            t0 + DESKTOP_MISS_COOLDOWN + DESKTOP_CACHE_TTL,
+            || {
+                loads += 1;
+                HashMap::from([("spotify".into(), "/var/lib/flatpak/spotify.desktop".into())])
+            },
+        );
+        assert_eq!(expired.as_deref(), Some("/var/lib/flatpak/spotify.desktop"));
+        assert_eq!(loads, 3);
     }
 }

@@ -12,6 +12,44 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.0.2
+
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
+### Features
+
+- Text expander (Windows): a new choice, "Offer it", shows the text in a small bubble next to the cursor instead of replacing the word by itself. Tab, Enter or a click writes it; Esc or typing on leaves the word as it is.
+- Launcher: a click on the cover of what is playing (Spotify, Apple Music, browsers…) shows it in large, alone with the title, the position and the buttons. The name of the application opens it.
+- Home: a "What's new" button after an update, gone once it has been read. The getting started tour has left Home for "About little-box" in the settings.
+- Launcher: the selected file, folder, application or window has a button that shows it in its folder, like `Shift+Enter`. For an application of the Start menu, the program itself is shown instead of its shortcut (#61).
+- Launcher (Windows): files are found on every internal drive, not only in the personal folders. The settings list the drives with a switch each, personal folders moved to another drive are followed, the room is shared between the drives, and an empty search points to this setting (#63).
+
+### Fixes
+
+- Updates, terms of use and downloads now use `https://little-box.site`, the new address of the service.
+- Accents (Windows): holding a letter works in the search of the Start menu. Windows draws this menu above every other window, so the accents follow one another in the text while the key is held, or with the left and right arrows; releasing the key keeps the one shown (#62).
+- Disk space (Windows): more system files are protected from deletion: what Windows marks as system at the root of a drive or of a user profile, Windows installations on other drives, `NTUSER.DAT` and its logs, the profiles of other users and the data of Windows in `AppData`. A protected item shows a lock and the reason (#64).
+- After an update started by hand, little-box opens its window again instead of staying next to the clock.
+- The Disk space module keeps its result in about a third of the memory, and frees it when another place is chosen instead of waiting for the window to close.
+- Accents (Linux): return valid BCP-47 language tags from Linux keyboard layout discovery, safely fall back in the custom-keys layout picker so `Intl.DisplayNames` never throws `RangeError`, report layout loading errors accurately, and clear page-scoped errors when navigating away.
+- Accents (Linux): accept Linux XKB keyboard layout IDs alongside Windows hex HKLs in config sanitization and match layout rules case-insensitively so per-layout custom characters are preserved and applied.
+- Keyboard: responsive keycap typography and a compact return glyph on vertical Numpad Enter prevent label clipping at the default 1060x720 window size and in narrow containers across Remapping, Keyboard test, and Accents.
+- Terms of use: separated the scrollable terms body from a dedicated non-overlapping action footer bar in light and dark themes.
+- Linux: migrate legacy Windows `.exe` default `excludedApps` entries from pre-1.0.0 configs on load (renaming password managers to Linux names and dropping Windows-only shell hosts `searchhost.exe` and `startmenuexperiencehost.exe`) and persist the migrated config cleanly.
+- Release status: increase changelog note line limit to 600 bytes with UTF-8 word-boundary clipping so release notes are never truncated mid-word, and mark `1.0.0` as `beta="false"`.
+- Linux/Hyprland: support Hyprland 0.57+ Lua dispatch syntax (`hyprctl eval` / `hl.dispatch`) alongside legacy hyprlang dispatch for popup positioning, resizing, focusing, and closing windows, and disable compositor titlebar decorations on frameless Launcher and Clipboard popups.
+- Text expander (Linux): serialize keystroke injection with atomic X11 XTest (and single-call `wtype` on Wayland) so continuous typing no longer interleaves with or erases surrounding text, and reconcile modifier state against live X11/evdev state so missed modifier releases after shortcuts never lock out expansion.
+- CLI (Linux): handle `--help`/`-h` and `--version`/`-V` before Tauri startup and single-instance forwarding so they immediately print output and exit `0`, honor `--show` on initial launch, and enforce single-instance locking with Unix domain socket argument forwarding on Linux sessions without D-Bus.
+- Linux: add `librsvg2-common` dependency, `Recommends` for runtime helpers (`xdotool`, `wtype`, `wl-clipboard`, `xclip`), and updated keyboard/text-expander description to `.deb` packaging metadata; avoid `gtk_window_set_titlebar()` warnings on Wayland Settings and Update windows.
+- Linux: resolve Launcher app icons using the configured GTK icon theme, `index.theme` inheritance (`Adwaita`, `AdwaitaLegacy`, `hicolor`), non-`apps` freedesktop contexts (`places`, `devices`, `legacy`, `scalable`, `symbolic`), and system fallback directories when `XDG_DATA_DIRS` is empty.
+- Settings: pause inactive/hidden module demo timers and CSS animations immediately with CSS containment to reduce WebKit CPU/repaint overhead, and clarify Windows vs Linux memory footprint in docs.
+- Linux/Memory: hid the unsupported-Wayland warning banner on Hyprland and Sway where window closing and foreground detection work.
+- Linux/Popup: added a subtle 1px edge border on non-glass Launcher and Clipboard windows so light popups stay legible over white windows on non-composited X11.
+- Launcher: web search rows now show "Enter search" in the footer, heart emoji rows keep "heart" in their titles, and abbreviations show expanded placeholder previews in results.
+- UI/i18n: fixed French colon spacing (" : ") appearing in English UI labels and error messages while preserving French typography.
+- Linux/Session: sign-out now terminates only the active session (`XDG_SESSION_ID`) instead of all sessions of `$USER`, and session commands report actual command exit status.
+- Linux/Media: MPRIS now retries connecting to the session D-Bus if unavailable on first call, and refreshes cached `.desktop` entries with a bounded TTL.
+
 ## 1.0.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->
@@ -33,7 +71,7 @@ version. It can be changed later on the status service.
 
 ## 1.0.0
 
-<!-- status force="false" min="0.0.0" message="" beta="true" -->
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
 
 The numbering starts again at 1.0.0: this version comes after 1.4.0.
 

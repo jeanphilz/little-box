@@ -5,13 +5,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { t, type Key } from "../i18n";
+import { joinColon, t, type Key } from "../i18n";
 import { element, renderers, showError, state } from "../state";
 
 interface Places {
   drives: { path: string; label: string; total: number; free: number }[];
   home: string | null;
 }
+
+/** Why an item cannot be deleted, as `Reason` in lb-core/src/disk.rs. */
+type Lock = "system" | "account" | "folder";
+
+const LOCKS: Record<Lock, Key> = {
+  system: "disk.lock.system",
+  account: "disk.lock.account",
+  folder: "disk.lock.folder",
+};
 
 interface Entry {
   kind: "folder" | "file" | "others";
@@ -20,7 +29,7 @@ interface Entry {
   name: string;
   size: number;
   count: number;
-  locked: boolean;
+  locked: Lock | null;
   /** Sizes: media, programs, documents and archives, other. */
   families: number[];
   children: Entry[];
@@ -45,7 +54,7 @@ interface Report {
       path: string;
       family: number;
       size: number;
-      locked: boolean;
+      locked: Lock | null;
     }[];
   };
 }
@@ -56,7 +65,7 @@ interface Target {
   file: number | null;
   path: string;
   size: number;
-  locked: boolean;
+  locked: Lock | null;
 }
 
 interface Row {
@@ -308,10 +317,16 @@ export function initDisk() {
     detail.title = data.detail;
     const share = node("span", "share");
     share.style.setProperty("--share", String(data.share));
-    text.append(name, detail, share);
+    const { target } = data;
+    text.append(name, detail);
+    if (target?.locked) {
+      const lock = node("small", "disk-lock");
+      lock.append(icon("i-lock"), node("span", "", t(LOCKS[target.locked])));
+      text.append(lock);
+    }
+    text.append(share);
 
     const actions = node("span", "disk-actions");
-    const { target } = data;
     if (target) {
       actions.append(
         action("disk.reveal", "i-reveal", () => reveal(target.folder, target.file)),
@@ -450,7 +465,7 @@ export function initDisk() {
       };
       if (error !== "cancelled") {
         const key = known[String(error)];
-        message(key ? t(key) : `${t("error.disk")} : ${error}`);
+        message(key ? t(key) : joinColon(t("error.disk"), String(error)));
       }
     } finally {
       busy = false;
@@ -479,7 +494,7 @@ export function initDisk() {
     } catch (error) {
       if (ticket !== asked) return;
       stage("start");
-      message(`${t("error.disk")} : ${error}`);
+      message(joinColon(t("error.disk"), String(error)));
     }
   }
 
@@ -545,6 +560,7 @@ export function initDisk() {
   element("disk-cancel").addEventListener("click", () => invoke("disk_cancel"));
   element("disk-reveal").addEventListener("click", () => report && reveal(report.view.id, null));
   element("disk-new").addEventListener("click", () => {
+    if (report) invoke("disk_forget", { scan: report.scan });
     report = null;
     message();
     stage("start");

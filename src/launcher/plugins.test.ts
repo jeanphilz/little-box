@@ -11,6 +11,7 @@ import { type Context, parse, plugins, suggest } from "./plugins";
 import { password, useTool } from "./text-tools";
 import { readTime, week } from "./time";
 import { convert } from "./units";
+import { HINTS } from "./view";
 
 function context(disabledPlugins: string[] = [], os = "windows"): Context {
   const links = [{ keyword: "yt", name: "YouTube", url: "https://example.com/?q={query}" }];
@@ -162,5 +163,26 @@ describe("plugins", () => {
     const signs = emoji();
     expect(signs.every(({ name }) => name)).toBe(true);
     expect(new Set(signs.map(({ sign }) => sign)).size).toBe(signs.length);
+  });
+
+  it("keeps 'heart' in colored and broken heart emoji titles", () => {
+    const rows = suggest("emoji", "heart", context());
+    const titles = rows.map(({ title }) => title);
+    expect(titles).toContain("heart");
+    expect(titles).toContain("blue heart");
+    expect(titles).toContain("green heart");
+    expect(titles).toContain("yellow heart");
+    expect(titles).toContain("purple heart");
+    expect(titles).toContain("black heart");
+    expect(titles).toContain("broken heart");
+    const blue = rows.find(({ title }) => title === "blue heart");
+    expect(blue?.detail).not.toContain("heart");
+    expect(blue?.detail).not.toContain("blue");
+  });
+
+  it("uses search footer hint for web search actions", () => {
+    expect(HINTS.web).toBe("launcher.keys.search");
+    expect(HINTS.link).toBe("launcher.keys.search");
+    expect(HINTS.session).toBe("launcher.keys.run");
   });
 });

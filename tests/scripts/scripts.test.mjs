@@ -42,6 +42,15 @@ test("changelog extracts structured JSON for released version and filters None y
   assert.equal(json.features.length, 3);
   assert.deepEqual(json.fixes, []);
 
+  const stable = JSON.parse(runScript("scripts/changelog.mjs", ["1.0.0"]));
+  assert.equal(stable.version, "1.0.0");
+  assert.equal(stable.beta, false);
+  assert.ok(
+    stable.features.some(
+      (line) => line.startsWith("Launcher: 15 plugins") && line.endsWith("`?` lists them."),
+    ),
+  );
+
   expectFail("scripts/changelog.mjs", ["99.99.99"]);
   expectFail("scripts/changelog.mjs", ["bad"]);
 });

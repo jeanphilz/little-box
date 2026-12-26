@@ -105,6 +105,21 @@ pub fn is_blocked(excluded: &[String]) -> bool {
     !ourselves && is_elevated(process.0).unwrap_or(true)
 }
 
+/// Windows draws the Start menu and its search above every other window: ours
+/// would stay hidden behind them. Names of Windows 11, then of Windows 10.
+const ABOVE_ALL: [&str; 4] = [
+    "searchhost.exe",
+    "startmenuexperiencehost.exe",
+    "searchapp.exe",
+    "searchui.exe",
+];
+
+/// True if nothing can be shown over the active window.
+pub fn is_above_all() -> bool {
+    window_exe_name(unsafe { GetForegroundWindow() })
+        .is_some_and(|name| ABOVE_ALL.contains(&name.as_str()))
+}
+
 /// True if the active window belongs to our process.
 pub fn is_ours() -> bool {
     let mut pid = 0;

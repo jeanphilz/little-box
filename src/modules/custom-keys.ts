@@ -6,12 +6,28 @@ import { invoke } from "@tauri-apps/api/core";
 import { t } from "../i18n";
 import { CHARACTER_KEYS, keyLabel, keyName, loadChars } from "../keyboard-layout";
 import { keyboardView } from "../keyboard-view";
-import { element, renderers, save, showError, state } from "../state";
+import { clearPageError, element, renderers, save, showError, state } from "../state";
 
 interface Layout {
   id: string;
   locale: string;
   sample: string;
+}
+
+const sameLayout = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+function formatLocale(locale: string, fallback: string): string {
+  if (!locale || locale.toLowerCase() === "und") return fallback;
+  const uiLanguage = document.documentElement.lang || "en";
+  try {
+    const language = new Intl.DisplayNames([uiLanguage], {
+      type: "language",
+      fallback: "none",
+    });
+    return language.of(locale) ?? (locale || fallback);
+  } catch {
+    return locale || fallback;
+  }
 }
 
 export function initCustomKeys(): { show(): void; hide(): void } {
@@ -24,17 +40,19 @@ export function initCustomKeys(): { show(): void; hide(): void } {
 
   let layouts: Layout[] = [];
   let selected: number | null = null;
+  let visible = false;
+  let loadToken = 0;
 
   const entries = () => state.config.accents.custom;
   const find = (key: number, layout: string) =>
-    entries().find((entry) => entry.key === key && entry.layout === layout);
+    entries().find((entry) => entry.key === key && sameLayout(entry.layout, layout));
 
   function layoutName(id: string) {
     if (!id) return t("custom.allLayouts");
-    const layout = layouts.find((known) => known.id === id);
+    const layout = layouts.find((known) => sameLayout(known.id, id));
     if (!layout) return id;
-    const language = new Intl.DisplayNames([document.documentElement.lang], { type: "language" });
-    return `${language.of(layout.locale) ?? layout.locale} (${layout.sample})`;
+    const label = formatLocale(layout.locale, layout.id);
+    return layout.sample ? `${label} (${layout.sample})` : label;
   }
 
   const keyboard = keyboardView(element("custom-keyboard"), (id) => {
@@ -81,7 +99,10 @@ export function initCustomKeys(): { show(): void; hide(): void } {
         text.append(key, chars, where);
         text.addEventListener("click", () => {
           selected = entry.key;
-          choice.value = entry.layout;
+          const matched = Array.from(choice.options).find((opt) =>
+            sameLayout(opt.value, entry.layout),
+          );
+          choice.value = matched ? matched.value : entry.layout;
           fill();
           draw();
         });
@@ -110,10 +131,18 @@ export function initCustomKeys(): { show(): void; hide(): void } {
     const ids = ["", ...layouts.map((layout) => layout.id)];
     // An uninstalled layout can still be chosen, so that it can be removed.
     for (const entry of entries()) {
-      if (!ids.includes(entry.layout)) ids.push(entry.layout);
+      if (!ids.some((existing) => sameLayout(existing, entry.layout))) ids.push(entry.layout);
     }
-    choice.replaceChildren(...ids.map((id) => new Option(layoutName(id), id)));
-    choice.value = ids.includes(value) ? value : "";
+    choice.replaceChildren(
+      ...ids.map((id) => {
+        const option = document.createElement("option");
+        option.textContent = layoutName(id);
+        option.value = id;
+        return option;
+      }),
+    );
+    const matched = ids.find((id) => sameLayout(id, value));
+    choice.value = matched ?? "";
   }
 
   function store() {
@@ -121,7 +150,9 @@ export function initCustomKeys(): { show(): void; hide(): void } {
     const key = selected;
     const layout = choice.value;
     const chars = input.value.replace(/\s/g, "");
-    const others = entries().filter((entry) => entry.key !== key || entry.layout !== layout);
+    const others = entries().filter(
+      (entry) => entry.key !== key || !sameLayout(entry.layout, layout),
+    );
     state.config.accents.custom = chars ? [...others, { key, chars, layout }] : others;
     save();
   }
@@ -139,15 +170,25 @@ export function initCustomKeys(): { show(): void; hide(): void } {
 
   return {
     async show() {
+      visible = true;
+      const token = ++loadToken;
+      clearPageError();
       try {
         await loadChars();
-        layouts = await invoke<Layout[]>("keyboard_layouts");
-        drawChoice();
-        draw();
+        const next = await invoke<Layout[]>("keyboard_layouts");
+        if (!visible || token !== loadToken) return;
+        layouts = next;
       } catch (error) {
-        showError("error.engine", error);
+        if (!visible || token !== loadToken) return;
+        showError("error.layouts", error);
       }
+      drawChoice();
+      draw();
     },
-    hide() {},
+    hide() {
+      visible = false;
+      loadToken++;
+      clearPageError();
+    },
   };
 }

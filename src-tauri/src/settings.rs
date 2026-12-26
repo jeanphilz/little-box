@@ -15,7 +15,7 @@ use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
-const VERSION_LABEL: &str = "1.0.1.25122615";
+const VERSION_LABEL: &str = "1.0.2.26122615";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -186,6 +186,9 @@ pub fn open_page(app: &AppHandle, page: &str) {
             // The page draws its own title bar (src/titlebar.ts).
             .decorations(false)
             .shadow(true)
+            // Build hidden first so tao sets the Wayland CSD titlebar before
+            // GTK realizes the window (avoids gtk_window_set_titlebar warning).
+            .visible(false)
             .center()
             .build();
         match built {
@@ -193,7 +196,10 @@ pub fn open_page(app: &AppHandle, page: &str) {
             Ok(window) if gate::suspended() => {
                 let _ = window.destroy();
             }
-            Ok(_) => {}
+            Ok(window) => {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             Err(error) => eprintln!("Settings window: {error}"),
         }
     });
@@ -207,6 +213,8 @@ pub struct Platform {
     wayland: bool,
     keyboard_engine: bool,
     portal_shortcuts: bool,
+    /// Whether little-box can detect foreground windows and close windows in this session.
+    window_control: bool,
     /// Command to give to a shortcut created in the system.
     command: String,
 }
@@ -218,6 +226,7 @@ fn platform(keyboard_engine: bool) -> Platform {
         wayland: false,
         keyboard_engine,
         portal_shortcuts: false,
+        window_control: true,
         command: String::new(),
     }
 }
@@ -233,6 +242,7 @@ fn platform(keyboard_engine: bool) -> Platform {
         wayland,
         keyboard_engine,
         portal_shortcuts: wayland && crate::desktop::portal_shortcuts_available(),
+        window_control: crate::desktop::knows_foreground(),
         command: if command.contains(' ') {
             format!("\"{command}\"")
         } else {

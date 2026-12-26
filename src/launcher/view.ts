@@ -54,6 +54,9 @@ const MOVE = 24;
 /** Rest after the last letter before the whole computer is searched. */
 const PAUSE = 120;
 
+/** Row shown when nothing is found. */
+const NOWHERE = "nowhere";
+
 function span(className: string, content = "") {
   const node = document.createElement("span");
   node.className = className;
@@ -85,7 +88,7 @@ function badge(suggestion: Suggestion, engine: string) {
 const KIND: Partial<Record<Suggestion["icon"], Key>> = { app: "kind.app", folder: "kind.folder", window: "kind.window" };
 
 /** What Enter, and Shift+Enter, do to the selected row. */
-const HINTS: Record<Action["do"], Key> = {
+export const HINTS: Record<Action["do"], Key> = {
   copy: "launcher.keys.copy",
   paste: "launcher.keys.paste",
   clip: "launcher.keys.insert",
@@ -94,12 +97,23 @@ const HINTS: Record<Action["do"], Key> = {
   fill: "launcher.keys.fill",
   window: "launcher.keys.window",
   address: "launcher.keys.run",
-  link: "launcher.keys.run",
+  link: "launcher.keys.search",
   session: "launcher.keys.run",
   page: "launcher.keys.run",
   module: "launcher.keys.run",
-  web: "launcher.keys.run",
+  web: "launcher.keys.search",
 };
+
+/** File or program that a result can show in its folder; empty without one. */
+export function place({ action, app }: Suggestion) {
+  const path = action.do === "open" ? action.path : action.do === "window" ? (app ?? "") : "";
+  // Applications of the Microsoft Store have no folder to show.
+  return /^([a-z]:\\|\\\\|\/)/i.test(path) ? path : "";
+}
+
+function hintOf(row: Suggestion): Key {
+  return row.action.do === "window" && place(row) ? "launcher.keys.windowFolder" : HINTS[row.action.do];
+}
 
 function fromSystem(results: Results, scope: Scope, query: string): Suggestion[] {
   const rows: Suggestion[] = results.entries.map(({ kind, name, path, score }) => ({
@@ -186,7 +200,9 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     if (home.view === "apps") height = TALLEST;
     else if (home.view) {
       // Its own height, whatever the one it has now.
-      const last = box.lastElementChild as HTMLElement;
+      const last = Array.from(box.children as HTMLCollectionOf<HTMLElement>)
+        .reverse()
+        .find((part) => part.offsetHeight)!;
       height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
     }
     section.style.setProperty("--height", `${height}px`);
@@ -208,7 +224,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     query.setAttribute("aria-activedescendant", line.id);
     pill.style.transform = `translateY(${selected * ROW}px)`;
     if (scroll) line.scrollIntoView({ block: "nearest" });
-    hint.textContent = armed === row.key ? t("launcher.confirm", row.title) : t(HINTS[row.action.do]);
+    hint.textContent = armed === row.key ? t("launcher.confirm", row.title) : t(hintOf(row));
     hint.classList.toggle("is-warning", armed === row.key);
   }
 
@@ -232,6 +248,20 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       const words = span("text");
       words.append(span("name"), span("detail"));
       line.append(words, span("kind"));
+      if (place(row)) {
+        // For the mouse; the keyboard has Shift+Enter, said with the row.
+        const show = document.createElement("button");
+        show.type = "button";
+        show.className = "show-place";
+        show.tabIndex = -1;
+        show.append(iconElement("folder"));
+        const label = t("disk.reveal");
+        show.title = label;
+        show.setAttribute("aria-label", label);
+        line.setAttribute("aria-description", label);
+        line.setAttribute("aria-keyshortcuts", "Shift+Enter");
+        line.append(show);
+      }
     }
     line.id = `found-${index}`;
     line.dataset.index = String(index);
@@ -271,6 +301,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     const more = fromSystem({ ...NOTHING, entries }, null, "").filter(({ key }) => !known.has(key));
     if (!more.length) return;
     const key = chosen ? rows[selected]?.key : "";
+    rows = rows.filter((row) => row.key !== NOWHERE);
     const web = rows.findIndex((row) => row.plugin === "web");
     const at = web < 0 ? rows.length : web;
     rows = [...rows.slice(0, at), ...more, ...rows.slice(at)];
@@ -314,6 +345,11 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       const engine = engineInfo(context.config.launcher);
       const detail = `${engine.name} · ${engine.host}`;
       best.push({ key: "web", plugin: "web", icon: "globe", title: t("launcher.web", text), detail, score: 0, action: { do: "web", query: text } });
+    }
+    // A file that is somewhere else: where to add its place. Not while it may
+    // still come.
+    if (asked && text && (!scope || scope === "files") && !found.length && !results.indexing) {
+      best.push({ key: NOWHERE, plugin: "modules", icon: "general", title: t("launcher.nothing"), detail: t("launcher.nothingHint"), score: 0, action: { do: "page", page: "launcher" } });
     }
     element("indexing").hidden = !results.indexing;
     show(best);
@@ -383,6 +419,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       case "web":
         return call("launcher_web", { query: action.query });
       case "window":
+        if (other && place(row)) return call("launcher_open", { path: place(row), reveal: true });
         return call("launcher_window", { id: action.id });
       case "clip":
         return call("clip_paste", { id: action.id });
@@ -423,10 +460,11 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Escape" || home.view !== "apps") return;
+      if (event.key !== "Escape") return;
+      if (home.view === "apps") openHomeAgain();
+      else if (!home.reduce()) return;
       event.stopImmediatePropagation();
       event.preventDefault();
-      openHomeAgain();
     },
     true,
   );
@@ -466,7 +504,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   list.addEventListener("click", (event) => {
     if (at(event) < 0) return;
     select(at(event));
-    run(event.shiftKey);
+    run(event.shiftKey || !!(event.target as Element).closest(".show-place"));
   });
   list.addEventListener("mousemove", (event) => {
     if (at(event) >= 0 && at(event) !== selected) select(at(event), false);
@@ -487,7 +525,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
 
   await listen("index-ready", () => {
     if (query.value.trim()) search();
-    else if (home.view === "home") home.open(context);
+    else if (home.view === "home" && !box.classList.contains("is-playing")) home.open(context);
   });
 
   /** The launcher kept ready is shown again. */

@@ -6,6 +6,23 @@ body.popup {
   overflow: hidden;
 }
 
+/* Non-glass floating windows (Linux X11/Wayland, including non-composited X11)
+   draw a crisp 1px edge so light popups stay legible over white windows. */
+body.popup:not(.is-glass)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  border: 1px solid var(--lb-line-strong, var(--lb-border-strong));
+}
+
+@media (forced-colors: active) {
+  body.popup:not(.is-glass)::after {
+    border-color: CanvasText;
+  }
+}
+
 .popup section {
   display: flex;
   box-sizing: border-box;

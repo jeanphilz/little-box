@@ -85,10 +85,26 @@ export const PAGE_CODES: Record<string, number> = Object.fromEntries(
   ).flatMap(([first, codes]) => codes.split(" ").map((code, index) => [code, first + index])),
 );
 
+/** Compact glyphs printed on drawn keycaps whose shape is too narrow for the full label. */
+const KEYCAP_LABELS: Record<number, string> = {
+  // Numpad Enter is a vertical 1u x 2u keycap; keyName() still reports "Enter (keypad)".
+  0x11c: "↵",
+};
+
 /** What is printed on the key. */
 export function keyLabel(id: number): string {
   if (state.platform?.os === "linux" && (id === 0x15b || id === 0x15c)) return "Super";
   return LABELS[id] ?? chars.get(id) ?? `0x${id.toString(16).toUpperCase()}`;
+}
+
+/** What is printed on the drawn keycap (uses a compact glyph on narrow vertical keys). */
+export function keycapLabel(id: number): string {
+  return KEYCAP_LABELS[id] ?? keyLabel(id);
+}
+
+/** Whether a drawn keycap needs compact typography to fit its label without clipping. */
+export function isCompactKeycap(key: Pick<PlacedKey, "w">, label: string): boolean {
+  return key.w <= 1 && [...label].length >= 4;
 }
 
 /** Unambiguous name: side and numeric keypad specified. */

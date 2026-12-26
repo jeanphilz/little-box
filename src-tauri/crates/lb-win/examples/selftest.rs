@@ -11,6 +11,9 @@ mod test {
     use std::sync::{Arc, Mutex};
 
     use lb_core::config::{AccentsConfig, Config, RemapRule, Theme};
+    use std::sync::atomic::Ordering;
+
+    use lb_core::snippets::{Snippet, TRYING, Trigger};
     use lb_win::{Engine, KeyReport, Options};
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::*;
@@ -367,6 +370,76 @@ mod test {
             engine.set_config(config.clone());
         }
 
+        /// Text expander that offers the text instead of writing it.
+        fn run_offers(&mut self, engine: &Engine, config: &Config) {
+            let mut changed = config.clone();
+            changed.snippets.enabled = true;
+            changed.snippets.trigger = Trigger::Suggest;
+            changed.snippets.items = vec![Snippet {
+                abbreviation: "stp".into(),
+                text: "s'il te plaît".into(),
+                ..Default::default()
+            }];
+            // This window belongs to the engine's own program, like the try-out field.
+            TRYING.store(true, Ordering::Relaxed);
+            engine.set_config(changed.clone());
+            pause(300);
+            let word = |test: &Self| {
+                test.clear();
+                for key in [VK_S, VK_T, VK_P] {
+                    test.tap(key);
+                }
+                pause(500);
+            };
+
+            word(self);
+            let shown = self.popup_visible();
+            self.check("the text is offered", shown, String::new());
+            self.expect("nothing is replaced by itself", "stp");
+            self.down(VK_TAB);
+            self.down(VK_TAB); // auto-repeat
+            self.up(VK_TAB);
+            self.expect("Tab takes the text", "s'il te plaît");
+            let hidden = !self.popup_visible();
+            self.check("the offer closes", hidden, String::new());
+
+            word(self);
+            self.tap(VK_RETURN);
+            self.expect("Enter takes the text", "s'il te plaît");
+
+            word(self);
+            self.click_cell(1);
+            self.expect("a click takes the text", "s'il te plaît");
+
+            word(self);
+            self.tap(VK_ESCAPE);
+            let hidden = !self.popup_visible();
+            self.check("Escape refuses the offer", hidden, String::new());
+            self.expect("the word stays", "stp");
+
+            word(self);
+            self.tap(VK_SPACE);
+            self.tap(VK_A);
+            let hidden = !self.popup_visible();
+            self.check("typing on refuses the offer", hidden, String::new());
+            self.expect("the sentence goes on", "stp a");
+
+            if let Some(path) = self.capture.clone() {
+                for (name, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
+                    changed.general.theme = theme;
+                    engine.set_config(changed.clone());
+                    pause(300);
+                    word(self);
+                    let popup =
+                        unsafe { FindWindowW(w!("LittleBoxAccents"), None) }.unwrap_or_default();
+                    capture(popup, &format!("{path}-offer-{name}.bmp"));
+                    self.tap(VK_ESCAPE);
+                }
+            }
+            engine.set_config(config.clone());
+            pause(300);
+        }
+
         fn run(&mut self) {
             self.clear();
             self.tap(VK_E);
@@ -636,6 +709,7 @@ mod test {
                 test.run();
                 test.run_context(&engine, &config);
                 test.run_keyboard(&engine, &config);
+                test.run_offers(&engine, &config);
                 test.capture_themes(&engine, &config);
             }));
             release_stuck_keys();

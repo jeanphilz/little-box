@@ -172,7 +172,7 @@ jobs:
       - name: Tell the status service
         env:
           TAG: ${{ github.ref_name }}
-          STATUS_API_URL: ${{ secrets.STATUS_API_URL }}
+          STATUS_API_URL: https://little-box.site
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |

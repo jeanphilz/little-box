@@ -3,12 +3,18 @@
   "bundle": {
     "targets": ["deb", "appimage"],
     "category": "Utility",
-    "shortDescription": "Lightweight toolbox",
-    "longDescription": "Clipboard, launcher, disk space and memory.",
+    "shortDescription": "Lightweight keyboard and desktop toolbox",
+    "longDescription": "Keyboard modules (accents, text expander, remapping, key display, keyboard test), clipboard history, launcher, disk space, memory and Hot Coffee.",
     "linux": {
       "deb": {
         "section": "utils",
-        "depends": ["libglib2.0-bin", "xdg-utils", "pkexec | policykit-1"],
+        "depends": [
+          "libglib2.0-bin",
+          "xdg-utils",
+          "pkexec | policykit-1",
+          "librsvg2-common"
+        ],
+        "recommends": ["xdotool", "wtype", "wl-clipboard", "xclip"],
         "preRemoveScript": "linux-prerm.sh"
       }
     }

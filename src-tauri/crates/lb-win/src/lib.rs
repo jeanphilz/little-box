@@ -31,7 +31,7 @@ pub use desktop::{
     clipboard_text, cursor_area, open_target, paste_into, reveal, store_apps,
 };
 pub use everything::{FoundFile, everything_runs, everything_search};
-pub use files::{Drive, drives, pick_folder, recycle};
+pub use files::{Drive, Place, drives, pick_folder, places, recycle, user_folders};
 pub use focus::dismiss_shell_panel;
 pub use foreground::{OpenWindow, RunningApp, open_windows, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};

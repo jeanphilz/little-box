@@ -24,7 +24,7 @@ use crate::{desktop, gate, i18n, settings};
 
 pub const WINDOW: &str = "update";
 /// Public origin of the status service. No secret is derived from it.
-pub const ORIGIN: &str = "https://little-box-api.vercel.app";
+pub const ORIGIN: &str = "https://little-box.site";
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Between two questions about the version: an order to update reaches everyone
@@ -35,7 +35,7 @@ const EXTRAS_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Usage counts are sent once a day at most.
 const USAGE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Where the installers are, when the application cannot install one itself.
-const DOWNLOAD_PAGE: &str = "https://little-box-api.vercel.app/versions";
+const DOWNLOAD_PAGE: &str = "https://little-box.site/versions";
 const STORE_UPDATES: &str = "ms-windows-store://downloadsandupdates";
 const MAX_COUNT: u32 = 1000;
 
@@ -89,11 +89,45 @@ struct Store {
     /// The installed version is marked beta by the status service.
     #[serde(default)]
     beta: bool,
+    /// Version of the last run; empty before 1.0.2.
+    #[serde(default)]
+    ran: String,
+    /// Version whose news were not looked at yet.
+    #[serde(default)]
+    unseen: String,
+    /// The user asked for an update: the window comes back after it.
+    #[serde(default)]
+    reopen: bool,
+}
+
+/// Compares this run with the last one. Returns whether the window has to come
+/// back: the update that has just been installed was asked for from it.
+fn arrived(store: &mut Store, first_run: bool) -> bool {
+    let asked = std::mem::take(&mut store.reopen);
+    if store.ran == VERSION {
+        // Installing was given up.
+        return false;
+    }
+    let before = std::mem::replace(&mut store.ran, VERSION.into());
+    if first_run {
+        return false;
+    }
+    store.unseen = VERSION.into();
+    // The versions before 1.0.2 kept no trace of the request.
+    asked || before.is_empty()
+}
+
+/// The news of the running version are known and were not looked at.
+fn has_news(store: &Store) -> bool {
+    store.unseen == VERSION
+        && store.latest == VERSION
+        && !(store.features.is_empty() && store.fixes.is_empty())
 }
 
 pub struct StatusState {
     path: PathBuf,
     inner: Mutex<Store>,
+    reopen: bool,
 }
 
 fn lock(mutex: &Mutex<Store>) -> MutexGuard<'_, Store> {
@@ -101,15 +135,27 @@ fn lock(mutex: &Mutex<Store>) -> MutexGuard<'_, Store> {
 }
 
 impl StatusState {
-    pub fn load(path: PathBuf) -> Self {
-        let store = std::fs::read_to_string(&path)
+    pub fn load(path: PathBuf, first_run: bool) -> Self {
+        let mut store: Store = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        let before = store.clone();
+        // The Store updates by itself: nobody waits for the window.
+        let reopen = active() && arrived(&mut store, first_run) && !is_store_package();
+        if active() && store != before {
+            save(&path, &store);
+        }
         Self {
             path,
             inner: Mutex::new(store),
+            reopen,
         }
+    }
+
+    /// This run follows an update asked for by the user.
+    pub fn reopens(&self) -> bool {
+        self.reopen
     }
 
     /// An update is required: known before the service is asked again.
@@ -234,6 +280,8 @@ pub struct StatusView {
     pub features: Vec<String>,
     pub fixes: Vec<String>,
     pub beta: bool,
+    /// The news of this version are still to be read.
+    pub news: bool,
 }
 
 fn view_of(app: &AppHandle, store: &Store) -> StatusView {
@@ -263,6 +311,7 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
         features: store.features.clone(),
         fixes: store.fixes.clone(),
         beta: active() && store.beta,
+        news: active() && has_news(store),
     }
 }
 
@@ -274,6 +323,17 @@ pub fn is_required(app: &AppHandle) -> bool {
 #[tauri::command]
 pub fn status_view(app: AppHandle) -> StatusView {
     view_of(&app, &lock(&app.state::<StatusState>().inner))
+}
+
+/// The news were opened: they are not announced again.
+#[tauri::command]
+pub fn news_seen(app: AppHandle) {
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    if !store.unseen.is_empty() {
+        store.unseen.clear();
+        save(&state.path, &store);
+    }
 }
 
 #[tauri::command]
@@ -383,19 +443,52 @@ fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
         .build()
 }
 
+const MAX_NOTE_LINE_BYTES: usize = 600;
+const ELLIPSIS: &str = "…";
+
 fn clip(value: String, max: usize) -> String {
-    let mut end = max.min(value.len());
+    if value.len() <= max {
+        return value;
+    }
+    let ellipsis_len = ELLIPSIS.len();
+    if max < ellipsis_len {
+        let mut end = max;
+        while !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        return value[..end].to_string();
+    }
+
+    let mut end = max - ellipsis_len;
     while !value.is_char_boundary(end) {
         end -= 1;
     }
-    value[..end].to_string()
+    let prefix = &value[..end];
+    let at_word_boundary = value[end..].chars().next().is_some_and(char::is_whitespace);
+    let cut = if at_word_boundary {
+        prefix.trim_end()
+    } else if let Some(ws) = prefix.rfind(char::is_whitespace) {
+        let before = prefix[..ws].trim_end();
+        if before.is_empty() {
+            prefix.trim_end()
+        } else {
+            before
+        }
+    } else {
+        prefix
+    };
+
+    let mut out = String::with_capacity(cut.len() + ellipsis_len);
+    out.push_str(cut);
+    out.push_str(ELLIPSIS);
+    out
 }
 
 fn clip_lines(lines: Vec<String>) -> Vec<String> {
     lines
         .into_iter()
         .take(40)
-        .map(|line| clip(line, 300))
+        .map(|line| clip(line, MAX_NOTE_LINE_BYTES))
         .collect()
 }
 
@@ -641,6 +734,9 @@ pub fn open(app: &AppHandle) {
             .always_on_top(true)
             .decorations(false)
             .shadow(true)
+            // Build hidden first so tao sets the Wayland CSD titlebar before
+            // GTK realizes the window (avoids gtk_window_set_titlebar warning).
+            .visible(false)
             .center()
             .build();
         match built {
@@ -648,7 +744,10 @@ pub fn open(app: &AppHandle) {
             Ok(window) if !is_required(&app) => {
                 let _ = window.destroy();
             }
-            Ok(_) => {}
+            Ok(window) => {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             Err(error) => eprintln!("Update window: {error}"),
         }
     });
@@ -741,16 +840,63 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "no update".to_string())?;
-    update
-        .download_and_install(|_, _| {}, || {})
+    let package = update
+        .download(|_, _| {}, || {})
         .await
         .map_err(|error| error.to_string())?;
+    // Written before: on Windows, the installer ends this process.
+    let remember = |asked: bool| {
+        let state = app.state::<StatusState>();
+        let mut store = lock(&state.inner);
+        store.reopen = asked;
+        save(&state.path, &store);
+    };
+    remember(true);
+    if let Err(error) = update.install(package) {
+        remember(false);
+        return Err(error.to_string());
+    }
     app.restart();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_brings_the_window_back_and_announces_its_news() {
+        let old = |reopen| Store {
+            ran: "0.0.1".into(),
+            latest: VERSION.into(),
+            features: vec!["New".into()],
+            reopen,
+            ..Default::default()
+        };
+        let mut store = old(true);
+        assert!(arrived(&mut store, false) && has_news(&store));
+        // Only once.
+        assert!(!arrived(&mut store, false) && has_news(&store));
+        store.unseen.clear();
+        assert!(!arrived(&mut store, false) && !has_news(&store));
+
+        // Updated without us: the news, not the window.
+        let mut store = old(false);
+        assert!(!arrived(&mut store, false) && has_news(&store));
+        // From a version that kept no trace.
+        let mut store = Store {
+            ran: String::new(),
+            ..old(false)
+        };
+        assert!(arrived(&mut store, false));
+        // A new installation has no news.
+        let mut store = Store::default();
+        assert!(!arrived(&mut store, true) && store.unseen.is_empty());
+        // The lists of a later version are not the news of this one.
+        let mut store = old(true);
+        arrived(&mut store, false);
+        store.latest = "999.0.0".into();
+        assert!(!has_news(&store));
+    }
 
     #[test]
     fn versions_order() {
@@ -786,5 +932,96 @@ mod tests {
     fn endpoint_uses_the_same_origin() {
         let conf = include_str!("../tauri.conf.json");
         assert!(conf.contains(ORIGIN));
+    }
+
+    #[test]
+    fn clip_preserves_short_strings_and_cuts_at_word_boundaries_utf8_safely() {
+        assert_eq!(clip("hello world".into(), 50), "hello world");
+        assert_eq!(clip("hello world".into(), 11), "hello world");
+
+        // Exact word boundary right before whitespace keeps the full word.
+        let exact = clip("hello world again".into(), 14);
+        assert_eq!(exact, "hello world…");
+        assert!(exact.len() <= 14);
+
+        // Mid-word cut backs up to the previous word boundary instead of splitting a word.
+        let mid = clip("hello wonderful world".into(), 14);
+        assert_eq!(mid, "hello…");
+        assert!(mid.len() <= 14);
+
+        // Single unbroken word falls back cleanly within the byte budget.
+        let single = clip("supercalifragilistic".into(), 10);
+        assert_eq!(single, "superca…");
+        assert!(single.len() <= 10);
+
+        // Multi-byte UTF-8 characters (French, Arabic, emoji) never split mid-codepoint or mid-word.
+        let utf8 = clip("café crème brûlée".into(), 14);
+        assert_eq!(utf8, "café…");
+        assert!(utf8.len() <= 14);
+
+        let arabic = clip("مرحبا بالعالم الجميل".into(), 20);
+        assert!(arabic.ends_with('…'));
+        assert!(arabic.len() <= 20);
+        assert!(!arabic.trim_end_matches('…').ends_with(' '));
+
+        // Tiny limits never panic and always respect max bytes.
+        for max in 0..=4 {
+            let clipped = clip("ééé world".into(), max);
+            assert!(clipped.len() <= max);
+        }
+    }
+
+    fn changelog_section<'a>(changelog: &'a str, version: &str) -> Option<Vec<&'a str>> {
+        let heading = format!("## {version}");
+        let mut lines = changelog.lines();
+        lines.find(|line| line.trim() == heading)?;
+        Some(lines.take_while(|line| !line.starts_with("## ")).collect())
+    }
+
+    fn assert_changelog_1_0_0_metadata_and_notes(changelog: &str) {
+        let section =
+            changelog_section(changelog, "1.0.0").expect("CHANGELOG.md should contain ## 1.0.0");
+
+        assert!(
+            section.iter().any(|line| line.contains(r#"beta="false""#)),
+            "1.0.0 status metadata must set beta=\"false\""
+        );
+        assert!(
+            !section.iter().any(|line| line.contains(r#"beta="true""#)),
+            "1.0.0 status metadata must not be marked beta=\"true\""
+        );
+
+        let bullets: Vec<String> = section
+            .iter()
+            .filter_map(|line| line.strip_prefix("- ").map(str::trim))
+            .filter(|line| !line.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        assert!(!bullets.is_empty());
+
+        let clipped = clip_lines(bullets.clone());
+        assert_eq!(clipped, bullets);
+        assert!(
+            clipped
+                .iter()
+                .any(|line| line.starts_with("Launcher: 15 plugins")
+                    && line.ends_with("`?` lists them.")),
+            "1.0.0 Launcher plugins feature note must not be truncated"
+        );
+    }
+
+    #[test]
+    fn changelog_1_0_0_is_not_beta_and_feature_notes_are_not_truncated() {
+        let changelog = include_str!("../../CHANGELOG.md");
+        assert_changelog_1_0_0_metadata_and_notes(changelog);
+
+        let lf = changelog.replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(
+            changelog_section(&lf, "1.0.0"),
+            changelog_section(&crlf, "1.0.0")
+        );
+        assert_changelog_1_0_0_metadata_and_notes(&lf);
+        assert_changelog_1_0_0_metadata_and_notes(&crlf);
     }
 }

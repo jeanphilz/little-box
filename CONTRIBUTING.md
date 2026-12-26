@@ -73,8 +73,9 @@ usual label, and this key has no password, so
 read the secret, so they cannot publish an update that official builds will
 install.
 
-Two more secrets are used only by the release workflow: `STATUS_API_URL` (https
-origin, no trailing slash) and `ADMIN_TOKEN`.
+One more secret, `ADMIN_TOKEN`, is used only by the release and announce workflows.
+They send it to `https://little-box.site`, the address written in both files, in
+`src-tauri/src/status.rs` and in `src-tauri/tauri.conf.json`.
 
 ## Branch protection
 

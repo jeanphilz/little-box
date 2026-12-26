@@ -217,6 +217,36 @@
   flex: none;
 }
 
+/* Only on the selected row, which is also the one under the pointer. */
+.found-row .show-place {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-inline: -4px;
+  padding: 0;
+  color: var(--lb-ink-secondary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+}
+
+.found-row[aria-selected="true"] .show-place {
+  display: grid;
+}
+
+.found-row .show-place:hover {
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-hover);
+}
+
+.show-place .line-icon {
+  width: 18px;
+  height: 18px;
+}
+
 /* ---------- Home: power, folders, applications ---------- */
 
 #home {
@@ -406,13 +436,16 @@
 }
 
 /* The picture keeps its shape: square for an album, wide for a video. */
-.media-picture {
+#home .media-picture {
   display: grid;
   flex: none;
   place-items: center;
   min-width: 52px;
   height: 52px;
-  cursor: pointer;
+  padding: 0;
+  cursor: zoom-in;
+  background: none;
+  border-radius: 10px;
 }
 
 .media-picture .is-cover {
@@ -581,6 +614,109 @@
   opacity: 0.85;
 }
 
+/* The cover in large: alone, with the title, the position and the buttons. */
+#home.is-playing > :not(.media) {
+  display: none;
+}
+
+.media.is-large {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 26px;
+  height: auto;
+  padding: 14px 26px 14px 14px;
+  border-radius: 24px;
+}
+
+[dir="rtl"] .media.is-large {
+  padding: 14px 14px 14px 26px;
+}
+
+#home .is-large .media-picture {
+  grid-row: 1 / 3;
+  min-width: 232px;
+  height: 232px;
+  cursor: zoom-out;
+  border-radius: 18px;
+}
+
+.is-large .media-picture .is-cover {
+  max-width: 292px;
+  height: auto;
+  min-height: 0;
+  max-height: 232px;
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+}
+
+/* An album fills the square, even when its picture is small. */
+.is-large .media-picture .is-cover.is-square {
+  width: 232px;
+  height: 232px;
+}
+
+.is-large .media-picture .is-cover:not(.is-square) {
+  width: 292px;
+}
+
+.is-large .media-picture :is(.is-icon, .color-icon) {
+  width: 104px;
+  height: 104px;
+}
+
+.is-large .media-text {
+  gap: 4px;
+  align-self: end;
+}
+
+.is-large .media-text strong {
+  display: -webkit-box;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.is-large .media-line {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 18px;
+  font-size: 0.82rem;
+}
+
+.is-large .media-line small:not(.media-time) {
+  flex: 0 0 100%;
+  order: -1;
+  font-size: 0.95rem;
+}
+
+.is-large .media-line small:empty {
+  display: none;
+}
+
+.is-large .media-controls {
+  gap: 12px;
+  justify-content: center;
+  padding-bottom: 6px;
+}
+
+#home .is-large .media-control {
+  width: 40px;
+  height: 40px;
+}
+
+#home .is-large .media-control.is-main {
+  width: 48px;
+  height: 48px;
+}
+
+.is-large .media-control .line-icon {
+  width: 21px;
+  height: 21px;
+}
+
 .launcher-foot {
   display: flex;
   align-items: center;
@@ -605,6 +741,7 @@
 }
 
 .launcher-foot .more {
+  margin: 0;
   margin-inline-start: auto;
 }
 

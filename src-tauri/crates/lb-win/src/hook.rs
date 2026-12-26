@@ -16,7 +16,7 @@ use lb_core::keydisplay::{KeyDisplay, Press};
 use lb_core::keys;
 use lb_core::remap::{Remapper, Stroke};
 use lb_core::shortcut::{Combo, Match, Matcher, Modifiers};
-use lb_core::snippets::{self, Expander, Hit};
+use lb_core::snippets::{self, Expander, Hit, Trigger};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -25,8 +25,8 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RSHIFT,
-    VK_RWIN,
+    VIRTUAL_KEY, VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RETURN,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::Result;
@@ -45,6 +45,10 @@ const WM_APP_CAPTURE: u32 = WM_APP + 5;
 const WM_APP_REPORT: u32 = WM_APP + 6;
 const WM_APP_SHORTCUTS: u32 = WM_APP + 7;
 const WM_APP_EXPAND: u32 = WM_APP + 8;
+const WM_APP_OFFER: u32 = WM_APP + 9;
+
+/// An offered text goes away by itself after this time.
+const OFFER_MS: u32 = 8_000;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -190,6 +194,11 @@ struct Context {
     after_dead: bool,
     /// Abbreviation to replace, outside the hook callback.
     hit: Option<Hit>,
+    /// Abbreviation offered next to the caret, not replaced yet.
+    offer: Option<Hit>,
+    offer_timer: Option<usize>,
+    /// Key that answered an offer: its repeats and its release are swallowed too.
+    answered: Option<u32>,
     display: KeyDisplay,
     /// Key display enabled for the foreground window.
     display_on: bool,
@@ -269,6 +278,9 @@ fn run(
             ours: false,
             after_dead: false,
             hit: None,
+            offer: None,
+            offer_timer: None,
+            answered: None,
             display: KeyDisplay::default(),
             display_on: false,
             overlay: None,
@@ -303,6 +315,10 @@ fn run(
                 WM_TIMER => timer_elapsed(message.wParam.0),
                 WM_APP_EFFECTS => run_queued(),
                 WM_APP_EXPAND => expand(),
+                WM_APP_OFFER => {
+                    with_context(Context::show_offer);
+                }
+                WM_APP_CLICK if with_context(Context::take_offer) == Some(true) => expand(),
                 WM_APP_CLICK => {
                     let out = with_context(|c| c.machine.click(message.wParam.0));
                     apply(out.unwrap_or_default());
@@ -370,6 +386,7 @@ fn reconfigure(config: Config) {
         c.machine = new_machine(&config.accents);
         // Keys already held down keep their planned release.
         c.remapper.set_rules(remap_rules(&config));
+        c.withdraw_offer();
         c.expander = new_expander(&config);
         c.hit = None;
         c.player.select(&config.sound.sound, config.sound.volume);
@@ -427,6 +444,8 @@ impl Context {
         self.accents_on = accents.enabled
             && !foreground::is_blocked(&accents.excluded_apps)
             && !(self.options.yield_accents && self.yields());
+        let hidden = foreground::is_above_all();
+        self.machine.set_in_place(hidden);
         // Keyboard sounds are hidden for now (the page is commented out in index.html):
         // nothing plays, whatever an older configuration file says. To bring them back,
         // restore these two lines.
@@ -444,10 +463,15 @@ impl Context {
             self.hide_display();
         }
         // Another window: what was typed before no longer counts.
+        self.withdraw_offer();
+        self.answered = None;
         self.expander.reset();
         self.after_dead = false;
         self.ours = foreground::is_ours();
-        self.snippets_on = !self.expander.is_empty()
+        // An offer that cannot be seen must not take Tab or Enter.
+        let unseen = hidden && self.config.snippets.trigger == Trigger::Suggest;
+        self.snippets_on = !unseen
+            && !self.expander.is_empty()
             && !foreground::is_blocked(&self.config.snippets.excluded_apps);
         let needed = self.accents_on
             || self.snippets_on
@@ -577,22 +601,75 @@ impl Context {
             }
             Effect::StopTimer => self.stop_timer(),
             Effect::Show { variants } => {
-                let style = Style {
-                    zoom: self.config.accents.popup_scale as f32 / 100.0,
-                    theme: self.config.general.theme,
-                    colors: self.config.general.native_colors(self.dark_theme()),
-                };
-                self.popup.show(variants, style);
+                // The same window: the variants take the place of an offered text.
+                self.offer = None;
+                self.stop_offer_timer();
+                self.popup.show(variants, self.popup_style());
             }
             Effect::Select { index } => self.popup.select(index),
-            Effect::Hide => self.popup.hide(),
+            Effect::Hide if self.offer.is_none() => self.popup.hide(),
+            Effect::Hide => {}
             Effect::Replace { ch } => return Some(ch),
         }
         None
     }
 
+    fn popup_style(&self) -> Style {
+        Style {
+            zoom: self.config.accents.popup_scale as f32 / 100.0,
+            theme: self.config.general.theme,
+            colors: self.config.general.native_colors(self.dark_theme()),
+        }
+    }
+
+    /// Shows what the abbreviation that was just typed would write.
+    fn show_offer(&mut self) {
+        let Some(hit) = self.offer else {
+            return;
+        };
+        let Some(snippet) = self.config.snippets.items.get(hit.index) else {
+            return self.withdraw_offer();
+        };
+        let text = snippets::glimpse(
+            &snippet.text,
+            hit.case,
+            local_time(),
+            snippets::current_date_pattern(),
+        );
+        self.popup.offer(text, self.popup_style());
+        self.stop_offer_timer();
+        self.offer_timer = Some(unsafe { SetTimer(None, 0, OFFER_MS, None) });
+    }
+
+    fn stop_offer_timer(&mut self) {
+        if let Some(id) = self.offer_timer.take() {
+            unsafe {
+                let _ = KillTimer(None, id);
+            }
+        }
+    }
+
+    fn withdraw_offer(&mut self) {
+        if self.offer.take().is_some() {
+            self.stop_offer_timer();
+            self.popup.hide();
+            self.sync_mouse_hook();
+        }
+    }
+
+    /// The offered text is wanted: `expand` writes it. False without an offer.
+    fn take_offer(&mut self) -> bool {
+        let Some(hit) = self.offer else {
+            return false;
+        };
+        self.withdraw_offer();
+        self.expander.reset();
+        self.hit = Some(hit);
+        true
+    }
+
     fn sync_mouse_hook(&mut self) {
-        if self.machine.is_active() {
+        if self.machine.is_active() || self.offer.is_some() {
             self.install_mouse_hook();
         } else {
             self.remove_mouse_hook();
@@ -637,6 +714,10 @@ fn run_queued() {
 
 fn timer_elapsed(id: usize) {
     let out = with_context(|c| match c.timer {
+        _ if c.offer_timer == Some(id) => {
+            c.withdraw_offer();
+            None
+        }
         Some((current, generation)) if current == id => {
             c.stop_timer();
             Some(c.machine.timeout(generation))
@@ -772,6 +853,7 @@ fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
             .shortcuts
             .key(key_id(data), pressed, data.time, || held_modifiers(altgr));
         if matches!(found, Match::Trigger(_)) {
+            c.withdraw_offer();
             let out = c.machine.cancel();
             queue(c, out.effects);
         }
@@ -885,26 +967,52 @@ fn handle_accents(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
     .unwrap_or(false)
 }
 
-/// Text expander. Returns true if the key completed an abbreviation: it is
-/// swallowed, and the text takes its place.
+/// Text expander. Returns true if the key completed an abbreviation or answered
+/// an offer: it is swallowed, and the text takes its place.
 fn handle_snippets(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
-    if !matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN) {
-        return false;
-    }
+    let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
     with_context(|c| {
+        // Enter held a little too long must not send the message.
+        if c.answered == Some(data.vkCode) {
+            if !pressed {
+                c.answered = None;
+            }
+            return true;
+        }
+        if !pressed {
+            return false;
+        }
         if !c.snippets_on || (c.ours && !snippets::TRYING.load(Ordering::Relaxed)) {
             return false;
         }
         let ours = data.dwExtraInfo == inject::REMAP_MAGIC;
         if data.flags.contains(LLKHF_INJECTED) && !ours && !c.options.accept_injected {
             // Another program is typing.
+            c.withdraw_offer();
             c.expander.reset();
             return false;
         }
         if layout::clicked() {
             c.expander.reset();
         }
-        let ch = match layout::written(data.vkCode, data.scanCode) {
+        let written = layout::written(data.vkCode, data.scanCode);
+        if c.offer.is_some() && !matches!(written, layout::Written::Nothing) {
+            let key = VIRTUAL_KEY(data.vkCode as u16);
+            let bare = held_modifiers(c.altgr) == Modifiers::default();
+            if bare && (key == VK_TAB || key == VK_RETURN) {
+                c.answered = Some(data.vkCode);
+                c.take_offer();
+                post(c.thread_id, WM_APP_EXPAND, 0);
+                return true;
+            }
+            // Anything else goes on as if nothing had been offered.
+            c.withdraw_offer();
+            if bare && key == VK_ESCAPE {
+                c.answered = Some(data.vkCode);
+                return true;
+            }
+        }
+        let ch = match written {
             layout::Written::Nothing => return false,
             layout::Written::Moved => {
                 c.expander.reset();
@@ -929,6 +1037,12 @@ fn handle_snippets(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         let Some(hit) = c.expander.typed(ch) else {
             return false;
         };
+        if c.config.snippets.trigger == Trigger::Suggest {
+            c.offer = Some(hit);
+            c.sync_mouse_hook();
+            post(c.thread_id, WM_APP_OFFER, 0);
+            return false;
+        }
         // The last letter must not open the accent popup over the new text.
         let out = c.machine.cancel();
         queue(c, out.effects);
@@ -982,6 +1096,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         let under = unsafe { WindowFromPoint(data.pt) };
         if under != HWND(popup::visible_window() as *mut c_void) || under.is_invalid() {
             with_context(|c| {
+                c.withdraw_offer();
                 let out = c.machine.cancel();
                 queue(c, out.effects);
             });

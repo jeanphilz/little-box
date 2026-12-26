@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::snippets::{Snippet, Trigger};
 
-pub const CONFIG_VERSION: u32 = 1;
+/// 2: the accents work in the search of the Start menu, which was excluded.
+pub const CONFIG_VERSION: u32 = 2;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
 pub const DEFAULT_HOLD_MS: u32 = 400;
@@ -24,6 +27,7 @@ pub const MAX_REMAP_KEYS: usize = 4;
 /// Most characters that can be added to a key.
 pub const MAX_CUSTOM_CHARS: usize = 12;
 const MAX_CUSTOM_KEYS: usize = 200;
+const MAX_LAYOUT_ID_LEN: usize = 32;
 /// Places of the key display on screen; the first one is the default.
 pub const DISPLAY_POSITIONS: [&str; 6] = [
     "bottom-center",
@@ -141,11 +145,18 @@ const DEFAULT_KEY_DISPLAY_EXCLUDED: &[&str] = &[
 #[cfg(target_os = "linux")]
 const DEFAULT_KEY_DISPLAY_EXCLUDED: &[&str] = &["1password", "bitwarden", "keepass", "keepassxc"];
 
-#[cfg(not(target_os = "linux"))]
-const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperiencehost.exe"];
+/// Legacy Windows default password-manager entries from pre-1.0.0 configs,
+/// migrated to Linux executable names when sanitizing on Linux.
+const LEGACY_WINDOWS_EXCLUDED_RENAMES: &[(&str, &str)] = &[
+    ("1password.exe", "1password"),
+    ("bitwarden.exe", "bitwarden"),
+    ("keepass.exe", "keepass"),
+    ("keepassxc.exe", "keepassxc"),
+];
 
-#[cfg(target_os = "linux")]
-const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &[];
+/// Search of the Start menu, excluded from the accents by default until version 2;
+/// also dropped on Linux.
+const LEGACY_WINDOWS_ONLY_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperiencehost.exe"];
 
 impl Default for KeyDisplayConfig {
     fn default() -> Self {
@@ -213,6 +224,9 @@ pub struct LauncherConfig {
     pub hotkey: Vec<u32>,
     /// Folders searched; empty: the usual personal folders.
     pub folders: Vec<String>,
+    /// Drives switched on or off by hand ("D:\\"), on Windows. The others follow
+    /// `drive_by_default`.
+    pub drives: BTreeMap<String, bool>,
     /// At startup, stay among the hidden icons; otherwise, show the search bar.
     pub minimized: bool,
     /// Engine of the web search row: an id of `websearch::ENGINES`, or `custom`.
@@ -236,6 +250,18 @@ pub struct LauncherConfig {
     pub media: bool,
     /// Show the usual folders on the home screen.
     pub folders_shown: bool,
+}
+
+impl LauncherConfig {
+    /// Whether the files of a drive are searched. Without a choice of the user:
+    /// the internal drives, except the one of the system, whose personal folders
+    /// are already searched. Whoever listed their own folders gets only those.
+    pub fn searches_drive(&self, path: &str, internal: bool, system: bool) -> bool {
+        self.drives
+            .get(&path.to_uppercase())
+            .copied()
+            .unwrap_or(internal && !system && self.folders.is_empty())
+    }
 }
 
 /// Site opened from the launcher with a keyword.
@@ -284,6 +310,7 @@ impl Default for LauncherConfig {
             enabled: true,
             hotkey: LAUNCHER_HOTKEY.into(),
             folders: Vec::new(),
+            drives: BTreeMap::new(),
             minimized: true,
             search_engine: crate::websearch::DEFAULT.into(),
             search_url: String::new(),
@@ -566,7 +593,7 @@ pub struct CustomKey {
     /// Physical key (see `crate::keys`).
     pub key: u32,
     pub chars: String,
-    /// Keyboard layout ("0409040C"); empty: all of them.
+    /// Keyboard layout ("0409040C" on Windows, "us" / "fr" on Linux); empty: all of them.
     pub layout: String,
 }
 
@@ -577,10 +604,7 @@ impl Default for AccentsConfig {
             hold_ms: DEFAULT_HOLD_MS,
             languages: vec!["fr".into(), "ext".into()],
             // These system windows come on top of ours on Windows.
-            excluded_apps: DEFAULT_ACCENTS_EXCLUDED
-                .iter()
-                .map(|app| (*app).into())
-                .collect(),
+            excluded_apps: Vec::new(),
             disable_in_fullscreen: true,
             auto_hide: false,
             auto_hide_secs: DEFAULT_AUTO_HIDE_SECS,
@@ -601,10 +625,14 @@ impl AccentsConfig {
         let find = |wanted: &str| {
             self.custom
                 .iter()
-                .find(|entry| entry.key == key && entry.layout == wanted)
+                .find(|entry| entry.key == key && entry.layout.eq_ignore_ascii_case(wanted))
         };
-        find(layout)
-            .or_else(|| find(""))
+        if !layout.is_empty()
+            && let Some(entry) = find(layout)
+        {
+            return entry.chars.chars().collect();
+        }
+        find("")
             .map(|entry| entry.chars.chars().collect())
             .unwrap_or_default()
     }
@@ -630,6 +658,12 @@ impl Config {
 
     /// Brings read or received values back within their bounds.
     pub fn sanitized(mut self) -> Self {
+        // Once only: the user can still exclude them again.
+        if self.version < 2 {
+            self.accents.excluded_apps.retain(|app| {
+                !LEGACY_WINDOWS_ONLY_EXCLUDED.contains(&app.trim().to_lowercase().as_str())
+            });
+        }
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
         if !crate::locale::SUPPORTED.contains(&language.as_str()) {
@@ -663,7 +697,7 @@ impl Config {
         }
         accents.languages = languages;
 
-        accents.excluded_apps = clean_apps(&accents.excluded_apps);
+        accents.excluded_apps = clean_excluded_apps(&accents.excluded_apps);
         accents.custom = clean_custom(&accents.custom);
 
         let sound = &mut self.sound;
@@ -671,7 +705,7 @@ impl Config {
         if !crate::sounds::exists(&sound.sound) {
             sound.sound = crate::sounds::DEFAULT_SOUND.into();
         }
-        sound.excluded_apps = clean_apps(&sound.excluded_apps);
+        sound.excluded_apps = clean_excluded_apps(&sound.excluded_apps);
 
         if !crate::keys::is_hotkey(&self.clipboard.hotkey) {
             self.clipboard.hotkey = CLIPBOARD_HOTKEY.into();
@@ -683,6 +717,11 @@ impl Config {
         self.launcher
             .folders
             .retain(|folder| !folder.trim().is_empty());
+        self.launcher.drives = std::mem::take(&mut self.launcher.drives)
+            .into_iter()
+            .map(|(drive, on)| (drive.to_uppercase(), on))
+            .filter(|(drive, _)| matches!(drive.as_bytes(), [b'A'..=b'Z', b':', b'\\']))
+            .collect();
         if !crate::websearch::is_engine(&self.launcher.search_engine) {
             self.launcher.search_engine = crate::websearch::DEFAULT.into();
         }
@@ -695,7 +734,12 @@ impl Config {
         plugins.dedup();
 
         self.snippets.items = crate::snippets::clean(&self.snippets.items);
-        self.snippets.excluded_apps = clean_apps(&self.snippets.excluded_apps);
+        // The Linux engine watches the keys without holding them back: Tab and Enter
+        // would also reach the program.
+        if cfg!(target_os = "linux") && self.snippets.trigger == Trigger::Suggest {
+            self.snippets.trigger = Trigger::Delimiter;
+        }
+        self.snippets.excluded_apps = clean_excluded_apps(&self.snippets.excluded_apps);
 
         let mut rules: Vec<RemapRule> = Vec::new();
         for rule in self.remap.rules.drain(..) {
@@ -718,7 +762,7 @@ impl Config {
         display.duration_secs = display
             .duration_secs
             .clamp(MIN_DISPLAY_SECS, MAX_DISPLAY_SECS);
-        display.excluded_apps = clean_apps(&display.excluded_apps);
+        display.excluded_apps = clean_excluded_apps(&display.excluded_apps);
 
         self.memory.apps = clean_apps(&self.memory.apps);
         let chosen = std::mem::take(&mut self.memory.services);
@@ -735,6 +779,33 @@ impl Config {
     }
 }
 
+/// Normalizes a keyboard layout identifier:
+/// - Empty: applies to all layouts.
+/// - 8-char ASCII hex (Windows HKL, e.g. `"0409040C"`): uppercased.
+/// - Linux XKB layout ID (ASCII alphanumeric plus `-` / `_`, up to 32 chars): lowercased.
+/// - Invalid values: cleared to `""` (all layouts).
+fn clean_layout_id(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_LAYOUT_ID_LEN {
+        return String::new();
+    }
+    if trimmed.len() == 8 && trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+        return trimmed.to_ascii_uppercase();
+    }
+    let valid_xkb = trimmed
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphanumeric())
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if valid_xkb {
+        trimmed.to_ascii_lowercase()
+    } else {
+        String::new()
+    }
+}
+
 /// One entry per key and per layout; no whitespace, no duplicates.
 fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
     let mut kept: Vec<CustomKey> = Vec::new();
@@ -746,17 +817,12 @@ fn clean_custom(list: &[CustomKey]) -> Vec<CustomKey> {
             }
         }
         let chars: String = chars.chars().take(MAX_CUSTOM_CHARS).collect();
-        let layout = entry.layout.to_uppercase();
-        let layout = if layout.len() <= 8 && layout.chars().all(|c| c.is_ascii_hexdigit()) {
-            layout
-        } else {
-            String::new()
-        };
+        let layout = clean_layout_id(&entry.layout);
         // Only character keys, without the extended prefix.
         let usable = (1..=0xFF).contains(&entry.key) && !crate::keys::is_modifier(entry.key);
         let known = kept
             .iter()
-            .any(|other| other.key == entry.key && other.layout == layout);
+            .any(|other| other.key == entry.key && other.layout.eq_ignore_ascii_case(&layout));
         if usable && !chars.is_empty() && !known && kept.len() < MAX_CUSTOM_KEYS {
             kept.push(CustomKey {
                 key: entry.key,
@@ -788,6 +854,37 @@ fn clean_links(list: &[QuickLink]) -> Vec<QuickLink> {
         }
     }
     kept
+}
+
+/// Executable names in lowercase, without blanks or duplicates, migrating legacy
+/// Windows default entries on Linux.
+fn clean_excluded_apps(list: &[String]) -> Vec<String> {
+    clean_excluded_apps_for_platform(list, cfg!(target_os = "linux"))
+}
+
+fn clean_excluded_apps_for_platform(list: &[String], is_linux: bool) -> Vec<String> {
+    let mut apps: Vec<String> = Vec::new();
+    for app in list {
+        let mut app = app.trim().to_lowercase();
+        if app.is_empty() {
+            continue;
+        }
+        if is_linux {
+            if LEGACY_WINDOWS_ONLY_EXCLUDED.contains(&app.as_str()) {
+                continue;
+            }
+            if let Some((_, linux_name)) = LEGACY_WINDOWS_EXCLUDED_RENAMES
+                .iter()
+                .find(|(win_name, _)| *win_name == app.as_str())
+            {
+                app = (*linux_name).to_string();
+            }
+        }
+        if !apps.contains(&app) {
+            apps.push(app);
+        }
+    }
+    apps
 }
 
 /// Executable names in lowercase, without blanks or duplicates.
@@ -988,9 +1085,76 @@ mod tests {
             .sanitized()
             .accents;
         assert_eq!(accents.custom.len(), 2);
+        assert_eq!(accents.custom[1].layout, "0409040C");
         assert_eq!(accents.custom_chars(3, "040C040C"), ['@', '#']);
         assert_eq!(accents.custom_chars(3, "0409040C"), ['<', '>']);
+        assert_eq!(accents.custom_chars(3, "0409040c"), ['<', '>']);
         assert!(accents.custom_chars(4, "0409040C").is_empty());
+    }
+
+    #[test]
+    fn custom_keys_preserve_linux_xkb_layouts_and_match_case_insensitively() {
+        let json = r#"{"accents":{"custom":[
+            {"key":3,"chars":"*","layout":""},
+            {"key":3,"chars":"@","layout":"us"},
+            {"key":3,"chars":"£","layout":"gb"},
+            {"key":3,"chars":"€","layout":"fr"},
+            {"key":3,"chars":"§","layout":"DE"},
+            {"key":3,"chars":"!","layout":"de"},
+            {"key":3,"chars":"؟","layout":"ara"},
+            {"key":3,"chars":"~","layout":"us-intl"},
+            {"key":3,"chars":"œ","layout":"fr_oss"},
+            {"key":5,"chars":"x","layout":"bad layout"},
+            {"key":6,"chars":"y","layout":"../evil"},
+            {"key":7,"chars":"z","layout":"-leading"},
+            {"key":8,"chars":"w","layout":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}"#;
+        let accents = serde_json::from_str::<Config>(json)
+            .unwrap()
+            .sanitized()
+            .accents;
+
+        // "DE" normalizes to "de", so the duplicate "de" entry is dropped.
+        let layouts_for_3: Vec<&str> = accents
+            .custom
+            .iter()
+            .filter(|e| e.key == 3)
+            .map(|e| e.layout.as_str())
+            .collect();
+        assert_eq!(
+            layouts_for_3,
+            ["", "us", "gb", "fr", "de", "ara", "us-intl", "fr_oss"]
+        );
+
+        assert_eq!(accents.custom_chars(3, "us"), ['@']);
+        assert_eq!(accents.custom_chars(3, "US"), ['@']);
+        assert_eq!(accents.custom_chars(3, "gb"), ['£']);
+        assert_eq!(accents.custom_chars(3, "fr"), ['€']);
+        assert_eq!(accents.custom_chars(3, "de"), ['§']);
+        assert_eq!(accents.custom_chars(3, "DE"), ['§']);
+        assert_eq!(accents.custom_chars(3, "ara"), ['؟']);
+        assert_eq!(accents.custom_chars(3, "us-intl"), ['~']);
+        assert_eq!(accents.custom_chars(3, "fr_oss"), ['œ']);
+        // Unmatched layout falls back to the global ("") entry.
+        assert_eq!(accents.custom_chars(3, "it"), ['*']);
+        assert_eq!(accents.custom_chars(3, ""), ['*']);
+
+        // Invalid layout strings are cleared to "" (all layouts).
+        for key in [5, 6, 7, 8] {
+            let entry = accents.custom.iter().find(|e| e.key == key).unwrap();
+            assert_eq!(
+                entry.layout, "",
+                "expected invalid layout cleared for key {key}"
+            );
+        }
+
+        // Unsanitized mixed-case layout entries still match case-insensitively.
+        let mut raw = AccentsConfig::default();
+        raw.custom.push(CustomKey {
+            key: 30,
+            chars: "ä".into(),
+            layout: "DE".into(),
+        });
+        assert_eq!(raw.custom_chars(30, "de"), ['ä']);
     }
 
     #[test]
@@ -1017,7 +1181,6 @@ mod tests {
                     .iter()
                     .all(|app| !app.ends_with(".exe"))
             );
-            assert!(config.accents.excluded_apps.is_empty());
         } else {
             assert!(
                 config
@@ -1026,12 +1189,158 @@ mod tests {
                     .iter()
                     .any(|app| app == "keepassxc.exe")
             );
-            assert!(
-                config
-                    .accents
-                    .excluded_apps
-                    .iter()
-                    .any(|app| app == "searchhost.exe")
+        }
+        assert!(config.accents.excluded_apps.is_empty());
+    }
+
+    #[test]
+    fn the_start_menu_is_no_longer_excluded_from_the_accents() {
+        let read = |version: u32| {
+            let json = format!(
+                r#"{{"version": {version}, "accents": {{"excludedApps":
+                ["SearchHost.exe", "startmenuexperiencehost.exe", "game.exe"]}}}}"#
+            );
+            let config = serde_json::from_str::<Config>(&json).unwrap().sanitized();
+            assert_eq!(config.version, CONFIG_VERSION);
+            config.accents.excluded_apps
+        };
+        assert_eq!(read(1), ["game.exe"]);
+        // Excluded again by the user.
+        if cfg!(windows) {
+            assert_eq!(read(2).len(), 3);
+        }
+        assert!(Config::default().accents.excluded_apps.is_empty());
+    }
+
+    #[test]
+    fn internal_drives_are_searched_unless_switched_off() {
+        let mut launcher = LauncherConfig::default();
+        assert!(launcher.searches_drive(r"D:\", true, false));
+        assert!(!launcher.searches_drive(r"C:\", true, true));
+        assert!(!launcher.searches_drive(r"E:\", false, false));
+        launcher.drives = [("D:\\".into(), false), ("E:\\".into(), true)].into();
+        assert!(!launcher.searches_drive(r"d:\", true, false));
+        assert!(launcher.searches_drive(r"E:\", false, false));
+        launcher = LauncherConfig {
+            folders: vec!["C:\\Work".into()],
+            ..Default::default()
+        };
+        assert!(!launcher.searches_drive(r"D:\", true, false));
+
+        let json = r#"{"launcher": {"drives": {"d:\\": false, "D:\\Work": true, "nas": true}}}"#;
+        let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        assert_eq!(config.launcher.drives, [("D:\\".into(), false)].into());
+    }
+
+    #[test]
+    fn legacy_windows_excluded_apps_migrate_on_linux_and_stay_intact_on_windows() {
+        let legacy_accents = vec![
+            "SearchHost.exe".into(),
+            "startmenuexperiencehost.exe".into(),
+            "firefox".into(),
+            "proton-game.exe".into(),
+        ];
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_accents, true),
+            ["firefox", "proton-game.exe"]
+        );
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_accents, false),
+            [
+                "searchhost.exe",
+                "startmenuexperiencehost.exe",
+                "firefox",
+                "proton-game.exe",
+            ]
+        );
+
+        let legacy_pw = vec![
+            "1Password.exe".into(),
+            "bitwarden.exe".into(),
+            "keepass.exe".into(),
+            "keepassxc.exe".into(),
+            "keepassxc".into(),
+            "alacritty".into(),
+            "custom.exe".into(),
+        ];
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_pw, true),
+            [
+                "1password",
+                "bitwarden",
+                "keepass",
+                "keepassxc",
+                "alacritty",
+                "custom.exe",
+            ]
+        );
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_pw, false),
+            [
+                "1password.exe",
+                "bitwarden.exe",
+                "keepass.exe",
+                "keepassxc.exe",
+                "keepassxc",
+                "alacritty",
+                "custom.exe",
+            ]
+        );
+    }
+
+    #[test]
+    fn upgrade_from_030_config_migrates_all_excluded_app_lists_on_linux() {
+        let json = r#"{
+            "version": 1,
+            "accents": {
+                "excludedApps": ["searchhost.exe", "startmenuexperiencehost.exe", "firefox"]
+            },
+            "keyDisplay": {
+                "excludedApps": ["1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe"]
+            },
+            "snippets": {
+                "excludedApps": ["1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe"]
+            },
+            "sound": {
+                "excludedApps": ["keepassxc.exe", "searchhost.exe", "vlc"]
+            }
+        }"#;
+        let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        if cfg!(target_os = "linux") {
+            assert_eq!(config.accents.excluded_apps, ["firefox"]);
+            assert_eq!(
+                config.key_display.excluded_apps,
+                ["1password", "bitwarden", "keepass", "keepassxc"]
+            );
+            assert_eq!(
+                config.snippets.excluded_apps,
+                ["1password", "bitwarden", "keepass", "keepassxc"]
+            );
+            assert_eq!(config.sound.excluded_apps, ["keepassxc", "vlc"]);
+        } else {
+            // The Start menu is no longer left out; the choice of the user stays.
+            assert_eq!(config.accents.excluded_apps, ["firefox"]);
+            assert_eq!(
+                config.key_display.excluded_apps,
+                [
+                    "1password.exe",
+                    "bitwarden.exe",
+                    "keepass.exe",
+                    "keepassxc.exe"
+                ]
+            );
+            assert_eq!(
+                config.snippets.excluded_apps,
+                [
+                    "1password.exe",
+                    "bitwarden.exe",
+                    "keepass.exe",
+                    "keepassxc.exe"
+                ]
+            );
+            assert_eq!(
+                config.sound.excluded_apps,
+                ["keepassxc.exe", "searchhost.exe", "vlc"]
             );
         }
     }

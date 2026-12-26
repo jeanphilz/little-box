@@ -41,6 +41,7 @@ function makeConfig() {
       enabled: true,
       hotkey: [0x1d, 0x38, 0x39],
       folders: [],
+      drives: {},
       minimized: true,
       searchEngine: "google",
       searchUrl: "",
@@ -81,6 +82,7 @@ describe("state", () => {
       <section data-session="direct">direct</section>
       <section data-shortcuts="direct">direct-shortcuts</section>
       <section data-shortcuts="manual">manual-shortcuts</section>
+      <section data-window-control="unsupported">wayland-memory-banner</section>
       <code data-command="--clipboard"></code>
     `;
   });
@@ -147,9 +149,113 @@ describe("state", () => {
     await save();
     const err = document.getElementById("error");
     expect(err?.hidden).toBe(false);
-    expect(err?.textContent).toContain("disk full");
+    expect(err?.textContent).toBe("Settings not saved: disk full");
 
     showError();
     expect(err?.hidden).toBe(true);
+  });
+
+  it("clears page-scoped errors while preserving persistent engine errors", async () => {
+    const invokeMock = vi.fn().mockResolvedValueOnce({
+      platform: { os: "linux", wayland: true, command: "little-box" },
+      config: makeConfig(),
+      language: "en",
+      accentLanguages: ["fr", "ext"],
+      autostart: false,
+      sounds: ["thock"],
+      customSound: false,
+      refused: [],
+      overridden: [],
+      quickAccent: false,
+      version: "1.0.0",
+      error: null,
+      hotCoffeeError: null,
+    });
+
+    vi.doMock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+    const { clearPageError, load, showError, state } = await import("./state");
+
+    await load();
+    const err = document.getElementById("error");
+
+    showError("error.layouts", "failed to query layouts");
+    expect(err?.hidden).toBe(false);
+    expect(err?.textContent).toContain("Could not load keyboard layouts");
+
+    clearPageError();
+    expect(err?.hidden).toBe(true);
+    expect(err?.textContent).toBe("");
+
+    // A persistent startup error stays visible across page navigation.
+    state.error = "evdev denied";
+    showError("error.engine", state.error, { persistent: true });
+    clearPageError();
+    expect(err?.hidden).toBe(false);
+    expect(err?.textContent).toContain("evdev denied");
+
+    // Replacing it temporarily with a page error restores the global error on navigation.
+    showError("error.layouts", "temporary layout failure");
+    expect(err?.textContent).toContain("temporary layout failure");
+    clearPageError();
+    expect(err?.hidden).toBe(false);
+    expect(err?.textContent).toContain("evdev denied");
+  });
+
+  it("hides the Wayland memory warning when windowControl is supported (Hyprland/Sway)", async () => {
+    const invokeMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        platform: {
+          os: "linux",
+          wayland: true,
+          windowControl: true,
+          command: "little-box",
+        },
+        config: makeConfig(),
+        language: "en",
+        accentLanguages: ["fr"],
+        autostart: false,
+        sounds: [],
+        customSound: false,
+        refused: [],
+        overridden: [],
+        quickAccent: false,
+        version: "1.0.0",
+        error: null,
+        hotCoffeeError: null,
+      })
+      .mockResolvedValueOnce({
+        platform: {
+          os: "linux",
+          wayland: true,
+          windowControl: false,
+          command: "little-box",
+        },
+        config: makeConfig(),
+        language: "en",
+        accentLanguages: ["fr"],
+        autostart: false,
+        sounds: [],
+        customSound: false,
+        refused: [],
+        overridden: [],
+        quickAccent: false,
+        version: "1.0.0",
+        error: null,
+        hotCoffeeError: null,
+      });
+
+    vi.doMock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+    const { load } = await import("./state");
+
+    await load();
+    expect(document.querySelector<HTMLElement>('[data-window-control="unsupported"]')?.hidden).toBe(
+      true,
+    );
+
+    await load();
+    expect(document.querySelector<HTMLElement>('[data-window-control="unsupported"]')?.hidden).toBe(
+      false,
+    );
   });
 });

@@ -15,8 +15,9 @@ mod platform {
         clipboard_text, close_windows, control_services, cursor_area, dismiss_shell_panel, drives,
         everything_runs, everything_search, file_description, focus_window, local_time, lower,
         media_command, media_cover, media_seek, memory_status, now_playing, open_target,
-        open_windows, own_mark, paste_into, pick_folder, priority, recycle, restore_priority,
-        resume, reveal, running_services, session_command, store_apps, suspend, wait_for_exit,
+        open_windows, own_mark, paste_into, pick_folder, places, priority, recycle,
+        restore_priority, resume, reveal, running_services, session_command, store_apps, suspend,
+        user_folders, wait_for_exit,
     };
 
     /// Services that the memory profile can stop.
@@ -67,7 +68,7 @@ mod platform {
     pub use lb_linux::{
         activate_window, active_window, application_icon, applications, clipboard_text,
         configure_wayland_popup, focus_window, is_wayland, local_time, open_windows, own_program,
-        portal_shortcuts_available, session_command, user_folders,
+        portal_shortcuts_available, resize_wayland_popup, session_command, user_folders,
     };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;

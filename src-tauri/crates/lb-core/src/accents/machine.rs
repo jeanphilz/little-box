@@ -5,6 +5,9 @@ use std::collections::HashSet;
 
 use super::tables::VariantTable;
 
+/// Time each accent stays while the key is held, when they are written in place.
+const CYCLE_MS: u32 = 700;
+
 /// Kind of a key, decided by the platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyKind {
@@ -67,6 +70,7 @@ enum State {
     /// Letter down, delay running.
     Pending {
         code: u32,
+        letter: Option<char>,
         variants: Vec<char>,
         generation: u64,
     },
@@ -78,6 +82,14 @@ enum State {
         /// Auto-hide timer, if armed.
         hide_timer: Option<u64>,
     },
+    /// No popup: the accents follow one another in the text while the key is held.
+    Cycling {
+        code: u32,
+        /// The accents, then the letter itself.
+        choices: Vec<char>,
+        index: usize,
+        generation: u64,
+    },
 }
 
 pub struct AccentMachine {
@@ -85,6 +97,8 @@ pub struct AccentMachine {
     hold_ms: u32,
     /// Time before the popup closes by itself.
     auto_hide_ms: Option<u32>,
+    /// The popup cannot be seen here: write the accents in place.
+    in_place: bool,
     state: State,
     generation: u64,
     /// Keys physically down, to recognise repeats.
@@ -103,6 +117,7 @@ impl AccentMachine {
             table,
             hold_ms,
             auto_hide_ms: None,
+            in_place: false,
             state: State::Idle,
             generation: 0,
             held: HashSet::new(),
@@ -116,6 +131,11 @@ impl AccentMachine {
     pub fn with_auto_hide(mut self, ms: Option<u32>) -> Self {
         self.auto_hide_ms = ms;
         self
+    }
+
+    /// Writes the accents one after the other instead of showing the popup.
+    pub fn set_in_place(&mut self, in_place: bool) {
+        self.in_place = in_place;
     }
 
     /// True while a delay is running or the popup is shown.
@@ -154,7 +174,9 @@ impl AccentMachine {
         if self.muted == Some(code) {
             self.muted = None;
         }
-        if matches!(self.state, State::Pending { code: c, .. } if c == code) {
+        // In place, the accent that is shown stays.
+        if matches!(self.state, State::Pending { code: c, .. } | State::Cycling { code: c, .. } if c == code)
+        {
             self.state = State::Idle;
             out.effects.push(Effect::StopTimer);
         }
@@ -169,6 +191,10 @@ impl AccentMachine {
             State::Pending { code, .. } if *code == event.code => out.swallow = true,
             State::Picking { .. } if matches!(event.kind, KeyKind::Left | KeyKind::Right) => {
                 self.navigate(event.kind, out);
+            }
+            State::Cycling { .. } if matches!(event.kind, KeyKind::Left | KeyKind::Right) => {
+                self.cycle(event.kind == KeyKind::Right, out);
+                out.swallow = true;
             }
             _ => out.swallow = self.swallowed.contains(&event.code),
         }
@@ -192,6 +218,16 @@ impl AccentMachine {
         }
 
         if matches!(self.state, State::Picking { .. }) && !event.shortcut && self.pick(event, out) {
+            out.swallow = true;
+            self.swallowed.insert(event.code);
+            return;
+        }
+
+        if matches!(self.state, State::Cycling { .. })
+            && matches!(event.kind, KeyKind::Left | KeyKind::Right)
+            && !event.shortcut
+        {
+            self.cycle(event.kind == KeyKind::Right, out);
             out.swallow = true;
             self.swallowed.insert(event.code);
             return;
@@ -228,6 +264,7 @@ impl AccentMachine {
         self.generation += 1;
         self.state = State::Pending {
             code: event.code,
+            letter: event.ch,
             variants,
             generation: self.generation,
         };
@@ -293,6 +330,25 @@ impl AccentMachine {
         self.restart_hide_timer(out);
     }
 
+    /// Writes the next accent, or the previous one, over the one shown.
+    fn cycle(&mut self, forward: bool, out: &mut Output) {
+        let armed = self.arm_timer(CYCLE_MS, out);
+        if let State::Cycling {
+            choices,
+            index,
+            generation,
+            ..
+        } = &mut self.state
+        {
+            let step = if forward { 1 } else { choices.len() - 1 };
+            *index = (*index + step) % choices.len();
+            *generation = armed;
+            out.effects.push(Effect::Replace {
+                ch: choices[*index],
+            });
+        }
+    }
+
     fn arm_timer(&mut self, ms: u32, out: &mut Output) -> u64 {
         self.generation += 1;
         out.effects.push(Effect::StartTimer {
@@ -342,7 +398,7 @@ impl AccentMachine {
     fn close(&mut self, out: &mut Output) {
         match self.state {
             State::Idle => {}
-            State::Pending { .. } => {
+            State::Pending { .. } | State::Cycling { .. } => {
                 self.state = State::Idle;
                 out.effects.push(Effect::StopTimer);
             }
@@ -356,8 +412,41 @@ impl AccentMachine {
         match std::mem::replace(&mut self.state, State::Idle) {
             State::Pending {
                 code,
+                letter,
                 variants,
                 generation: current,
+            } if current == generation && self.in_place => {
+                let mut choices = variants;
+                choices.extend(letter);
+                self.muted = Some(code);
+                self.state = State::Cycling {
+                    code,
+                    // The first step goes to the first accent.
+                    index: choices.len() - 1,
+                    choices,
+                    generation,
+                };
+                self.cycle(true, &mut out);
+            }
+            State::Cycling {
+                code,
+                choices,
+                index,
+                generation: current,
+            } if current == generation => {
+                self.state = State::Cycling {
+                    code,
+                    choices,
+                    index,
+                    generation,
+                };
+                self.cycle(true, &mut out);
+            }
+            State::Pending {
+                code,
+                variants,
+                generation: current,
+                ..
             } if current == generation => {
                 out.effects.push(Effect::StopTimer);
                 out.effects.push(Effect::Show {
@@ -410,7 +499,9 @@ impl AccentMachine {
     /// lock).
     pub fn retain_held(&mut self, still_down: impl Fn(u32) -> bool) {
         let keep = match &self.state {
-            State::Pending { code, .. } | State::Picking { code, .. } => Some(*code),
+            State::Pending { code, .. }
+            | State::Picking { code, .. }
+            | State::Cycling { code, .. } => Some(*code),
             State::Idle => None,
         };
         self.held
@@ -463,6 +554,48 @@ mod tests {
                 _ => None,
             })
             .expect("a timer should have started")
+    }
+
+    fn written(out: &Output) -> Option<char> {
+        out.effects.iter().find_map(|e| match e {
+            Effect::Replace { ch } => Some(*ch),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn in_place_the_accents_follow_one_another_until_the_release() {
+        let mut m = AccentMachine::new(VariantTable::new(&["fr"]), 400);
+        m.set_in_place(true);
+        let first = letter(&mut m, A, 'a');
+        let mut generation = generation_of(&first);
+        let mut seen = String::new();
+        for _ in 0..5 {
+            let out = m.timeout(generation);
+            assert!(!out.effects.iter().any(|e| matches!(e, Effect::Show { .. })));
+            generation = generation_of(&out);
+            seen.extend(written(&out));
+            // The repeats of the key write nothing.
+            assert!(letter(&mut m, A, 'a').swallow);
+        }
+        // Every accent, the letter itself, then again.
+        let cycle: Vec<char> = seen.chars().collect();
+        assert!(cycle.contains(&'à') && cycle.contains(&'a'), "{seen}");
+
+        // The arrows go faster, both ways.
+        let next = written(&down(&mut m, 39, KeyKind::Right, None));
+        up(&mut m, 39);
+        let back = down(&mut m, 37, KeyKind::Left, None);
+        assert!(back.swallow);
+        assert_eq!(written(&back), cycle.last().copied());
+        assert_ne!(next, written(&back));
+
+        // Released: the accent stays, and the next letter is free.
+        let out = up(&mut m, A);
+        assert_eq!(out.effects, [Effect::StopTimer]);
+        assert!(!m.is_active());
+        assert_eq!(m.timeout(generation_of(&back)), Output::default());
+        assert!(!letter(&mut m, E, 'e').swallow);
     }
 
     /// Holds "e" until the popup opens.

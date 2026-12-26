@@ -34,6 +34,9 @@ pub enum Trigger {
     Instant,
     /// After a space, Tab, Enter or a punctuation mark.
     Delimiter,
+    /// Never by itself: the text is offered next to the caret, Tab or Enter takes
+    /// it. Only where a key can be held back (Windows).
+    Suggest,
 }
 
 /// Capitals of the abbreviation, given to the text.
@@ -140,6 +143,20 @@ impl Expander {
             self.reset();
             return None;
         }
+        if self.trigger == Trigger::Suggest {
+            self.push(ch);
+            // What was typed is kept: a longer abbreviation may follow.
+            let found = self.find().map(|(index, length, case)| Hit {
+                index,
+                erase: length,
+                case,
+                delimiter: None,
+            });
+            if matches!(ch, '\n' | '\t') {
+                self.reset();
+            }
+            return found;
+        }
         let hit = match self.trigger {
             Trigger::Instant => {
                 self.push(ch);
@@ -160,7 +177,7 @@ impl Expander {
                 self.push(ch);
                 found
             }
-            Trigger::Delimiter => {
+            Trigger::Delimiter | Trigger::Suggest => {
                 self.push(ch);
                 None
             }
@@ -392,6 +409,23 @@ pub fn expand(
     }
 }
 
+/// Longest text shown when an abbreviation is offered.
+const MAX_GLIMPSE: usize = 44;
+
+/// One short line that says what an abbreviation would write. The clipboard is
+/// not read for it.
+pub fn glimpse(text: &str, case: Case, now: Now, date_pattern: &str) -> String {
+    let text = expand(text, case, now, date_pattern, Some(ELLIPSIS)).text;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= MAX_GLIMPSE {
+        return line;
+    }
+    let short: String = line.chars().take(MAX_GLIMPSE - 1).collect();
+    format!("{}{ELLIPSIS}", short.trim_end())
+}
+
+const ELLIPSIS: &str = "…";
+
 fn tidy(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
@@ -485,6 +519,35 @@ mod tests {
         assert_eq!((hits[0].erase, hits[0].delimiter), (3, Some(' ')));
         assert!(type_in(&mut expander, "btwice ").is_empty());
         assert_eq!(type_in(&mut expander, "btw\n")[0].delimiter, Some('\n'));
+    }
+
+    #[test]
+    fn a_suggestion_follows_what_is_typed() {
+        let mut expander = expander(&["st", "stp"], Trigger::Suggest);
+        assert!(type_in(&mut expander, "s").is_empty());
+        // The whole abbreviation is on screen when the offer is taken.
+        let first = type_in(&mut expander, "t");
+        assert_eq!((first[0].index, first[0].erase), (0, 2));
+        let longer = type_in(&mut expander, "p");
+        assert_eq!((longer[0].index, longer[0].erase), (1, 3));
+        assert_eq!(longer[0].delimiter, None);
+        assert!(type_in(&mut expander, "x").is_empty());
+        expander.backspace();
+        expander.backspace();
+        assert_eq!(type_in(&mut expander, "p").len(), 1);
+        assert!(type_in(&mut expander, " post").is_empty());
+    }
+
+    #[test]
+    fn a_glimpse_is_one_short_line() {
+        let short = |text: &str| glimpse(text, Case::AsWritten, NOW, "DD/MM/YYYY");
+        assert_eq!(
+            short("Best regards,\n  First {cursor}Last"),
+            "Best regards, First Last"
+        );
+        assert_eq!(short("[]({clipboard})"), "[](…)");
+        let long = short(&"été ".repeat(40));
+        assert!(long.chars().count() <= MAX_GLIMPSE && long.ends_with('…'));
     }
 
     #[test]

@@ -21,7 +21,7 @@ use tauri::{
 use crate::desktop::{self, Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut};
 use crate::gate;
 use crate::habits::Habits;
-use crate::index::{AppEntry, Found, Index};
+use crate::index::{AppEntry, Found, Index, Sources};
 use crate::pins;
 use crate::settings::AppState;
 
@@ -336,10 +336,69 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
     });
 }
 
+/// Drive in the settings of the launcher.
+#[derive(Serialize)]
+pub struct SearchPlace {
+    path: String,
+    label: String,
+    internal: bool,
+    on: bool,
+}
+
+#[cfg(windows)]
+fn search_places(launcher: &lb_core::config::LauncherConfig) -> Vec<SearchPlace> {
+    let system = std::env::var("SystemDrive").unwrap_or_default() + "\\";
+    desktop::places()
+        .into_iter()
+        .map(|place| SearchPlace {
+            on: launcher.searches_drive(
+                &place.path,
+                place.internal,
+                place.path.eq_ignore_ascii_case(&system),
+            ),
+            path: place.path,
+            label: place.label,
+            internal: place.internal,
+        })
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn search_places(_launcher: &lb_core::config::LauncherConfig) -> Vec<SearchPlace> {
+    Vec::new()
+}
+
+#[derive(Serialize)]
+pub struct SearchPlaces {
+    drives: Vec<SearchPlace>,
+    /// There are too many files: some cannot be found.
+    full: bool,
+}
+
+/// What the launcher searches, for its settings.
+#[tauri::command]
+pub async fn launcher_drives(app: AppHandle) -> SearchPlaces {
+    SearchPlaces {
+        drives: search_places(&app.state::<AppState>().config().launcher),
+        full: app.state::<Tools>().index.is_full(),
+    }
+}
+
 fn refresh_index(app: &AppHandle, tools: &Tools) {
-    let folders = app.state::<AppState>().config().launcher.folders;
+    let launcher = app.state::<AppState>().config().launcher;
+    let mut drives = search_places(&launcher);
+    // One that is slow to answer comes after the others.
+    drives.sort_by_key(|place| !place.internal);
+    let sources = Sources {
+        drives: drives
+            .into_iter()
+            .filter(|place| place.on)
+            .map(|place| place.path)
+            .collect(),
+        folders: launcher.folders,
+    };
     let handle = app.clone();
-    tools.index.refresh(&folders, move || {
+    tools.index.refresh(sources, move || {
         let _ = handle.emit_to(LAUNCHER, "index-ready", ());
     });
 }
@@ -534,8 +593,17 @@ pub fn popup_state(state: State<'_, AppState>) -> PopupState {
 pub fn launcher_resize(window: WebviewWindow, height: f64) {
     if window.label() == LAUNCHER && height.is_finite() {
         let around = 2.0 * margin(LAUNCHER, is_bar(window.app_handle()));
+        let width = LAUNCHER_WIDTH + around;
         let height = height.clamp(LAUNCHER_COMPACT + around, LAUNCHER_HEIGHT + around);
-        let _ = window.set_size(LogicalSize::new(LAUNCHER_WIDTH + around, height));
+        let _ = window.set_size(LogicalSize::new(width, height));
+        #[cfg(target_os = "linux")]
+        if desktop::is_wayland() {
+            desktop::resize_wayland_popup(
+                &title(window.label()),
+                width.round() as u32,
+                height.round() as u32,
+            );
+        }
     }
 }
 
@@ -713,23 +781,57 @@ fn search_clips(tools: &Tools, terms: &[String], limit: usize) -> Vec<Text> {
 }
 
 fn search_snippets(config: &Config, terms: &[String], limit: usize) -> Vec<Text> {
+    search_snippets_with(
+        config,
+        terms,
+        limit,
+        desktop::local_time(),
+        snippets::current_date_pattern(),
+        desktop::clipboard_text,
+    )
+}
+
+fn search_snippets_with(
+    config: &Config,
+    terms: &[String],
+    limit: usize,
+    now: snippets::Now,
+    date_pattern: &str,
+    mut clipboard_text: impl FnMut() -> Option<String>,
+) -> Vec<Text> {
+    let mut cached_clipboard: Option<Option<String>> = None;
     let found = config
         .snippets
         .items
         .iter()
         .enumerate()
         .filter_map(|(index, snippet)| {
-            let text = one_line(&snippet.text);
-            let all = format!("{} {} {text}", snippet.abbreviation, snippet.label);
+            let raw = one_line(&snippet.text);
+            let base = one_line(
+                &snippets::expand(&snippet.text, Case::AsWritten, now, date_pattern, None).text,
+            );
+            let all = format!("{} {} {raw} {base}", snippet.abbreviation, snippet.label);
+            let score = search::score(&search::fold(&all), terms, search::Reach::Close)?;
+            // Only read the clipboard lazily for matched snippets that actually reference it.
+            let preview = if snippets::wants_clipboard(&snippet.text) {
+                let clip = cached_clipboard
+                    .get_or_insert_with(&mut clipboard_text)
+                    .as_deref();
+                one_line(
+                    &snippets::expand(&snippet.text, Case::AsWritten, now, date_pattern, clip).text,
+                )
+            } else {
+                base
+            };
             Some(Text {
                 id: index as u64,
                 title: if snippet.label.is_empty() {
-                    text.clone()
+                    preview.clone()
                 } else {
                     snippet.label.clone()
                 },
-                detail: format!("{}  →  {text}", snippet.abbreviation),
-                score: search::score(&search::fold(&all), terms, search::Reach::Close)?,
+                detail: format!("{}  →  {preview}", snippet.abbreviation),
+                score,
             })
         })
         .collect();
@@ -1053,9 +1155,11 @@ pub fn launcher_window(app: AppHandle, id: isize) -> bool {
 
 /// Lock, sleep, restart… The page asks to confirm those that lose something.
 #[tauri::command]
-pub fn launcher_session(app: AppHandle, id: String) -> bool {
+pub async fn launcher_session(app: AppHandle, id: String) -> bool {
     close(&app, LAUNCHER);
-    desktop::session_command(&id)
+    tauri::async_runtime::spawn_blocking(move || desktop::session_command(&id))
+        .await
+        .unwrap_or(false)
 }
 
 /// Opens the settings on a page.
@@ -1257,5 +1361,63 @@ mod tests {
         assert_eq!(h, LAUNCHER_COMPACT as u32);
         assert_eq!(x, (1920 - LAUNCHER_WIDTH as i32) / 2);
         assert_eq!(y, (1080 - LAUNCHER_HEIGHT as i32) / 3);
+    }
+
+    #[test]
+    fn search_snippets_expands_placeholders_in_preview() {
+        let mut config = Config::default();
+        config.snippets.items = vec![
+            snippets::Snippet {
+                abbreviation: ";e2e".into(),
+                label: "Date test".into(),
+                text: "EXPANDED_OK {date} {time}".into(),
+            },
+            snippets::Snippet {
+                abbreviation: ";clip".into(),
+                label: String::new(),
+                text: "Link: {clipboard}".into(),
+            },
+        ];
+        let now = snippets::Now {
+            year: 2026,
+            month: 12,
+            day: 25,
+            hour: 14,
+            minute: 30,
+            second: 0,
+        };
+        let mut clipboard_reads = 0;
+
+        let date_hits = search_snippets_with(
+            &config,
+            &search::terms(";e2e"),
+            10,
+            now,
+            "YYYY-MM-DD",
+            || {
+                clipboard_reads += 1;
+                Some("https://example.com".into())
+            },
+        );
+        assert_eq!(date_hits.len(), 1);
+        assert_eq!(date_hits[0].title, "Date test");
+        assert_eq!(date_hits[0].detail, ";e2e  →  EXPANDED_OK 2026-12-25 14:30");
+        assert_eq!(clipboard_reads, 0);
+
+        let clip_hits = search_snippets_with(
+            &config,
+            &search::terms(";clip"),
+            10,
+            now,
+            "YYYY-MM-DD",
+            || {
+                clipboard_reads += 1;
+                Some("https://example.com".into())
+            },
+        );
+        assert_eq!(clip_hits.len(), 1);
+        assert_eq!(clip_hits[0].title, "Link: https://example.com");
+        assert_eq!(clip_hits[0].detail, ";clip  →  Link: https://example.com");
+        assert_eq!(clipboard_reads, 1);
     }
 }

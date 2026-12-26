@@ -261,20 +261,62 @@ const SCENES: Record<string, Scene> = {
   hotcoffee,
 };
 
-/** Plays `scene` in `box` while it is on screen; returns what stops it for good. */
-function run(box: HTMLElement, scene: Scene) {
+/** Plays `scene` in `box` while it is on screen. `update` looks again at whether it
+ * should run; `end` stops it for good. */
+function run(box: HTMLElement, scene: Scene): { update: () => void; end: () => void } {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   /** Changes at each start and stop: an older loop ends by itself. */
   let turn = 0;
+  let running = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelWait: (() => void) | undefined;
+
+  function stop() {
+    if (!running && timer === undefined) {
+      box.classList.add("is-paused");
+      return;
+    }
+    running = false;
+    turn++;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    const cancel = cancelWait;
+    cancelWait = undefined;
+    cancel?.();
+    box.classList.add("is-paused");
+  }
 
   async function play() {
+    stop();
+    running = true;
+    box.classList.remove("is-paused");
     const current = ++turn;
-    const pause = async (ms: number) => {
-      await new Promise((done) => setTimeout(done, ms));
-      if (current !== turn) throw STOPPED;
-    };
+    const pause = (ms: number) =>
+      new Promise<void>((resolve, reject) => {
+        if (current !== turn) {
+          reject(STOPPED);
+          return;
+        }
+        cancelWait = () => reject(STOPPED);
+        timer = setTimeout(() => {
+          timer = undefined;
+          cancelWait = undefined;
+          if (current !== turn) reject(STOPPED);
+          else resolve();
+        }, ms);
+      });
+    const holdStill = () =>
+      new Promise<void>((_resolve, reject) => {
+        if (current !== turn) {
+          reject(STOPPED);
+          return;
+        }
+        cancelWait = () => reject(STOPPED);
+      });
     const clock: Clock = still.matches
-      ? { wait: async () => {}, hold: () => new Promise(() => {}) }
+      ? { wait: async () => {}, hold: holdStill }
       : { wait: pause, hold: pause };
     try {
       for (let round = 0; ; round++) {
@@ -286,33 +328,59 @@ function run(box: HTMLElement, scene: Scene) {
     }
   }
 
-  // Nothing runs on another page, or while the window is hidden.
-  let visible = false;
+  // Nothing runs on another page, offscreen, or while the window is hidden.
+  let intersecting = false;
+  const shouldPlay = () => intersecting && !document.hidden && box.closest("[hidden]") === null;
   const update = () => {
-    if (visible && !document.hidden) play();
-    else turn++;
+    if (shouldPlay()) {
+      if (!running) void play();
+    } else {
+      stop();
+    }
   };
+  box.classList.add("is-paused");
   const observer = new IntersectionObserver(([entry]) => {
-    if (visible === entry.isIntersecting) return;
-    visible = entry.isIntersecting;
+    if (!entry || intersecting === entry.isIntersecting) return;
+    intersecting = entry.isIntersecting;
     update();
   });
   observer.observe(box);
   document.addEventListener("visibilitychange", update);
-  still.addEventListener("change", update);
-  return () => {
-    turn++;
+  window.addEventListener("pagehide", stop);
+  window.addEventListener("pageshow", update);
+  const restart = () => {
+    if (shouldPlay()) void play();
+    else stop();
+  };
+  still.addEventListener("change", restart);
+  const end = () => {
     observer.disconnect();
     document.removeEventListener("visibilitychange", update);
-    still.removeEventListener("change", update);
+    window.removeEventListener("pagehide", stop);
+    window.removeEventListener("pageshow", update);
+    still.removeEventListener("change", restart);
+    stop();
   };
+  return { update, end };
 }
 
-/** The scene named by `data-demo`. */
+/** Plays the scene named by `data-demo`; returns what stops it for good. */
 export function playDemo(box: HTMLElement) {
-  return run(box, SCENES[box.dataset.demo!]);
+  return run(box, SCENES[box.dataset.demo!]).end;
+}
+
+const syncers: (() => void)[] = [];
+
+/** Re-evaluates which demo box should run after page visibility changes. */
+export function syncDemos() {
+  for (const sync of syncers) sync();
 }
 
 export function initDemos() {
-  for (const box of document.querySelectorAll<HTMLElement>("[data-demo]")) playDemo(box);
+  syncers.length = 0;
+  for (const box of document.querySelectorAll<HTMLElement>("[data-demo]")) {
+    const name = box.dataset.demo;
+    const scene = name ? SCENES[name] : undefined;
+    if (scene) syncers.push(run(box, scene).update);
+  }
 }

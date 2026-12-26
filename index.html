@@ -109,7 +109,7 @@
                 <span class="badge-beta" hidden></span>
               </div>
               <p class="hint" data-i18n="home.hint"></p>
-              <button type="button" id="tour-open" class="lb-btn" data-i18n="tour.open"></button>
+              <button type="button" id="news-open" class="lb-btn" data-i18n="news.open" hidden></button>
             </header>
             <section id="status-banner" class="panel" hidden>
               <h2 data-i18n="status.updateTitle"></h2>
@@ -356,7 +356,7 @@
                 <span><i class="keycap is-tested"></i><span data-i18n="keytest.done"></span></span>
               </div>
               <div class="line">
-                <span><span data-i18n="keytest.tested"></span> : <output id="tested-count" dir="ltr"></output></span>
+                <span><span data-i18n="keytest.tested"></span> <output id="tested-count" dir="ltr"></output></span>
                 <button type="button" id="keytest-reset" class="lb-btn" data-i18n="keytest.reset"></button>
               </div>
             </div>
@@ -640,9 +640,11 @@
                 <details class="panel" open>
                   <summary><h2 data-i18n="snippets.sec.trigger"></h2></summary>
                   <div class="segmented" role="group" data-i18n-label="snippets.sec.trigger">
+                    <button type="button" class="lb-btn" data-trigger="suggest" data-platform="windows" data-i18n="snippets.suggest"></button>
                     <button type="button" class="lb-btn" data-trigger="instant" data-i18n="snippets.instant"></button>
                     <button type="button" class="lb-btn" data-trigger="delimiter" data-i18n="snippets.delimiter"></button>
                   </div>
+                  <p class="hint" data-platform="windows" data-i18n="snippets.suggestHint"></p>
                   <p class="hint" data-i18n="snippets.triggerHint"></p>
                   <label class="line">
                     <span data-i18n="snippets.case"></span>
@@ -815,6 +817,12 @@
                   <summary><h2 data-i18n="launcher.sec.folders"></h2></summary>
                   <label class="field" for="launcher-folders" data-i18n="launcher.folders"></label>
                   <textarea id="launcher-folders" class="lb-input" rows="4" spellcheck="false" dir="ltr"></textarea>
+                  <div id="launcher-drives-box" hidden>
+                    <h3 class="field" id="launcher-drives-title" data-i18n="launcher.drives"></h3>
+                    <div id="launcher-drives" role="group" aria-labelledby="launcher-drives-title"></div>
+                    <p class="hint" data-i18n="launcher.drivesHint"></p>
+                  </div>
+                  <p id="launcher-full" class="hint" role="status" data-i18n="launcher.full" hidden></p>
                   <div id="launcher-everything-box">
                     <label class="line">
                       <span data-i18n="launcher.everything"></span>
@@ -946,7 +954,7 @@
                 </div>
                 <div class="demo" data-demo="memory" aria-hidden="true"></div>
               </div>
-              <p class="hint" data-session="wayland" data-i18n="memory.wayland" hidden></p>
+              <p class="hint" data-window-control="unsupported" data-i18n="memory.wayland" hidden></p>
             </header>
 
             <div class="panel">
@@ -1142,6 +1150,10 @@
                     <button type="button" class="lb-btn lb-btn-solid" id="update-install" data-i18n="status.install" hidden></button>
                   </div>
                   <p class="hint" id="update-status" role="status" aria-live="polite" hidden></p>
+                  <div class="line">
+                    <span data-i18n="tour.about"></span>
+                    <button type="button" id="tour-open" class="lb-btn" data-i18n="tour.open"></button>
+                  </div>
                 </details>
               </div>
             </div>
@@ -1153,6 +1165,19 @@
     <div id="disk-menu" class="context-menu" popover>
       <button type="button" id="disk-menu-refresh" class="lb-btn"><svg class="line-icon" aria-hidden="true"><use href="#i-refresh" /></svg><span data-i18n="disk.refresh"></span></button>
     </div>
+
+    <dialog id="news" class="confirm" aria-labelledby="news-title">
+      <h2 id="news-title"></h2>
+      <div id="news-lists">
+        <h3 data-i18n="status.features"></h3>
+        <ul id="news-features"></ul>
+        <h3 data-i18n="status.fixes"></h3>
+        <ul id="news-fixes"></ul>
+      </div>
+      <p class="actions">
+        <button type="button" id="news-close" class="lb-btn lb-btn-solid" data-i18n="news.close"></button>
+      </p>
+    </dialog>
 
     <dialog id="tour" class="confirm" data-i18n-label="tour.open">
       <header id="tour-titlebar" class="titlebar" data-tauri-drag-region="deep"></header>
@@ -1180,14 +1205,16 @@
       </div>
     </dialog>
 
-    <dialog id="terms">
-      <h2 data-i18n="status.termsTitle"></h2>
-      <p class="hint" data-i18n="status.termsHint"></p>
-      <div id="terms-text"></div>
-      <p class="actions">
+    <dialog id="terms" aria-labelledby="terms-title">
+      <div class="terms-header">
+        <h2 id="terms-title" data-i18n="status.termsTitle"></h2>
+        <p class="hint" data-i18n="status.termsHint"></p>
+      </div>
+      <div id="terms-text" tabindex="0"></div>
+      <div class="terms-footer actions">
         <button type="button" id="terms-accept" class="lb-btn lb-btn-solid" data-i18n="status.accept"></button>
         <button type="button" id="terms-decline" class="lb-btn" data-i18n="status.decline"></button>
-      </p>
+      </div>
     </dialog>
   </body>
 </html>

@@ -10,10 +10,14 @@ without their resource use.
 
 ## Why
 
-At rest, little-box fits in **less than 10 MB of private memory**, with no noticeable
-processor activity: no window or WebView is loaded until you open one. The first
-time the launcher opens, it builds an index that stays in memory (about 30 MB
-in total on the test machine).
+At rest on Windows, little-box fits in **less than 10 MB of private memory**, with no
+noticeable processor activity: no window or WebView is loaded until you open one. The
+first time the launcher opens, it builds an index that stays in memory (about 30 MB in
+total on the Windows test machine, about 15 MB more when a large second drive fills it).
+The one module that takes much more is "Disk space",
+as long as it holds a scan result. On Linux, GTK and WebKitGTK have a higher baseline
+RSS (around 50 to 60 MB at rest before opening a window, and higher while a WebKitGTK
+window is open).
 
 ## The window
 
@@ -46,6 +50,10 @@ Settings:
   one Windows keyboard layout or for all of them;
 - programs where accents are off (picked from the open programs or with "Browse…"),
   turned off in full screen.
+
+In the search of the Start menu, Windows hides every other window: the accents follow
+one another in the text while the key is held (or with `←` and `→`), and releasing it
+keeps the one shown.
 
 ## "Keyboard test" module
 
@@ -101,7 +109,9 @@ An abbreviation typed in any program becomes a text: `;mail` turns into your add
 - Abbreviations are added in the window, with a preview and a try-out area. No file to edit.
 - A text can hold today's date (`{date}`), a date in a few days (`{date+7}`), the time
   (`{time}`), the clipboard (`{clipboard}`) and the place of the cursor (`{cursor}`).
-- It is replaced at once, or after a space or punctuation. Typing the abbreviation with a
+- On Windows, it can also be offered only: a small bubble next to the cursor shows the text,
+  `Tab`, `Enter` or a click writes it, `Esc` or typing on leaves the word as it is.
+- Otherwise it is replaced at once, or after a space or punctuation. Typing the abbreviation with a
   capital gives a text with a capital.
 - Password managers are excluded from the start; other programs can be added.
 
@@ -140,7 +150,7 @@ change, which unfolds with the results.
 | Action | Effect |
 |---|---|
 | `Enter` | Opens, or copies the result of a calculation |
-| `Shift+Enter` | The other action: shows the file in its folder, pastes the result |
+| `Shift+Enter` | The other action: shows the file, or the program of an application or of a window, in its folder (also the folder button of the row); pastes the result |
 | `Ctrl+1` to `Ctrl+9` | Picks a result by its place |
 | Moving the mouse, or `↓` on an empty bar | The home screen |
 | `Esc` | Closes |
@@ -179,8 +189,10 @@ turned off.
 
 At startup, it stays minimized in the hidden icons; uncheck the option to have a
 compact bar show up. The search covers names, in Desktop, Documents, Downloads,
-Pictures, Music and Videos, or in the folders you specify. On Windows,
-when [Everything](https://www.voidtools.com/) by voidtools is running, the files of the whole
+Pictures, Music and Videos, or in the folders you specify. On Windows, it also covers
+the other internal drives, except the folders of Windows and of the programs; the settings
+have a switch for each drive, external and network ones included. Up to 150,000 files are
+kept, shared between the drives. When [Everything](https://www.voidtools.com/) by voidtools is running, the files of the whole
 computer are added under these results. After `/`, its own syntax works too
 (`/ext:pdf invoice`).
 
@@ -198,6 +210,9 @@ once. Links are not followed and cloud files that have not been downloaded count
 nothing.
 Without administrator rights, protected folders are missing and a large drive takes a
 few minutes.
+
+The result stays in memory (about 240 MB for a drive of 4.4 million files) until you
+scan another place or close the window.
 
 ## "Memory" module
 
@@ -294,7 +309,7 @@ docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh 
 
 ## Updates and usage counts
 
-Official release builds ask `https://little-box-api.vercel.app` whether a newer
+Official release builds ask `https://little-box.site` whether a newer
 signed build exists, and what it contains, at startup and then every few
 minutes. A critical update can be marked required: the application is then
 paused, with only the update window and "Quit" left, until the update is

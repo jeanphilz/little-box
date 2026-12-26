@@ -6,9 +6,10 @@ import {
   COMPACT_COLUMNS,
   NUMPAD_COLUMNS,
   ROWS,
-  keyLabel,
+  isCompactKeycap,
   keyName,
   keyboard,
+  keycapLabel,
   loadChars,
 } from "../keyboard-layout";
 import { element, renderers, showError } from "../state";
@@ -64,7 +65,9 @@ export function initKeytest() {
       ...layout.map((key) => {
         const cap = document.createElement("span");
         cap.className = "keycap";
-        cap.textContent = keyLabel(key.id);
+        const text = keycapLabel(key.id);
+        cap.textContent = text;
+        cap.classList.toggle("is-compact", isCompactKeycap(key, text));
         cap.title = keyName(key.id);
         for (const name of ["x", "y", "w", "h"] as const) {
           cap.style.setProperty(`--${name}`, String(key[name]));

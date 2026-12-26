@@ -21,6 +21,7 @@ export interface StatusView {
   features: string[];
   fixes: string[];
   beta: boolean;
+  news: boolean;
 }
 
 let latest: StatusView | null = null;
@@ -51,6 +52,19 @@ function draw() {
   drawBanner();
   drawTerms();
   drawBeta();
+  element("news-open").hidden = !latest?.news;
+}
+
+/** What the update that was just installed brings. Seen once, the button goes. */
+function openNews() {
+  if (!latest) return;
+  element("news-title").textContent = t("news.title", latest.latest);
+  lines(element("news-features"), latest.features);
+  lines(element("news-fixes"), latest.fixes);
+  element<HTMLDialogElement>("news").showModal();
+  latest.news = false;
+  element("news-open").hidden = true;
+  invoke("news_seen").catch(() => {});
 }
 
 function drawBanner() {
@@ -112,6 +126,8 @@ async function install(error: HTMLElement, button: HTMLButtonElement) {
 }
 
 export function initStatus() {
+  element("news-open").addEventListener("click", openNews);
+  element("news-close").addEventListener("click", () => element<HTMLDialogElement>("news").close());
   element("status-install").addEventListener("click", () => {
     // The Store only opens: nothing downloads here.
     if (latest?.store) invoke("install_update").catch(() => {});

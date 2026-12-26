@@ -38,7 +38,54 @@ export function initClipboard() {
   return hotkeyField("clipboard", "clipboard");
 }
 
+interface SearchPlaces {
+  drives: { path: string; label: string; internal: boolean; on: boolean }[];
+  full: boolean;
+}
+
+/** Drives searched by the launcher, one switch each. */
+function drivesField() {
+  const box = element("launcher-drives-box");
+  const list = element("launcher-drives");
+  let asked = 0;
+
+  async function show() {
+    const current = ++asked;
+    const { drives, full } = await invoke<SearchPlaces>("launcher_drives");
+    if (current !== asked) return;
+    element("launcher-full").hidden = !full;
+    box.hidden = !drives.length;
+    const focused = document.activeElement instanceof HTMLInputElement ? document.activeElement.dataset.drive : undefined;
+    list.replaceChildren(
+      ...drives.map(({ path, label, internal, on }) => {
+        const line = document.createElement("label");
+        line.className = "line";
+        const name = document.createElement("span");
+        const letter = path.replace(/\\$/, "");
+        name.textContent = `${label || t(internal ? "disk.drive" : "launcher.driveOther")} (${letter})`;
+        name.dir = "auto";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.className = "switch";
+        input.setAttribute("role", "switch");
+        input.dataset.drive = path;
+        input.checked = on;
+        input.addEventListener("change", () => {
+          state.config.launcher.drives = { ...state.config.launcher.drives, [path]: input.checked };
+          save();
+        });
+        line.append(name, input);
+        return line;
+      }),
+    );
+    if (focused) list.querySelector<HTMLInputElement>(`[data-drive="${CSS.escape(focused)}"]`)?.focus();
+  }
+
+  return () => void show().catch((error) => console.error(error));
+}
+
 export function initLauncher() {
+  const showDrives = drivesField();
   const enabled = element<HTMLInputElement>("launcher-enabled");
   const folders = element<HTMLTextAreaElement>("launcher-folders");
   const minimized = element<HTMLInputElement>("launcher-minimized");
@@ -67,6 +114,7 @@ export function initLauncher() {
     enabled.checked = state.config.launcher.enabled;
     folders.value = state.config.launcher.folders.join("\n");
     minimized.checked = state.config.launcher.minimized;
+    showDrives();
   });
   minimized.addEventListener("change", () => {
     state.config.launcher.minimized = minimized.checked;

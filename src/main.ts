@@ -9,7 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import { installIcons } from "./icons";
 import { initAccents } from "./modules/accents";
 import { initCustomKeys } from "./modules/custom-keys";
-import { initDemos } from "./modules/demos";
+import { initDemos, syncDemos } from "./modules/demos";
 import { initDashboard } from "./modules/dashboard";
 import { initDisk } from "./modules/disk";
 import { initGeneral } from "./modules/general";
@@ -25,7 +25,7 @@ import { initLauncherPlugins } from "./modules/launcher-plugins";
 import { initSnippets } from "./modules/snippets";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { initTour } from "./modules/tour";
-import { element, load, showError } from "./state";
+import { clearPageError, element, load, showError } from "./state";
 import { installTitleBar } from "./titlebar";
 import { blockReload } from "./webview-guard";
 
@@ -56,6 +56,7 @@ function open(module: string) {
       invoke("record_feature", { feature: module }).catch(() => {});
     }
     pages[current]?.hide();
+    clearPageError();
     current = module;
     // After display: the keyboard drawing needs its width.
     queueMicrotask(() => pages[module]?.show());
@@ -64,6 +65,7 @@ function open(module: string) {
   for (const view of document.querySelectorAll<HTMLElement>(".view")) {
     view.hidden = view.id !== id;
   }
+  syncDemos();
   for (const button of buttons) {
     if (!button.classList.contains("nav-item")) continue;
     const active = button.dataset.module === module;
@@ -107,5 +109,5 @@ load()
   .then(() => openPage(new URLSearchParams(location.search).get("page") ?? ""))
   .catch((error) => {
     element("shell").classList.remove("is-held");
-    showError("error.engine", error);
+    showError("error.engine", error, { persistent: true });
   });
