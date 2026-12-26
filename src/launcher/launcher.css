@@ -217,6 +217,36 @@
   flex: none;
 }
 
+/* Only on the selected row, which is also the one under the pointer. */
+.found-row .show-place {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-inline: -4px;
+  padding: 0;
+  color: var(--lb-ink-secondary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+}
+
+.found-row[aria-selected="true"] .show-place {
+  display: grid;
+}
+
+.found-row .show-place:hover {
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-hover);
+}
+
+.show-place .line-icon {
+  width: 18px;
+  height: 18px;
+}
+
 /* ---------- Home: power, folders, applications ---------- */
 
 #home {

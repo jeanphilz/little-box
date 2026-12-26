@@ -13,7 +13,8 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
 };
 use windows::Win32::System::Com::{
-    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    CoTaskMemFree, CoUninitialize, IPersistFile, STGM_READ,
 };
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -24,12 +25,14 @@ use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, DROPFILES, DragQueryFileW, FOLDERID_AppsFolder, HDROP, IEnumShellItems,
-    IShellItem, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN,
-    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteW,
+    IShellItem, IShellLinkW, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderItem,
+    SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SLGP_UNCPRIORITY, ShellExecuteW,
+    ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{PCWSTR, Result, w};
+use windows::core::{Interface, PCWSTR, Result, w};
 
+use crate::files::on_shell_thread;
 use crate::inject;
 
 /// Beyond this, a text is not kept.
@@ -657,16 +660,75 @@ pub(crate) fn shell_name(path: &str) -> Option<String> {
     name
 }
 
-/// Shows a file in Explorer; for an application of the Store, their list.
+/// Program that a shortcut opens. `None` if it is gone, or if the shortcut only
+/// names a file of the Windows installer.
+fn shortcut_target(path: &str) -> Option<String> {
+    let shortcut = wide(path);
+    let target = on_shell_thread(|| unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let file: IPersistFile = link.cast().ok()?;
+        file.Load(PCWSTR(shortcut.as_ptr()), STGM_READ).ok()?;
+        let mut target = [0u16; 1024];
+        link.GetPath(&mut target, std::ptr::null_mut(), SLGP_UNCPRIORITY.0 as u32)
+            .ok()?;
+        let length = target.iter().position(|&u| u == 0)?;
+        Some(String::from_utf16_lossy(&target[..length]))
+    })??;
+    let installer = target.to_lowercase().contains(r"\windows\installer\");
+    (!installer && std::path::Path::new(&target).exists()).then_some(target)
+}
+
+/// Shows a file in Explorer: for a shortcut, the program it opens; for an
+/// application of the Store, their list.
 pub fn reveal(path: &str) -> bool {
     if path.starts_with(APPS_FOLDER) {
         return shell(APPS_FOLDER, None);
     }
+    let target = path
+        .to_lowercase()
+        .ends_with(".lnk")
+        .then(|| shortcut_target(path))
+        .flatten();
+    let path = target.as_deref().unwrap_or(path);
     shell("explorer.exe", Some(&format!("/select,\"{path}\"")))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_shortcut_leads_to_its_program() {
+        use super::*;
+        let folder = std::env::temp_dir();
+        let path = |name: &str| {
+            let name = format!("lb-{}-{name}", std::process::id());
+            folder.join(name).to_str().unwrap().to_owned()
+        };
+        let make = |shortcut: &str, target: &str| {
+            let (shortcut, target) = (wide(shortcut), wide(target));
+            on_shell_thread(|| unsafe {
+                let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                link.SetPath(PCWSTR(target.as_ptr()))?;
+                let file: IPersistFile = link.cast()?;
+                file.Save(PCWSTR(shortcut.as_ptr()), true)
+            })
+            .unwrap()
+            .unwrap();
+        };
+        let (program, shortcut) = (path("program é.exe"), path("app.lnk"));
+        std::fs::write(&program, "").unwrap();
+        make(&shortcut, &program);
+        let found = shortcut_target(&shortcut);
+        std::fs::remove_file(&program).unwrap();
+        // Gone: the shortcut itself is shown.
+        let gone = shortcut_target(&shortcut);
+        std::fs::remove_file(&shortcut).unwrap();
+        let same = |a: &str, b: &str| {
+            std::path::Path::new(a).file_name() == std::path::Path::new(b).file_name()
+        };
+        assert!(found.is_some_and(|found| same(&found, &program)));
+        assert_eq!(gone, None);
+    }
+
     #[test]
     fn store_applications_have_a_name_an_address_and_an_icon() {
         let apps = super::store_apps();

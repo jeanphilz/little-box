@@ -17,6 +17,7 @@ version. It can be changed later on the status service.
 - Text expander (Windows): a new choice, "Offer it", shows the text in a small bubble next to the cursor instead of replacing the word by itself. Tab, Enter or a click writes it; Esc or typing on leaves the word as it is.
 - Launcher: a click on the cover of what is playing (Spotify, Apple Music, browsers…) shows it in large, alone with the title, the position and the buttons. The name of the application opens it.
 - Home: a "What's new" button after an update, gone once it has been read. The getting started tour has left Home for "About little-box" in the settings.
+- Launcher: the selected file, folder, application or window has a button that shows it in its folder, like `Shift+Enter`. For an application of the Start menu, the program itself is shown instead of its shortcut (#61).
 - Launcher (Windows): files are found on every internal drive, not only in the personal folders. The settings list the drives with a switch each, personal folders moved to another drive are followed, the room is shared between the drives, and an empty search points to this setting (#63).
 
 ### Fixes

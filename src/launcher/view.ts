@@ -104,6 +104,17 @@ export const HINTS: Record<Action["do"], Key> = {
   web: "launcher.keys.search",
 };
 
+/** File or program that a result can show in its folder; empty without one. */
+export function place({ action, app }: Suggestion) {
+  const path = action.do === "open" ? action.path : action.do === "window" ? (app ?? "") : "";
+  // Applications of the Microsoft Store have no folder to show.
+  return /^([a-z]:\\|\\\\|\/)/i.test(path) ? path : "";
+}
+
+function hintOf(row: Suggestion): Key {
+  return row.action.do === "window" && place(row) ? "launcher.keys.windowFolder" : HINTS[row.action.do];
+}
+
 function fromSystem(results: Results, scope: Scope, query: string): Suggestion[] {
   const rows: Suggestion[] = results.entries.map(({ kind, name, path, score }) => ({
     key: path,
@@ -213,7 +224,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     query.setAttribute("aria-activedescendant", line.id);
     pill.style.transform = `translateY(${selected * ROW}px)`;
     if (scroll) line.scrollIntoView({ block: "nearest" });
-    hint.textContent = armed === row.key ? t("launcher.confirm", row.title) : t(HINTS[row.action.do]);
+    hint.textContent = armed === row.key ? t("launcher.confirm", row.title) : t(hintOf(row));
     hint.classList.toggle("is-warning", armed === row.key);
   }
 
@@ -237,6 +248,20 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       const words = span("text");
       words.append(span("name"), span("detail"));
       line.append(words, span("kind"));
+      if (place(row)) {
+        // For the mouse; the keyboard has Shift+Enter, said with the row.
+        const show = document.createElement("button");
+        show.type = "button";
+        show.className = "show-place";
+        show.tabIndex = -1;
+        show.append(iconElement("folder"));
+        const label = t("disk.reveal");
+        show.title = label;
+        show.setAttribute("aria-label", label);
+        line.setAttribute("aria-description", label);
+        line.setAttribute("aria-keyshortcuts", "Shift+Enter");
+        line.append(show);
+      }
     }
     line.id = `found-${index}`;
     line.dataset.index = String(index);
@@ -394,6 +419,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       case "web":
         return call("launcher_web", { query: action.query });
       case "window":
+        if (other && place(row)) return call("launcher_open", { path: place(row), reveal: true });
         return call("launcher_window", { id: action.id });
       case "clip":
         return call("clip_paste", { id: action.id });
@@ -478,7 +504,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   list.addEventListener("click", (event) => {
     if (at(event) < 0) return;
     select(at(event));
-    run(event.shiftKey);
+    run(event.shiftKey || !!(event.target as Element).closest(".show-place"));
   });
   list.addEventListener("mousemove", (event) => {
     if (at(event) >= 0 && at(event) !== selected) select(at(event), false);

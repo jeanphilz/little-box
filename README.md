@@ -150,7 +150,7 @@ change, which unfolds with the results.
 | Action | Effect |
 |---|---|
 | `Enter` | Opens, or copies the result of a calculation |
-| `Shift+Enter` | The other action: shows the file in its folder, pastes the result |
+| `Shift+Enter` | The other action: shows the file, or the program of an application or of a window, in its folder (also the folder button of the row); pastes the result |
 | `Ctrl+1` to `Ctrl+9` | Picks a result by its place |
 | Moving the mouse, or `↓` on an empty bar | The home screen |
 | `Esc` | Closes |
