@@ -43,6 +43,9 @@ version. It can be changed later on the status service.
 - Linux/Hyprland: support Hyprland 0.57+ Lua dispatch syntax (`hyprctl eval` / `hl.dispatch`) alongside legacy hyprlang dispatch for popup positioning, resizing, focusing, and closing windows, and disable compositor titlebar decorations on frameless Launcher and Clipboard popups.
 - Text expander (Linux): serialize keystroke injection with atomic X11 XTest (and single-call `wtype` on Wayland) so continuous typing no longer interleaves with or erases surrounding text, and reconcile modifier state against live X11/evdev state so missed modifier releases after shortcuts never lock out expansion.
 - CLI (Linux): handle `--help`/`-h` and `--version`/`-V` before Tauri startup and single-instance forwarding so they immediately print output and exit `0`, honor `--show` on initial launch, and enforce single-instance locking with Unix domain socket argument forwarding on Linux sessions without D-Bus.
+- Linux: add `librsvg2-common` dependency, `Recommends` for runtime helpers (`xdotool`, `wtype`, `wl-clipboard`, `xclip`), and updated keyboard/text-expander description to `.deb` packaging metadata; avoid `gtk_window_set_titlebar()` warnings on Wayland Settings and Update windows.
+- Linux: resolve Launcher app icons using the configured GTK icon theme, `index.theme` inheritance (`Adwaita`, `AdwaitaLegacy`, `hicolor`), non-`apps` freedesktop contexts (`places`, `devices`, `legacy`, `scalable`, `symbolic`), and system fallback directories when `XDG_DATA_DIRS` is empty.
+- Settings: pause inactive/hidden module demo timers and CSS animations immediately with CSS containment to reduce WebKit CPU/repaint overhead, and clarify Windows vs Linux memory footprint in docs.
 
 ## 1.0.0
 

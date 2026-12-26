@@ -2267,6 +2267,7 @@ kbd {
   height: 112px;
   padding: 0 18px;
   overflow: hidden;
+  contain: layout style paint;
   font-size: 1rem;
   line-height: 1.4;
   background: var(--lb-bg-canvas);
@@ -2635,6 +2636,15 @@ kbd {
   50% {
     opacity: 0;
   }
+}
+
+/* Pages only: the scenes of the welcome fade in and out. */
+.view .demo.is-paused,
+.view .demo.is-paused *,
+.view[hidden],
+.view[hidden] * {
+  animation-play-state: paused;
+  transition: none;
 }
 
 /* Details that the demonstration cannot show. */

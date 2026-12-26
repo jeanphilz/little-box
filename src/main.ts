@@ -9,7 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import { installIcons } from "./icons";
 import { initAccents } from "./modules/accents";
 import { initCustomKeys } from "./modules/custom-keys";
-import { initDemos } from "./modules/demos";
+import { initDemos, syncDemos } from "./modules/demos";
 import { initDashboard } from "./modules/dashboard";
 import { initDisk } from "./modules/disk";
 import { initGeneral } from "./modules/general";
@@ -65,6 +65,7 @@ function open(module: string) {
   for (const view of document.querySelectorAll<HTMLElement>(".view")) {
     view.hidden = view.id !== id;
   }
+  syncDemos();
   for (const button of buttons) {
     if (!button.classList.contains("nav-item")) continue;
     const active = button.dataset.module === module;

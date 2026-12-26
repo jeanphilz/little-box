@@ -10,11 +10,13 @@ without their resource use.
 
 ## Why
 
-At rest, little-box fits in **less than 10 MB of private memory**, with no noticeable
-processor activity: no window or WebView is loaded until you open one. The first
-time the launcher opens, it builds an index that stays in memory (about 30 MB
-in total on the test machine). The one module that takes much more is "Disk space",
-as long as it holds a scan result.
+At rest on Windows, little-box fits in **less than 10 MB of private memory**, with no
+noticeable processor activity: no window or WebView is loaded until you open one. The
+first time the launcher opens, it builds an index that stays in memory (about 30 MB in
+total on the Windows test machine). The one module that takes much more is "Disk space",
+as long as it holds a scan result. On Linux, GTK and WebKitGTK have a higher baseline
+RSS (around 50 to 60 MB at rest before opening a window, and higher while a WebKitGTK
+window is open).
 
 ## The window
 
