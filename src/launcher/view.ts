@@ -349,7 +349,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     // A file that is somewhere else: where to add its place. Not while it may
     // still come.
     if (asked && text && (!scope || scope === "files") && !found.length && !results.indexing) {
-      best.push({ key: NOWHERE, plugin: "files", icon: "folder", title: t("launcher.nothing"), detail: t("launcher.nothingHint"), score: 0, action: { do: "page", page: "launcher" } });
+      best.push({ key: NOWHERE, plugin: "modules", icon: "general", title: t("launcher.nothing"), detail: t("launcher.nothingHint"), score: 0, action: { do: "page", page: "launcher" } });
     }
     element("indexing").hidden = !results.indexing;
     show(best);
