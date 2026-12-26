@@ -45,7 +45,7 @@ const ROW = 50;
 const FOOT = 38;
 const MAX_ROWS = 7;
 const MARGIN = 40;
-const TALLEST = 500;
+const TALLEST = 560;
 /** Longest animation of launcher.css, in milliseconds. */
 const FOLDING = 600;
 /** Move of the pointer that opens the home screen, in pixels of the screen: a

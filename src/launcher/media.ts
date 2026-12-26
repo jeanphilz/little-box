@@ -1,5 +1,5 @@
-// Bar of the home screen for the music or the video being played: its picture,
-// its title, the buttons and the position.
+// Card of the home screen for the music or the video being played: its picture in
+// large, its title, the position and the buttons.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -71,9 +71,9 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   picture.className = "media-picture";
   const title = document.createElement("strong");
   const artist = document.createElement("small");
-  const time = document.createElement("small");
-  time.className = "media-time";
-  time.dir = "ltr";
+  const at = document.createElement("small");
+  const length = document.createElement("small");
+  at.className = length.className = "media-time";
   const line = document.createElement("div");
   line.className = "media-line";
   // The program that plays, with its icon: opens it.
@@ -83,15 +83,12 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   const originIcon = document.createElement("span");
   const originName = document.createElement("span");
   origin.append(originIcon, originName);
-  line.append(origin, artist, time);
+  line.append(title, origin);
   const range = document.createElement("input");
   range.type = "range";
   range.min = "0";
   range.step = "1000";
   range.dir = "ltr";
-  const text = document.createElement("div");
-  text.className = "media-text";
-  text.append(title, line, range);
   title.dir = artist.dir = "auto";
   const previous = control("previous", () => send("previous"));
   const toggle = control("play", () => send("toggle"));
@@ -99,9 +96,15 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   const next = control("skip", () => send("next"));
   const controls = document.createElement("div");
   controls.className = "media-controls";
-  controls.dir = "ltr";
   controls.append(previous, toggle, next);
-  bar.append(picture, text, controls);
+  const foot = document.createElement("div");
+  foot.className = "media-foot";
+  foot.dir = "ltr";
+  foot.append(at, controls, length);
+  const text = document.createElement("div");
+  text.className = "media-text";
+  text.append(line, artist, range, foot);
+  bar.append(picture, text);
 
   function open() {
     if (!now) return;
@@ -124,10 +127,11 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   }
 
   const showTime = () => {
-    const at = Number(range.value);
-    const length = Number(range.max);
-    range.style.setProperty("--at", `${length ? (at / length) * 100 : 0}%`);
-    time.textContent = length ? `${clock(at)} / ${clock(length)}` : "";
+    const now = Number(range.value);
+    const all = Number(range.max);
+    range.style.setProperty("--at", `${all ? (now / all) * 100 : 0}%`);
+    at.textContent = all ? clock(now) : "";
+    length.textContent = all ? clock(all) : "";
   };
   range.addEventListener("input", () => {
     held = true;
