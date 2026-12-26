@@ -579,14 +579,57 @@ input[type="file"] {
 }
 
 #terms {
+  width: min(36rem, calc(100vw - 32px));
   max-width: 36rem;
-  padding: 1.5rem;
+  max-height: min(34rem, calc(100vh - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+
+#terms[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.terms-header {
+  flex: none;
+  padding: 1.5rem 1.5rem 0.9rem;
+  background: var(--lb-bg-surface);
+  border-bottom: var(--lb-stroke-width) solid var(--lb-line-soft);
+}
+
+.terms-header h2 {
+  margin: 0 0 6px;
+}
+
+.terms-header .hint {
+  margin: 0;
 }
 
 #terms-text {
-  max-height: 16rem;
-  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1rem 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  background: var(--lb-bg-surface);
+}
+
+#terms-text:focus-visible {
+  outline-offset: -2px;
+}
+
+.terms-footer {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 0;
+  padding: 1rem 1.5rem;
+  background: var(--lb-bg-rail);
+  border-top: var(--lb-stroke-width) solid var(--lb-line-soft);
 }
 
 .confirm {
@@ -1040,11 +1083,14 @@ input[type="file"] {
 .keyboard-box {
   container-type: inline-size;
   margin: 14px 0;
+  overflow-x: auto;
 }
 
 .keyboard {
-  --u: calc(100cqw / var(--columns));
+  --u: max(30px, calc(100cqw / var(--columns)));
+  --gap: clamp(2px, calc(var(--u) * 0.08), 4px);
   position: relative;
+  width: calc(var(--columns) * var(--u));
   height: calc(var(--u) * var(--rows));
 }
 
@@ -1052,9 +1098,24 @@ input[type="file"] {
   position: absolute;
   left: calc(var(--x) * var(--u));
   top: calc(var(--y) * var(--u));
-  width: calc(var(--w) * var(--u) - 4px);
-  height: calc(var(--h) * var(--u) - 4px);
-  font-size: calc(var(--u) * 0.3);
+  width: calc(var(--w) * var(--u) - var(--gap));
+  height: calc(var(--h) * var(--u) - var(--gap));
+  padding: 0 2px;
+  border-radius: clamp(5px, calc(var(--u) * 0.16), 7px);
+  font-size: clamp(8.5px, calc(var(--u) * 0.28), 14px);
+  line-height: 1.1;
+}
+
+.keyboard .keycap.is-compact {
+  padding: 0 1px;
+  font-size: clamp(7px, calc(var(--u) * 0.21), 11.5px);
+  letter-spacing: -0.03em;
+}
+
+.keyboard .keycap > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Three states, told apart by more than a tint: paper (never pressed), accent
@@ -1097,6 +1158,13 @@ input[type="file"] {
   height: 9px;
   background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.keyboard .keycap.is-tested::after {
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  width: clamp(6px, calc(var(--u) * 0.18), 9px);
+  height: clamp(6px, calc(var(--u) * 0.18), 9px);
 }
 
 .keycap.is-pressed,
@@ -1182,7 +1250,7 @@ input[type="file"] {
 
 .keyboard button.keycap {
   flex-direction: column;
-  padding: 0;
+  padding-block: 0;
   line-height: 1.1;
   cursor: pointer;
 }
@@ -1199,7 +1267,7 @@ input[type="file"] {
 .keycap small {
   max-width: 100%;
   overflow: hidden;
-  font-size: 0.9em;
+  font-size: 0.8em;
   font-weight: 700;
   text-overflow: ellipsis;
 }
@@ -1921,17 +1989,6 @@ i.family {
     flex-basis: 100%;
   }
 
-  /* The keyboard keeps readable keys and scrolls. */
-  .keyboard-box {
-    overflow-x: auto;
-    container-type: normal;
-  }
-
-  .keyboard {
-    --u: 28px;
-    width: calc(var(--columns) * var(--u));
-  }
-
   .disk-row {
     grid-template-columns: 22px minmax(0, 1fr) auto;
   }
@@ -2026,6 +2083,14 @@ i.family {
   .confirm,
   #terms {
     border: 1px solid CanvasText;
+  }
+
+  .terms-header {
+    border-bottom-color: CanvasText;
+  }
+
+  .terms-footer {
+    border-top-color: CanvasText;
   }
 
   .lb-btn-solid,

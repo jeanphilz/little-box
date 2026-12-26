@@ -1180,14 +1180,16 @@
       </div>
     </dialog>
 
-    <dialog id="terms">
-      <h2 data-i18n="status.termsTitle"></h2>
-      <p class="hint" data-i18n="status.termsHint"></p>
-      <div id="terms-text"></div>
-      <p class="actions">
+    <dialog id="terms" aria-labelledby="terms-title">
+      <div class="terms-header">
+        <h2 id="terms-title" data-i18n="status.termsTitle"></h2>
+        <p class="hint" data-i18n="status.termsHint"></p>
+      </div>
+      <div id="terms-text" tabindex="0"></div>
+      <div class="terms-footer actions">
         <button type="button" id="terms-accept" class="lb-btn lb-btn-solid" data-i18n="status.accept"></button>
         <button type="button" id="terms-decline" class="lb-btn" data-i18n="status.decline"></button>
-      </p>
+      </div>
     </dialog>
   </body>
 </html>

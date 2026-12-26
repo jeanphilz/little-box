@@ -36,6 +36,8 @@ version. It can be changed later on the status service.
 - On Windows, the launcher and the clipboard history no longer open without the keyboard over the quick settings, the notification centre or the Start menu: the panel is closed first (#48).
 - Accents (Linux): return valid BCP-47 language tags from Linux keyboard layout discovery, safely fall back in the custom-keys layout picker so `Intl.DisplayNames` never throws `RangeError`, report layout loading errors accurately, and clear page-scoped errors when navigating away.
 - Accents (Linux): accept Linux XKB keyboard layout IDs alongside Windows hex HKLs in config sanitization and match layout rules case-insensitively so per-layout custom characters are preserved and applied.
+- Keyboard: responsive keycap typography and a compact return glyph on vertical Numpad Enter prevent label clipping at the default 1060x720 window size and in narrow containers across Remapping, Keyboard test, and Accents.
+- Terms of use: separated the scrollable terms body from a dedicated non-overlapping action footer bar in light and dark themes.
 
 ## 1.0.0
 
