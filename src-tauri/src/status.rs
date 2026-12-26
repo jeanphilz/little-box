@@ -383,19 +383,52 @@ fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
         .build()
 }
 
+const MAX_NOTE_LINE_BYTES: usize = 600;
+const ELLIPSIS: &str = "…";
+
 fn clip(value: String, max: usize) -> String {
-    let mut end = max.min(value.len());
+    if value.len() <= max {
+        return value;
+    }
+    let ellipsis_len = ELLIPSIS.len();
+    if max < ellipsis_len {
+        let mut end = max;
+        while !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        return value[..end].to_string();
+    }
+
+    let mut end = max - ellipsis_len;
     while !value.is_char_boundary(end) {
         end -= 1;
     }
-    value[..end].to_string()
+    let prefix = &value[..end];
+    let at_word_boundary = value[end..].chars().next().is_some_and(char::is_whitespace);
+    let cut = if at_word_boundary {
+        prefix.trim_end()
+    } else if let Some(ws) = prefix.rfind(char::is_whitespace) {
+        let before = prefix[..ws].trim_end();
+        if before.is_empty() {
+            prefix.trim_end()
+        } else {
+            before
+        }
+    } else {
+        prefix
+    };
+
+    let mut out = String::with_capacity(cut.len() + ellipsis_len);
+    out.push_str(cut);
+    out.push_str(ELLIPSIS);
+    out
 }
 
 fn clip_lines(lines: Vec<String>) -> Vec<String> {
     lines
         .into_iter()
         .take(40)
-        .map(|line| clip(line, 300))
+        .map(|line| clip(line, MAX_NOTE_LINE_BYTES))
         .collect()
 }
 
@@ -786,5 +819,96 @@ mod tests {
     fn endpoint_uses_the_same_origin() {
         let conf = include_str!("../tauri.conf.json");
         assert!(conf.contains(ORIGIN));
+    }
+
+    #[test]
+    fn clip_preserves_short_strings_and_cuts_at_word_boundaries_utf8_safely() {
+        assert_eq!(clip("hello world".into(), 50), "hello world");
+        assert_eq!(clip("hello world".into(), 11), "hello world");
+
+        // Exact word boundary right before whitespace keeps the full word.
+        let exact = clip("hello world again".into(), 14);
+        assert_eq!(exact, "hello world…");
+        assert!(exact.len() <= 14);
+
+        // Mid-word cut backs up to the previous word boundary instead of splitting a word.
+        let mid = clip("hello wonderful world".into(), 14);
+        assert_eq!(mid, "hello…");
+        assert!(mid.len() <= 14);
+
+        // Single unbroken word falls back cleanly within the byte budget.
+        let single = clip("supercalifragilistic".into(), 10);
+        assert_eq!(single, "superca…");
+        assert!(single.len() <= 10);
+
+        // Multi-byte UTF-8 characters (French, Arabic, emoji) never split mid-codepoint or mid-word.
+        let utf8 = clip("café crème brûlée".into(), 14);
+        assert_eq!(utf8, "café…");
+        assert!(utf8.len() <= 14);
+
+        let arabic = clip("مرحبا بالعالم الجميل".into(), 20);
+        assert!(arabic.ends_with('…'));
+        assert!(arabic.len() <= 20);
+        assert!(!arabic.trim_end_matches('…').ends_with(' '));
+
+        // Tiny limits never panic and always respect max bytes.
+        for max in 0..=4 {
+            let clipped = clip("ééé world".into(), max);
+            assert!(clipped.len() <= max);
+        }
+    }
+
+    fn changelog_section<'a>(changelog: &'a str, version: &str) -> Option<Vec<&'a str>> {
+        let heading = format!("## {version}");
+        let mut lines = changelog.lines();
+        lines.find(|line| line.trim() == heading)?;
+        Some(lines.take_while(|line| !line.starts_with("## ")).collect())
+    }
+
+    fn assert_changelog_1_0_0_metadata_and_notes(changelog: &str) {
+        let section =
+            changelog_section(changelog, "1.0.0").expect("CHANGELOG.md should contain ## 1.0.0");
+
+        assert!(
+            section.iter().any(|line| line.contains(r#"beta="false""#)),
+            "1.0.0 status metadata must set beta=\"false\""
+        );
+        assert!(
+            !section.iter().any(|line| line.contains(r#"beta="true""#)),
+            "1.0.0 status metadata must not be marked beta=\"true\""
+        );
+
+        let bullets: Vec<String> = section
+            .iter()
+            .filter_map(|line| line.strip_prefix("- ").map(str::trim))
+            .filter(|line| !line.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        assert!(!bullets.is_empty());
+
+        let clipped = clip_lines(bullets.clone());
+        assert_eq!(clipped, bullets);
+        assert!(
+            clipped
+                .iter()
+                .any(|line| line.starts_with("Launcher: 15 plugins")
+                    && line.ends_with("`?` lists them.")),
+            "1.0.0 Launcher plugins feature note must not be truncated"
+        );
+    }
+
+    #[test]
+    fn changelog_1_0_0_is_not_beta_and_feature_notes_are_not_truncated() {
+        let changelog = include_str!("../../CHANGELOG.md");
+        assert_changelog_1_0_0_metadata_and_notes(changelog);
+
+        let lf = changelog.replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(
+            changelog_section(&lf, "1.0.0"),
+            changelog_section(&crlf, "1.0.0")
+        );
+        assert_changelog_1_0_0_metadata_and_notes(&lf);
+        assert_changelog_1_0_0_metadata_and_notes(&crlf);
     }
 }
