@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { appPicker } from "../app-picker";
-import { t, type Key } from "../i18n";
+import { joinColon, t, type Key } from "../i18n";
 import { iconElement } from "../icons";
 import { showAppIcon } from "../launcher/app-icons";
 import { element, renderers, save, showError, state } from "../state";
@@ -97,7 +97,7 @@ export function initMemory() {
       cancelled: "memory.cancelled",
     };
     const key = known[String(error)];
-    return key ? t(key) : `${t("error.memory")} : ${error}`;
+    return key ? t(key) : joinColon(t("error.memory"), String(error));
   }
 
   async function read() {

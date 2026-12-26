@@ -1,7 +1,7 @@
 // Home: under each tile, the module's switch and what there is to know about it
 // (shortcut, duration, chosen sound…).
 
-import { soundName, t, type Key } from "../i18n";
+import { joinColon, soundName, t, type Key } from "../i18n";
 import { keyLabel, loadChars } from "../keyboard-layout";
 import { renderers, save, showError, state } from "../state";
 
@@ -117,7 +117,7 @@ export function initDashboard() {
       box.classList.toggle("is-off", !enabled);
       if (toggle) {
         toggle.checked = enabled;
-        toggle.title = `${t("tool.enabled")} : ${t(card.title)}`;
+        toggle.title = joinColon(t("tool.enabled"), t(card.title));
         toggle.setAttribute("aria-label", toggle.title);
       }
       const refused = enabled && state.refused.includes(name);

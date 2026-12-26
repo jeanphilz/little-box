@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { setPlatform, soundName, t, tableName, translate } from "./i18n";
+import { joinColon, setPlatform, soundName, t, tableName, translate } from "./i18n";
 
 describe("i18n", () => {
   beforeEach(() => {
@@ -65,5 +65,17 @@ describe("i18n", () => {
     expect(tableName("ext")).toBe("Extended Latin (like macOS)");
     expect(tableName("nordic")).toBe("Nordic languages");
     expect(tableName("fr")).toBe("French");
+  });
+
+  it("uses locale-appropriate colon spacing and localized launcher search hint", () => {
+    translate("en");
+    expect(joinColon("Keys tested", "0 / 104")).toBe("Keys tested: 0 / 104");
+    expect(t("keytest.tested")).toBe("Keys tested:");
+    expect(t("launcher.keys.search")).toBe("Enter search");
+
+    translate("fr");
+    expect(joinColon("Touches testées", "0 / 104")).toBe("Touches testées : 0 / 104");
+    expect(t("keytest.tested")).toBe("Touches testées :");
+    expect(t("launcher.keys.search")).toBe("Entrée chercher");
   });
 });

@@ -46,6 +46,12 @@ version. It can be changed later on the status service.
 - Linux: add `librsvg2-common` dependency, `Recommends` for runtime helpers (`xdotool`, `wtype`, `wl-clipboard`, `xclip`), and updated keyboard/text-expander description to `.deb` packaging metadata; avoid `gtk_window_set_titlebar()` warnings on Wayland Settings and Update windows.
 - Linux: resolve Launcher app icons using the configured GTK icon theme, `index.theme` inheritance (`Adwaita`, `AdwaitaLegacy`, `hicolor`), non-`apps` freedesktop contexts (`places`, `devices`, `legacy`, `scalable`, `symbolic`), and system fallback directories when `XDG_DATA_DIRS` is empty.
 - Settings: pause inactive/hidden module demo timers and CSS animations immediately with CSS containment to reduce WebKit CPU/repaint overhead, and clarify Windows vs Linux memory footprint in docs.
+- Linux/Memory: hid the unsupported-Wayland warning banner on Hyprland and Sway where window closing and foreground detection work.
+- Linux/Popup: added a subtle 1px edge border on non-glass Launcher and Clipboard windows so light popups stay legible over white windows on non-composited X11.
+- Launcher: web search rows now show "Enter search" in the footer, heart emoji rows keep "heart" in their titles, and abbreviations show expanded placeholder previews in results.
+- UI/i18n: fixed French colon spacing (" : ") appearing in English UI labels and error messages while preserving French typography.
+- Linux/Session: sign-out now terminates only the active session (`XDG_SESSION_ID`) instead of all sessions of `$USER`, and session commands report actual command exit status.
+- Linux/Media: MPRIS now retries connecting to the session D-Bus if unavailable on first call, and refreshes cached `.desktop` entries with a bounded TTL.
 
 ## 1.0.0
 

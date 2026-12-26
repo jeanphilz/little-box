@@ -249,7 +249,12 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
       const score = match(query, name, words);
       // Whole words only among the other results: ":" searches for real.
       if (score === undefined) return [];
-      return [{ key: `emoji:${sign}`, icon: "emoji", sign, title: name, detail: words.split(" ").filter((word) => word !== name).join(" · "), score, action: { do: "paste", text: sign } }];
+      const nameWords = new Set(name.split(" "));
+      const detail = words
+        .split(" ")
+        .filter((word) => !nameWords.has(word))
+        .join(" · ");
+      return [{ key: `emoji:${sign}`, icon: "emoji", sign, title: name, detail, score, action: { do: "paste", text: sign } }];
     });
   },
 

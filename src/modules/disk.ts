@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { t, type Key } from "../i18n";
+import { joinColon, t, type Key } from "../i18n";
 import { element, renderers, showError, state } from "../state";
 
 interface Places {
@@ -450,7 +450,7 @@ export function initDisk() {
       };
       if (error !== "cancelled") {
         const key = known[String(error)];
-        message(key ? t(key) : `${t("error.disk")} : ${error}`);
+        message(key ? t(key) : joinColon(t("error.disk"), String(error)));
       }
     } finally {
       busy = false;
@@ -479,7 +479,7 @@ export function initDisk() {
     } catch (error) {
       if (ticket !== asked) return;
       stage("start");
-      message(`${t("error.disk")} : ${error}`);
+      message(joinColon(t("error.disk"), String(error)));
     }
   }
 

@@ -38,12 +38,12 @@ const LIST = `
 👀 eyes yeux ojos olhos look
 🧠 brain cerveau cerebro
 ❤️ heart coeur corazon coracao love amour amor
-💔 broken coeur roto partido heart
-💙 blue bleu azul heart coeur
-💚 green vert verde heart coeur
-💛 yellow jaune amarillo amarelo heart coeur
-💜 purple violet morado roxo heart coeur
-🖤 black noir negro preto heart coeur
+💔 broken_heart coeur roto partido
+💙 blue_heart bleu azul coeur
+💚 green_heart vert verde coeur
+💛 yellow_heart jaune amarillo amarelo coeur
+💜 purple_heart violet morado roxo coeur
+🖤 black_heart noir negro preto coeur
 ✨ sparkles etincelles brillo brilho magic
 ⭐ star etoile estrella estrela favorite favori
 🔥 fire feu fuego fogo hot
@@ -165,8 +165,10 @@ export function emoji() {
   signs ??= LIST.trim()
     .split("\n")
     .map((entry) => {
-      const [sign, ...words] = entry.split(" ");
-      return { sign, name: words[0], words: words.join(" ") };
+      const [sign, rawName, ...rest] = entry.split(" ");
+      const name = rawName.replaceAll("_", " ");
+      const words = [name, ...rest].join(" ");
+      return { sign, name, words };
     });
   return signs;
 }
