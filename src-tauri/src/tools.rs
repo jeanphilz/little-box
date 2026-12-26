@@ -21,7 +21,7 @@ use tauri::{
 use crate::desktop::{self, Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut};
 use crate::gate;
 use crate::habits::Habits;
-use crate::index::{AppEntry, Found, Index};
+use crate::index::{AppEntry, Found, Index, Sources};
 use crate::pins;
 use crate::settings::AppState;
 
@@ -336,10 +336,69 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
     });
 }
 
+/// Drive in the settings of the launcher.
+#[derive(Serialize)]
+pub struct SearchPlace {
+    path: String,
+    label: String,
+    internal: bool,
+    on: bool,
+}
+
+#[cfg(windows)]
+fn search_places(launcher: &lb_core::config::LauncherConfig) -> Vec<SearchPlace> {
+    let system = std::env::var("SystemDrive").unwrap_or_default() + "\\";
+    desktop::places()
+        .into_iter()
+        .map(|place| SearchPlace {
+            on: launcher.searches_drive(
+                &place.path,
+                place.internal,
+                place.path.eq_ignore_ascii_case(&system),
+            ),
+            path: place.path,
+            label: place.label,
+            internal: place.internal,
+        })
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn search_places(_launcher: &lb_core::config::LauncherConfig) -> Vec<SearchPlace> {
+    Vec::new()
+}
+
+#[derive(Serialize)]
+pub struct SearchPlaces {
+    drives: Vec<SearchPlace>,
+    /// There are too many files: some cannot be found.
+    full: bool,
+}
+
+/// What the launcher searches, for its settings.
+#[tauri::command]
+pub async fn launcher_drives(app: AppHandle) -> SearchPlaces {
+    SearchPlaces {
+        drives: search_places(&app.state::<AppState>().config().launcher),
+        full: app.state::<Tools>().index.is_full(),
+    }
+}
+
 fn refresh_index(app: &AppHandle, tools: &Tools) {
-    let folders = app.state::<AppState>().config().launcher.folders;
+    let launcher = app.state::<AppState>().config().launcher;
+    let mut drives = search_places(&launcher);
+    // One that is slow to answer comes after the others.
+    drives.sort_by_key(|place| !place.internal);
+    let sources = Sources {
+        drives: drives
+            .into_iter()
+            .filter(|place| place.on)
+            .map(|place| place.path)
+            .collect(),
+        folders: launcher.folders,
+    };
     let handle = app.clone();
-    tools.index.refresh(&folders, move || {
+    tools.index.refresh(sources, move || {
         let _ = handle.emit_to(LAUNCHER, "index-ready", ());
     });
 }

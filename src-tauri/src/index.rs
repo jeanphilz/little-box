@@ -1,9 +1,10 @@
 //! Launcher index: installed applications and files from the chosen folders. It
 //! is built in the background when the launcher first opens, then refreshed when
-//! it gets old.
+//! it gets old. The room is shared between the drives, so that a large one leaves
+//! some to the others.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -14,13 +15,31 @@ use serde::Serialize;
 const MAX_ENTRIES: usize = 150_000;
 const MAX_DEPTH: usize = 10;
 const REFRESH_AFTER: Duration = Duration::from_secs(300);
-const SKIPPED: [&str; 5] = [
-    "node_modules",
-    "target",
-    "AppData",
-    "__pycache__",
+const SKIPPED: [&str; 4] = ["node_modules", "target", "AppData", "__pycache__"];
+/// Folders of the system, at the root of a drive.
+const SYSTEM: [&str; 12] = [
     "$RECYCLE.BIN",
+    "$WinREAgent",
+    "Config.Msi",
+    "Documents and Settings",
+    "MSOCache",
+    "PerfLogs",
+    "Program Files",
+    "Program Files (x86)",
+    "ProgramData",
+    "Recovery",
+    "System Volume Information",
+    "Windows",
 ];
+
+/// Where the files are searched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sources {
+    /// Folders chosen by the user; empty: the personal folders.
+    pub folders: Vec<String>,
+    /// Whole drives, the internal ones first.
+    pub drives: Vec<String>,
+}
 
 /// An application, a folder or a file. Kept small: there are many of them.
 #[derive(Debug, Clone)]
@@ -63,7 +82,9 @@ struct State {
     entries: Arc<Vec<Entry>>,
     built: Option<Instant>,
     building: bool,
-    folders: Vec<String>,
+    sources: Sources,
+    /// Some files were left out: there are too many.
+    full: bool,
     /// Icons already read, by application path (`None`: it has none).
     icons: HashMap<String, Option<Arc<Vec<u8>>>>,
     /// Programs of the open windows: their icon can be read too.
@@ -84,18 +105,17 @@ impl Index {
     /// folders have changed. The old one stays usable meanwhile; the first time,
     /// the applications can be searched before the files are read. `on_ready` is
     /// called at each of these steps.
-    pub fn refresh(&self, folders: &[String], on_ready: impl Fn() + Send + 'static) {
+    pub fn refresh(&self, sources: Sources, on_ready: impl Fn() + Send + 'static) {
         {
             let mut state = self.lock();
             let fresh = state.built.is_some_and(|at| at.elapsed() < REFRESH_AFTER);
-            if state.building || (fresh && state.folders == folders) {
+            if state.building || (fresh && state.sources == sources) {
                 return;
             }
             state.building = true;
-            state.folders = folders.to_vec();
+            state.sources = sources.clone();
         }
         let index = self.clone();
-        let folders = folders.to_vec();
         std::thread::spawn(move || {
             let first = index.lock().entries.is_empty();
             let publish = |entries: &Vec<Entry>| {
@@ -108,11 +128,12 @@ impl Index {
             publish(&entries);
             add_store_apps(&mut entries);
             publish(&entries);
-            add_files(&folders, &mut entries);
+            let full = add_files(&sources, MAX_ENTRIES, &mut entries);
             entries.shrink_to_fit();
             {
                 let mut state = index.lock();
                 state.entries = Arc::new(entries);
+                state.full = full;
                 state.built = Some(Instant::now());
                 state.building = false;
             }
@@ -122,6 +143,11 @@ impl Index {
 
     pub fn is_building(&self) -> bool {
         self.lock().building
+    }
+
+    /// The limit was reached: some files cannot be found.
+    pub fn is_full(&self) -> bool {
+        self.lock().full
     }
 
     /// Accepts to read the icon of these programs.
@@ -253,7 +279,7 @@ fn applications(entries: &mut Vec<Entry>) {
     .into_iter()
     .flatten()
     {
-        walk(&menu, 0, true, entries);
+        walk_menu(&menu, 0, entries);
     }
 }
 
@@ -275,17 +301,7 @@ fn add_store_apps(_entries: &mut Vec<Entry>) {}
 /// User folders browsed when none is chosen.
 #[cfg(windows)]
 fn default_folders() -> Vec<PathBuf> {
-    [
-        "Desktop",
-        "Documents",
-        "Downloads",
-        "Pictures",
-        "Music",
-        "Videos",
-    ]
-    .iter()
-    .filter_map(|name| env_path("USERPROFILE", name))
-    .collect()
+    crate::desktop::user_folders()
 }
 
 /// Applications offered by the desktop menu.
@@ -320,46 +336,131 @@ fn tidy(entries: &mut Vec<Entry>) {
     entries.dedup_by(|a, b| a.folded() == b.folded());
 }
 
-fn add_files(folders: &[String], entries: &mut Vec<Entry>) {
-    let roots: Vec<PathBuf> = if folders.is_empty() {
-        default_folders()
+/// Name to compare two folders.
+fn same(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let text = text.trim_end_matches(std::path::MAIN_SEPARATOR);
+    if cfg!(windows) {
+        text.to_lowercase()
     } else {
-        folders.iter().map(|f| PathBuf::from(f.trim())).collect()
-    };
-    for root in roots {
-        walk(&root, 0, false, entries);
+        text.into()
     }
 }
 
-fn walk(folder: &Path, depth: usize, apps: bool, entries: &mut Vec<Entry>) {
+/// Folders still to read of one source, the closest to its root first: if the
+/// room runs out, the deepest files are the ones left out.
+struct Walk {
+    pending: VecDeque<(PathBuf, usize)>,
+    drive: bool,
+}
+
+impl Walk {
+    fn new(roots: Vec<PathBuf>, drive: bool) -> Self {
+        Self {
+            pending: roots.into_iter().map(|root| (root, 0)).collect(),
+            drive,
+        }
+    }
+
+    /// Adds up to `room` entries; whole folders only, so that none is read twice.
+    fn advance(&mut self, room: usize, roots: &HashSet<String>, entries: &mut Vec<Entry>) {
+        let end = entries.len() + room;
+        while entries.len() < end
+            && let Some((folder, depth)) = self.pending.pop_front()
+        {
+            self.read(&folder, depth, roots, entries);
+        }
+    }
+
+    fn read(
+        &mut self,
+        folder: &Path,
+        depth: usize,
+        roots: &HashSet<String>,
+        entries: &mut Vec<Entry>,
+    ) {
+        let Ok(listing) = std::fs::read_dir(folder) else {
+            return;
+        };
+        for item in listing.flatten() {
+            let Ok(kind) = item.file_type() else { continue };
+            let name = item.file_name().to_string_lossy().into_owned();
+            // Symbolic links could loop.
+            if kind.is_symlink() || name.starts_with('.') || name == "desktop.ini" {
+                continue;
+            }
+            let path = item.path();
+            if !kind.is_dir() {
+                entries.push(entry("file", &name, &path));
+                continue;
+            }
+            let is = |list: &[&str]| list.iter().any(|skip| name.eq_ignore_ascii_case(skip));
+            if is(&SKIPPED) || (self.drive && depth == 0 && is(&SYSTEM)) {
+                continue;
+            }
+            entries.push(entry("folder", &name, &path));
+            // A source inside another one is read once, on its own.
+            if depth < MAX_DEPTH && !roots.contains(&same(&path)) {
+                self.pending.push_back((path, depth + 1));
+            }
+        }
+    }
+}
+
+/// Reads the files of every source, `limit` entries at most. True if some were
+/// left out.
+fn add_files(sources: &Sources, limit: usize, entries: &mut Vec<Entry>) -> bool {
+    // "D:/Work" and "D:\\Work" are the same folder.
+    let clean = |path: &str| Path::new(path.trim()).components().collect::<PathBuf>();
+    let mut folders: Vec<PathBuf> = if sources.folders.is_empty() {
+        default_folders()
+    } else {
+        sources.folders.iter().map(|folder| clean(folder)).collect()
+    };
+    let drives: Vec<PathBuf> = sources.drives.iter().map(|drive| clean(drive)).collect();
+    let mut roots = HashSet::new();
+    folders.retain(|folder| roots.insert(same(folder)));
+    let drives: Vec<_> = drives
+        .into_iter()
+        .filter(|drive| roots.insert(same(drive)))
+        .collect();
+
+    let mut walks = vec![Walk::new(folders, false)];
+    walks.extend(drives.into_iter().map(|drive| Walk::new(vec![drive], true)));
+    // Equal shares, then what some did not need goes to the others.
+    loop {
+        walks.retain(|walk| !walk.pending.is_empty());
+        let room = limit.saturating_sub(entries.len());
+        if walks.is_empty() || room == 0 {
+            entries.truncate(limit);
+            return !walks.is_empty();
+        }
+        let share = room.div_ceil(walks.len());
+        for walk in &mut walks {
+            let room = limit.saturating_sub(entries.len());
+            walk.advance(share.min(room), &roots, entries);
+        }
+    }
+}
+
+/// Shortcuts of the Start menu.
+#[cfg(windows)]
+fn walk_menu(folder: &Path, depth: usize, entries: &mut Vec<Entry>) {
     let Ok(listing) = std::fs::read_dir(folder) else {
         return;
     };
     for item in listing.flatten() {
-        if entries.len() >= MAX_ENTRIES {
-            return;
-        }
         let Ok(kind) = item.file_type() else { continue };
-        let name = item.file_name().to_string_lossy().into_owned();
-        // Symbolic links could loop.
-        if kind.is_symlink() || name.starts_with('.') || name == "desktop.ini" {
+        if kind.is_symlink() {
             continue;
         }
+        let name = item.file_name().to_string_lossy().into_owned();
         let path = item.path();
         if kind.is_dir() {
-            if SKIPPED.iter().any(|skip| name.eq_ignore_ascii_case(skip)) {
-                continue;
-            }
-            if !apps {
-                entries.push(entry("folder", &name, &path));
-            }
             if depth < MAX_DEPTH {
-                walk(&path, depth + 1, apps, entries);
+                walk_menu(&path, depth + 1, entries);
             }
-        } else if !apps {
-            entries.push(entry("file", &name, &path));
         } else if let Some(title) = name
-            // Windows Start menu.
             .strip_suffix(".lnk")
             .or_else(|| name.strip_suffix(".url"))
             && !title.to_lowercase().contains("uninstall")
@@ -382,7 +483,11 @@ mod tests {
 
         let index = Index::default();
         let (done, ready) = std::sync::mpsc::channel();
-        index.refresh(&[root.to_string_lossy().into_owned()], move || {
+        let sources = Sources {
+            folders: vec![root.to_string_lossy().into_owned()],
+            drives: Vec::new(),
+        };
+        index.refresh(sources, move || {
             done.send(()).unwrap();
         });
         // Applications first, then the files.
@@ -393,6 +498,45 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].kind, "file");
+    }
+
+    #[test]
+    fn a_large_drive_leaves_room_for_the_others() {
+        let root = std::env::temp_dir().join(format!("lb-share-{}", std::process::id()));
+        let files = |folder: &str, count: usize| {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+            for n in 0..count {
+                std::fs::write(root.join(folder).join(format!("{n}.txt")), "").unwrap();
+            }
+        };
+        for n in 0..20 {
+            files(&format!("large/{n}"), 10);
+        }
+        files("small", 5);
+        files("small/Windows", 5);
+        files("small/moved", 3);
+        let path = |name: &str| root.join(name).to_string_lossy().into_owned();
+        let sources = Sources {
+            folders: vec![path("small/moved")],
+            drives: vec![path("large"), path("small")],
+        };
+        let read = |limit| {
+            let mut entries = Vec::new();
+            let full = add_files(&sources, limit, &mut entries);
+            let of = |name: &str| {
+                let start = root.join(name);
+                entries
+                    .iter()
+                    .filter(|e| Path::new(&*e.path).starts_with(&start))
+                    .count()
+            };
+            (full, entries.len(), of("large"), of("small"))
+        };
+        let (short, all) = (read(60), read(1_000));
+        std::fs::remove_dir_all(&root).unwrap();
+        // 5 files, the folder moved there and its 3 files, once; not "Windows".
+        assert_eq!(all, (false, 229, 220, 9));
+        assert_eq!(short, (true, 60, 51, 9));
     }
 
     #[test]

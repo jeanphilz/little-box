@@ -54,6 +54,9 @@ const MOVE = 24;
 /** Rest after the last letter before the whole computer is searched. */
 const PAUSE = 120;
 
+/** Row shown when nothing is found. */
+const NOWHERE = "nowhere";
+
 function span(className: string, content = "") {
   const node = document.createElement("span");
   node.className = className;
@@ -273,6 +276,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     const more = fromSystem({ ...NOTHING, entries }, null, "").filter(({ key }) => !known.has(key));
     if (!more.length) return;
     const key = chosen ? rows[selected]?.key : "";
+    rows = rows.filter((row) => row.key !== NOWHERE);
     const web = rows.findIndex((row) => row.plugin === "web");
     const at = web < 0 ? rows.length : web;
     rows = [...rows.slice(0, at), ...more, ...rows.slice(at)];
@@ -316,6 +320,11 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       const engine = engineInfo(context.config.launcher);
       const detail = `${engine.name} · ${engine.host}`;
       best.push({ key: "web", plugin: "web", icon: "globe", title: t("launcher.web", text), detail, score: 0, action: { do: "web", query: text } });
+    }
+    // A file that is somewhere else: where to add its place. Not while it may
+    // still come.
+    if (asked && text && (!scope || scope === "files") && !found.length && !results.indexing) {
+      best.push({ key: NOWHERE, plugin: "files", icon: "folder", title: t("launcher.nothing"), detail: t("launcher.nothingHint"), score: 0, action: { do: "page", page: "launcher" } });
     }
     element("indexing").hidden = !results.indexing;
     show(best);

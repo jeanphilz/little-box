@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::snippets::{Snippet, Trigger};
 
-pub const CONFIG_VERSION: u32 = 1;
+/// 2: the accents work in the search of the Start menu, which was excluded.
+pub const CONFIG_VERSION: u32 = 2;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
 pub const DEFAULT_HOLD_MS: u32 = 400;
@@ -142,12 +145,6 @@ const DEFAULT_KEY_DISPLAY_EXCLUDED: &[&str] = &[
 #[cfg(target_os = "linux")]
 const DEFAULT_KEY_DISPLAY_EXCLUDED: &[&str] = &["1password", "bitwarden", "keepass", "keepassxc"];
 
-#[cfg(not(target_os = "linux"))]
-const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperiencehost.exe"];
-
-#[cfg(target_os = "linux")]
-const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &[];
-
 /// Legacy Windows default password-manager entries from pre-1.0.0 configs,
 /// migrated to Linux executable names when sanitizing on Linux.
 const LEGACY_WINDOWS_EXCLUDED_RENAMES: &[(&str, &str)] = &[
@@ -157,7 +154,8 @@ const LEGACY_WINDOWS_EXCLUDED_RENAMES: &[(&str, &str)] = &[
     ("keepassxc.exe", "keepassxc"),
 ];
 
-/// Legacy Windows-only system shell hosts from pre-1.0.0 configs, dropped on Linux.
+/// Search of the Start menu, excluded from the accents by default until version 2;
+/// also dropped on Linux.
 const LEGACY_WINDOWS_ONLY_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperiencehost.exe"];
 
 impl Default for KeyDisplayConfig {
@@ -226,6 +224,9 @@ pub struct LauncherConfig {
     pub hotkey: Vec<u32>,
     /// Folders searched; empty: the usual personal folders.
     pub folders: Vec<String>,
+    /// Drives switched on or off by hand ("D:\\"), on Windows. The others follow
+    /// `drive_by_default`.
+    pub drives: BTreeMap<String, bool>,
     /// At startup, stay among the hidden icons; otherwise, show the search bar.
     pub minimized: bool,
     /// Engine of the web search row: an id of `websearch::ENGINES`, or `custom`.
@@ -249,6 +250,18 @@ pub struct LauncherConfig {
     pub media: bool,
     /// Show the usual folders on the home screen.
     pub folders_shown: bool,
+}
+
+impl LauncherConfig {
+    /// Whether the files of a drive are searched. Without a choice of the user:
+    /// the internal drives, except the one of the system, whose personal folders
+    /// are already searched. Whoever listed their own folders gets only those.
+    pub fn searches_drive(&self, path: &str, internal: bool, system: bool) -> bool {
+        self.drives
+            .get(&path.to_uppercase())
+            .copied()
+            .unwrap_or(internal && !system && self.folders.is_empty())
+    }
 }
 
 /// Site opened from the launcher with a keyword.
@@ -297,6 +310,7 @@ impl Default for LauncherConfig {
             enabled: true,
             hotkey: LAUNCHER_HOTKEY.into(),
             folders: Vec::new(),
+            drives: BTreeMap::new(),
             minimized: true,
             search_engine: crate::websearch::DEFAULT.into(),
             search_url: String::new(),
@@ -590,10 +604,7 @@ impl Default for AccentsConfig {
             hold_ms: DEFAULT_HOLD_MS,
             languages: vec!["fr".into(), "ext".into()],
             // These system windows come on top of ours on Windows.
-            excluded_apps: DEFAULT_ACCENTS_EXCLUDED
-                .iter()
-                .map(|app| (*app).into())
-                .collect(),
+            excluded_apps: Vec::new(),
             disable_in_fullscreen: true,
             auto_hide: false,
             auto_hide_secs: DEFAULT_AUTO_HIDE_SECS,
@@ -647,6 +658,12 @@ impl Config {
 
     /// Brings read or received values back within their bounds.
     pub fn sanitized(mut self) -> Self {
+        // Once only: the user can still exclude them again.
+        if self.version < 2 {
+            self.accents.excluded_apps.retain(|app| {
+                !LEGACY_WINDOWS_ONLY_EXCLUDED.contains(&app.trim().to_lowercase().as_str())
+            });
+        }
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
         if !crate::locale::SUPPORTED.contains(&language.as_str()) {
@@ -700,6 +717,11 @@ impl Config {
         self.launcher
             .folders
             .retain(|folder| !folder.trim().is_empty());
+        self.launcher.drives = std::mem::take(&mut self.launcher.drives)
+            .into_iter()
+            .map(|(drive, on)| (drive.to_uppercase(), on))
+            .filter(|(drive, _)| matches!(drive.as_bytes(), [b'A'..=b'Z', b':', b'\\']))
+            .collect();
         if !crate::websearch::is_engine(&self.launcher.search_engine) {
             self.launcher.search_engine = crate::websearch::DEFAULT.into();
         }
@@ -1159,7 +1181,6 @@ mod tests {
                     .iter()
                     .all(|app| !app.ends_with(".exe"))
             );
-            assert!(config.accents.excluded_apps.is_empty());
         } else {
             assert!(
                 config
@@ -1168,14 +1189,47 @@ mod tests {
                     .iter()
                     .any(|app| app == "keepassxc.exe")
             );
-            assert!(
-                config
-                    .accents
-                    .excluded_apps
-                    .iter()
-                    .any(|app| app == "searchhost.exe")
-            );
         }
+        assert!(config.accents.excluded_apps.is_empty());
+    }
+
+    #[test]
+    fn the_start_menu_is_no_longer_excluded_from_the_accents() {
+        let read = |version: u32| {
+            let json = format!(
+                r#"{{"version": {version}, "accents": {{"excludedApps":
+                ["SearchHost.exe", "startmenuexperiencehost.exe", "game.exe"]}}}}"#
+            );
+            let config = serde_json::from_str::<Config>(&json).unwrap().sanitized();
+            assert_eq!(config.version, CONFIG_VERSION);
+            config.accents.excluded_apps
+        };
+        assert_eq!(read(1), ["game.exe"]);
+        // Excluded again by the user.
+        if cfg!(windows) {
+            assert_eq!(read(2).len(), 3);
+        }
+        assert!(Config::default().accents.excluded_apps.is_empty());
+    }
+
+    #[test]
+    fn internal_drives_are_searched_unless_switched_off() {
+        let mut launcher = LauncherConfig::default();
+        assert!(launcher.searches_drive(r"D:\", true, false));
+        assert!(!launcher.searches_drive(r"C:\", true, true));
+        assert!(!launcher.searches_drive(r"E:\", false, false));
+        launcher.drives = [("D:\\".into(), false), ("E:\\".into(), true)].into();
+        assert!(!launcher.searches_drive(r"d:\", true, false));
+        assert!(launcher.searches_drive(r"E:\", false, false));
+        launcher = LauncherConfig {
+            folders: vec!["C:\\Work".into()],
+            ..Default::default()
+        };
+        assert!(!launcher.searches_drive(r"D:\", true, false));
+
+        let json = r#"{"launcher": {"drives": {"d:\\": false, "D:\\Work": true, "nas": true}}}"#;
+        let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        assert_eq!(config.launcher.drives, [("D:\\".into(), false)].into());
     }
 
     #[test]
@@ -1264,10 +1318,8 @@ mod tests {
             );
             assert_eq!(config.sound.excluded_apps, ["keepassxc", "vlc"]);
         } else {
-            assert_eq!(
-                config.accents.excluded_apps,
-                ["searchhost.exe", "startmenuexperiencehost.exe", "firefox"]
-            );
+            // The Start menu is no longer left out; the choice of the user stays.
+            assert_eq!(config.accents.excluded_apps, ["firefox"]);
             assert_eq!(
                 config.key_display.excluded_apps,
                 [

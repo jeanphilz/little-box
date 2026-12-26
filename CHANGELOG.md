@@ -17,9 +17,12 @@ version. It can be changed later on the status service.
 - Text expander (Windows): a new choice, "Offer it", shows the text in a small bubble next to the cursor instead of replacing the word by itself. Tab, Enter or a click writes it; Esc or typing on leaves the word as it is.
 - Launcher: a click on the cover of what is playing (Spotify, Apple Music, browsers…) shows it in large, alone with the title, the position and the buttons. The name of the application opens it.
 - Home: a "What's new" button after an update, gone once it has been read. The getting started tour has left Home for "About little-box" in the settings.
+- Launcher (Windows): files are found on every internal drive, not only in the personal folders. The settings list the drives with a switch each, personal folders moved to another drive are followed, the room is shared between the drives, and an empty search points to this setting (#63).
 
 ### Fixes
 
+- Updates, terms of use and downloads now use `https://little-box.site`, the new address of the service.
+- Accents (Windows): holding a letter works in the search of the Start menu. Windows draws this menu above every other window, so the accents follow one another in the text while the key is held, or with the left and right arrows; releasing the key keeps the one shown (#62).
 - Disk space (Windows): more system files are protected from deletion: what Windows marks as system at the root of a drive or of a user profile, Windows installations on other drives, `NTUSER.DAT` and its logs, the profiles of other users and the data of Windows in `AppData`. A protected item shows a lock and the reason (#64).
 - After an update started by hand, little-box opens its window again instead of staying next to the clock.
 - The Disk space module keeps its result in about a third of the memory, and frees it when another place is chosen instead of waiting for the window to close.

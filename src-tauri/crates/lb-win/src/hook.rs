@@ -444,6 +444,8 @@ impl Context {
         self.accents_on = accents.enabled
             && !foreground::is_blocked(&accents.excluded_apps)
             && !(self.options.yield_accents && self.yields());
+        let hidden = foreground::is_above_all();
+        self.machine.set_in_place(hidden);
         // Keyboard sounds are hidden for now (the page is commented out in index.html):
         // nothing plays, whatever an older configuration file says. To bring them back,
         // restore these two lines.
@@ -466,7 +468,10 @@ impl Context {
         self.expander.reset();
         self.after_dead = false;
         self.ours = foreground::is_ours();
-        self.snippets_on = !self.expander.is_empty()
+        // An offer that cannot be seen must not take Tab or Enter.
+        let unseen = hidden && self.config.snippets.trigger == Trigger::Suggest;
+        self.snippets_on = !unseen
+            && !self.expander.is_empty()
             && !foreground::is_blocked(&self.config.snippets.excluded_apps);
         let needed = self.accents_on
             || self.snippets_on

@@ -78,6 +78,7 @@ function setupState() {
       enabled: true,
       hotkey: [0x1d, 0x38, 0x39],
       folders: [],
+      drives: {},
       minimized: true,
       searchEngine: "google",
       searchUrl: "",

@@ -64,6 +64,8 @@ export interface Config {
     enabled: boolean;
     hotkey: number[];
     folders: string[];
+    /** Drives switched on or off by hand, on Windows; the others follow the default. */
+    drives: Record<string, boolean>;
     minimized: boolean;
     /** Id of a preset engine, or `custom`. */
     searchEngine: string;

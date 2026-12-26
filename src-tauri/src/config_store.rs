@@ -146,10 +146,7 @@ mod tests {
             assert!(!on_disk.contains("1password.exe"));
             assert!(on_disk.contains("\"keepassxc\""));
         } else {
-            assert_eq!(
-                loaded.accents.excluded_apps,
-                ["searchhost.exe", "startmenuexperiencehost.exe"]
-            );
+            assert!(loaded.accents.excluded_apps.is_empty());
             assert_eq!(
                 loaded.key_display.excluded_apps,
                 [

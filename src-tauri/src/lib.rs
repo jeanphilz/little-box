@@ -217,6 +217,7 @@ pub fn run() {
             tools::launcher_copy,
             tools::launcher_everything,
             tools::everything_found,
+            tools::launcher_drives,
             tools::launcher_home,
             tools::launcher_apps,
             tools::media_now,

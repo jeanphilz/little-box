@@ -12,15 +12,17 @@ use windows::Win32::System::Com::{
     CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::UI::Shell::{
-    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING, FOS_FORCEFILESYSTEM,
-    FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SHFILEOPSTRUCTW, SHFileOperationW,
-    SIGDN_FILESYSPATH,
+    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING, FOLDERID_Desktop,
+    FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos,
+    FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, KF_FLAG_DEFAULT,
+    SHFILEOPSTRUCTW, SHFileOperationW, SHGetKnownFolderPath, SIGDN_FILESYSPATH,
 };
 use windows::core::PCWSTR;
 
 // GetDriveTypeW values.
 const REMOVABLE: u32 = 2;
 const FIXED: u32 = 3;
+const NETWORK: u32 = 4;
 const RAM_DISK: u32 = 6;
 /// Length beyond which the Windows shell fails.
 const MAX_SHELL_PATH: usize = 260;
@@ -31,6 +33,75 @@ pub struct Drive {
     pub label: String,
     pub total: u64,
     pub free: u64,
+}
+
+/// Drive that the launcher can search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// "D:\".
+    pub path: String,
+    /// Empty for a network drive: asking could wait for it.
+    pub label: String,
+    /// Neither removable nor on the network.
+    pub internal: bool,
+}
+
+/// Every drive that holds files, without waiting for any of them.
+pub fn places() -> Vec<Place> {
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26)
+        .filter(|index| mask & (1 << index) != 0)
+        .filter_map(|index| {
+            let path = format!("{}:\\", char::from(b'A' + index as u8));
+            let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+            let root = PCWSTR(wide.as_ptr());
+            let kind = unsafe { GetDriveTypeW(root) };
+            if kind == NETWORK {
+                return Some(Place {
+                    path,
+                    label: String::new(),
+                    internal: false,
+                });
+            }
+            if !matches!(kind, REMOVABLE | FIXED | RAM_DISK) {
+                return None;
+            }
+            // An empty card reader has no volume.
+            let label = volume_label(root)?;
+            Some(Place {
+                path,
+                label,
+                internal: kind == FIXED,
+            })
+        })
+        .collect()
+}
+
+/// Personal folders, wherever the user moved them.
+pub fn user_folders() -> Vec<PathBuf> {
+    [
+        FOLDERID_Desktop,
+        FOLDERID_Documents,
+        FOLDERID_Downloads,
+        FOLDERID_Pictures,
+        FOLDERID_Music,
+        FOLDERID_Videos,
+    ]
+    .iter()
+    .filter_map(|id| unsafe {
+        let text = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+        let path = text.to_string().ok();
+        CoTaskMemFree(Some(text.0.cast()));
+        path.map(PathBuf::from)
+    })
+    .collect()
+}
+
+fn volume_label(root: PCWSTR) -> Option<String> {
+    let mut name = [0u16; 261];
+    unsafe { GetVolumeInformationW(root, Some(&mut name), None, None, None, None) }.ok()?;
+    let length = name.iter().position(|&u| u == 0).unwrap_or(0);
+    Some(String::from_utf16_lossy(&name[..length]))
 }
 
 /// Readable fixed and removable drives.
@@ -47,14 +118,7 @@ pub fn drives() -> Vec<Drive> {
             }
             let (mut total, mut free) = (0, 0);
             unsafe { GetDiskFreeSpaceExW(root, None, Some(&mut total), Some(&mut free)) }.ok()?;
-            let mut name = [0u16; 261];
-            let label =
-                unsafe { GetVolumeInformationW(root, Some(&mut name), None, None, None, None) }
-                    .map(|()| {
-                        let length = name.iter().position(|&u| u == 0).unwrap_or(0);
-                        String::from_utf16_lossy(&name[..length])
-                    })
-                    .unwrap_or_default();
+            let label = volume_label(root).unwrap_or_default();
             Some(Drive {
                 path,
                 label,
