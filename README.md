@@ -268,7 +268,8 @@ the [testers' guide](docs/linux-testing.md).
 - Letters that have variants no longer repeat when held down.
 - No effect in windows running as administrator (a Windows restriction).
 - Turn off PowerToys "Quick Accent" to avoid duplicates.
-- The installer is not signed yet: Windows may warn at launch.
+- The installer is not signed yet: Windows may warn at launch. See the
+  [code signing policy](docs/code-signing.md) and the [Microsoft Store](docs/microsoft-store.md).
 
 ## Installing from source
 

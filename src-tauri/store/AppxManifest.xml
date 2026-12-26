@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Microsoft Store package. `scripts/store-package.mjs` fills the {{NAMES}}.
+     Windows 11 only: WebView2 is part of it. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_NAME}}</PublisherDisplayName>
+    <Logo>icons\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="fr-fr" />
+    <Resource Language="es-es" />
+    <Resource Language="pt-br" />
+    <Resource Language="ar-sa" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="{{EXECUTABLE}}" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="{{DISPLAY_NAME}}"
+        Description="Launcher, accents, text expander, clipboard history, disk and memory"
+        BackgroundColor="transparent"
+        Square150x150Logo="icons\Square150x150Logo.png"
+        Square44x44Logo="icons\Square44x44Logo.png">
+        <uap:DefaultTile Square71x71Logo="icons\Square71x71Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Turned on from the settings: see `lb-win/src/package.rs`. -->
+        <desktop:Extension Category="windows.startupTask" Executable="{{EXECUTABLE}}" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="little-box-startup" Enabled="false" DisplayName="{{DISPLAY_NAME}}" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <!-- A classic Windows program: keyboard shortcuts, other programs' memory. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

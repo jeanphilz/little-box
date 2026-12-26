@@ -15,7 +15,7 @@ use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
-const VERSION_LABEL: &str = "1.0.2.26122615";
+const VERSION_LABEL: &str = "1.0.3.26122616";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -291,7 +291,11 @@ pub fn get_state(app: AppHandle, state: State<'_, AppState>) -> SettingsState {
         language: i18n::language(&config),
         config,
         accent_languages: LANGUAGES.iter().map(|l| l.id).collect(),
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        autostart: if engine::is_packaged() {
+            engine::package_startup()
+        } else {
+            app.autolaunch().is_enabled().unwrap_or(false)
+        },
         sounds: lb_core::sounds::ids().collect(),
         custom_sound: config_store::load_sound(&state.path).is_some(),
         version: VERSION_LABEL,
@@ -443,6 +447,15 @@ pub fn save_custom_sound(state: State<'_, AppState>, samples: Vec<i16>) -> Resul
 
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    if engine::is_packaged() {
+        let decided = engine::set_package_startup(enabled)?;
+        if decided != enabled {
+            // Turned off in Windows: only the user can go back on it, there.
+            crate::desktop::open_target("ms-settings:startupapps");
+            return Err("Windows".into());
+        }
+        return Ok(());
+    }
     let autolaunch = app.autolaunch();
     let result = if enabled {
         autolaunch.enable()

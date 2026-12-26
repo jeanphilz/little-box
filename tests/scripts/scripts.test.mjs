@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { fillManifest } from "../../scripts/store-package.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 function runScript(relativePath, args = [], env = {}) {
@@ -124,4 +126,29 @@ test("publish-status builds updater payload including Linux deb and AppImage tar
 test("verify-invariants passes on the current repository", () => {
   const out = runScript("scripts/verify-invariants.mjs");
   assert.match(out, /All repository invariants verified/);
+});
+
+test("the Store manifest is filled with the reserved identity", () => {
+  const template = readFileSync(path.join(ROOT, "src-tauri/store/AppxManifest.xml"), "utf8");
+  const values = {
+    NAME: "12345Someone.little-box",
+    PUBLISHER: "CN=00000000-0000-0000-0000-000000000000",
+    PUBLISHER_NAME: "Some & One",
+    DISPLAY_NAME: "little-box",
+    EXECUTABLE: "little-box.exe",
+    VERSION: "1.2.3",
+  };
+  const manifest = fillManifest(template, values);
+  assert.match(manifest, /Name="12345Someone\.little-box"/);
+  assert.match(manifest, /Version="1\.2\.3\.0"/);
+  assert.match(manifest, /Some &amp; One/);
+  assert.doesNotMatch(manifest.replace(/<!--[\s\S]*?-->/g, ""), /\{\{/);
+  // The program asks for its automatic start under this name.
+  const task = manifest.match(/TaskId="([^"]+)"/)[1];
+  const code = readFileSync(path.join(ROOT, "src-tauri/crates/lb-win/src/package.rs"), "utf8");
+  assert.ok(code.includes(`STARTUP_TASK: &str = "${task}"`));
+
+  assert.throws(() => fillManifest(template, { ...values, NAME: undefined }), /identity name/);
+  assert.throws(() => fillManifest(template, { ...values, PUBLISHER: "Someone" }), /publisher/);
+  assert.throws(() => fillManifest(template, { ...values, VERSION: "0.9.0" }), /version/);
 });
