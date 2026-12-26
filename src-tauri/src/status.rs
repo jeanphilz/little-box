@@ -24,7 +24,7 @@ use crate::{desktop, gate, i18n, settings};
 
 pub const WINDOW: &str = "update";
 /// Public origin of the status service. No secret is derived from it.
-pub const ORIGIN: &str = "https://little-box-api.vercel.app";
+pub const ORIGIN: &str = "https://little-box.site";
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Between two questions about the version: an order to update reaches everyone
@@ -35,7 +35,7 @@ const EXTRAS_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Usage counts are sent once a day at most.
 const USAGE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Where the installers are, when the application cannot install one itself.
-const DOWNLOAD_PAGE: &str = "https://little-box-api.vercel.app/versions";
+const DOWNLOAD_PAGE: &str = "https://little-box.site/versions";
 const STORE_UPDATES: &str = "ms-windows-store://downloadsandupdates";
 const MAX_COUNT: u32 = 1000;
 

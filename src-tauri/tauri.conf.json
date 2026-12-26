@@ -20,7 +20,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERCQ0I1ODFENjU1ODQ4RTgKUldUb1NGaGxIVmpMMi9Tb0R2ZEV6aWF1MVp3NnA1eG9qamVUbDIvU3h3Q1ZIcU1aRzlaQzZTMzkK",
       "endpoints": [
-        "https://little-box-api.vercel.app/api/update/{{target}}/{{arch}}/{{current_version}}"
+        "https://little-box.site/api/update/{{target}}/{{arch}}/{{current_version}}"
       ]
     }
   },
