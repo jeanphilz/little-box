@@ -19,6 +19,54 @@ mod tray;
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EarlyCliAction {
+    Help,
+    Version,
+}
+
+/// CLI flags that print information and exit immediately without starting the
+/// application or forwarding to an existing instance.
+fn early_cli_action(arguments: &[String]) -> Option<EarlyCliAction> {
+    for argument in arguments {
+        match argument.as_str() {
+            "-h" | "--help" => return Some(EarlyCliAction::Help),
+            "-V" | "--version" => return Some(EarlyCliAction::Version),
+            "--" => break,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn help_text() -> String {
+    format!(
+        concat!(
+            "little-box {}\n",
+            "Lightweight keyboard toolbox\n",
+            "\n",
+            "Usage: little-box [OPTIONS]\n",
+            "\n",
+            "Options:\n",
+            "  --show             Open the settings window\n",
+            "  --clipboard        Open the clipboard history popup\n",
+            "  --launcher         Open the quick launcher popup\n",
+            "  --resume-paused    Resume applications paused by the Memory module and exit\n",
+            "  -h, --help         Print help information and exit\n",
+            "  -V, --version      Print version information and exit\n",
+        ),
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+fn version_text() -> String {
+    format!("little-box {}", env!("CARGO_PKG_VERSION"))
+}
+
+fn show_requested(arguments: &[String]) -> bool {
+    arguments.iter().any(|argument| argument == "--show")
+}
+
 /// Window requested on the command line: this is what the shortcuts created in
 /// the system run, on Wayland.
 fn requested_popup(arguments: &[String]) -> Option<&'static str> {
@@ -29,6 +77,13 @@ fn requested_popup(arguments: &[String]) -> Option<&'static str> {
             "--launcher" => Some(tools::LAUNCHER),
             _ => None,
         })
+}
+
+fn handle_second_instance(app: &tauri::AppHandle, args: &[String]) {
+    match requested_popup(args) {
+        Some(label) => tools::request(app, label),
+        None => settings::open(app),
+    }
 }
 
 /// Configuration folder for `--resume-paused` when running without Tauri's
@@ -62,15 +117,27 @@ fn resume_config_folder(identifier: &str) -> Option<std::path::PathBuf> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Called by the uninstaller: restore the Windows settings that were changed.
-    if std::env::args().any(|argument| argument == "--restore-windows-settings") {
-        engine::restore_windows_settings();
-        return;
-    }
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     // Watchdog for the paused applications (see `memory`).
     if arguments.first().is_some_and(|first| first == "--watch") {
         memory::watch(&arguments[1..]);
+        return;
+    }
+    // Handle --help/-h and --version/-V before Tauri startup and before
+    // single-instance forwarding, so they always print to stdout and exit 0.
+    if let Some(action) = early_cli_action(&arguments) {
+        match action {
+            EarlyCliAction::Help => print!("{}", help_text()),
+            EarlyCliAction::Version => println!("{}", version_text()),
+        }
+        return;
+    }
+    // Called by the uninstaller: restore the Windows settings that were changed.
+    if arguments
+        .iter()
+        .any(|argument| argument == "--restore-windows-settings")
+    {
+        engine::restore_windows_settings();
         return;
     }
     let mut context = tauri::generate_context!();
@@ -89,19 +156,32 @@ pub fn run() {
         }
         return;
     }
+    // On Linux, acquire an exclusive flock + Unix domain socket before Tauri
+    // starts so sessions without a D-Bus session bus still enforce a single
+    // instance, and secondary launches exit before D-Bus forwarding can
+    // double-fire.
+    #[cfg(target_os = "linux")]
+    let mut linux_instance =
+        match lb_linux::SingleInstance::acquire(&context.config().identifier, &arguments) {
+            Ok(lb_linux::AcquireOutcome::Primary(guard)) => Some(guard),
+            Ok(lb_linux::AcquireOutcome::Secondary { .. }) => return,
+            Err(error) => {
+                eprintln!("single-instance lock failed: {error}");
+                None
+            }
+        };
+
     let popup = requested_popup(&arguments);
+    let show_settings = show_requested(&arguments);
     let builder = tauri::Builder::default()
         // Without this, tao subscribes to raw input when our window has focus,
         // and the keyboard hook may then stop receiving anything.
         .device_event_filter(tauri::DeviceEventFilter::Always)
         // Must remain the first one: a second launch opens the settings, or the
         // window it asks for.
-        .plugin(tauri_plugin_single_instance::init(
-            |app, args, _cwd| match requested_popup(&args) {
-                Some(label) => tools::request(app, label),
-                None => settings::open(app),
-            },
-        ))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            handle_second_instance(app, &args);
+        }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
@@ -228,6 +308,12 @@ pub fn run() {
             app.manage(memory::MemoryState::load(memory::journal_path(&folder)));
             tray::build(app.handle())?;
             tools::start(app.handle());
+            #[cfg(target_os = "linux")]
+            if let Some(guard) = linux_instance.take() {
+                let handle = app.handle().clone();
+                guard.start_listener(move |args| handle_second_instance(&handle, &args));
+                app.manage(guard);
+            }
             if first_run {
                 app.state::<settings::AppState>().offer_tour();
                 settings::persist(app.handle());
@@ -238,7 +324,7 @@ pub fn run() {
             // On first launch, the window is shown to reveal where the app is.
             if gate::suspended() {
                 status::open(app.handle());
-            } else if first_run || (open_window && popup.is_none()) {
+            } else if first_run || ((open_window || show_settings) && popup.is_none()) {
                 settings::open(app.handle());
             }
             status::start(app.handle());
@@ -260,6 +346,10 @@ pub fn run() {
             } => api.prevent_exit(),
             // Nothing stays paused once little-box is gone.
             RunEvent::Exit => {
+                #[cfg(target_os = "linux")]
+                if let Some(guard) = app.try_state::<lb_linux::SingleInstance>() {
+                    guard.shutdown();
+                }
                 if let Some(state) = app.try_state::<memory::MemoryState>() {
                     state.release_all();
                 }
@@ -289,5 +379,47 @@ mod tests {
             requested_popup(&["--launcher".into(), "--clipboard".into()]),
             Some(tools::LAUNCHER)
         );
+    }
+
+    #[test]
+    fn early_cli_action_parses_help_and_version_flags() {
+        assert_eq!(early_cli_action(&[]), None);
+        assert_eq!(early_cli_action(&["--show".into()]), None);
+        assert_eq!(
+            early_cli_action(&["--help".into()]),
+            Some(EarlyCliAction::Help)
+        );
+        assert_eq!(early_cli_action(&["-h".into()]), Some(EarlyCliAction::Help));
+        assert_eq!(
+            early_cli_action(&["--version".into()]),
+            Some(EarlyCliAction::Version)
+        );
+        assert_eq!(
+            early_cli_action(&["-V".into()]),
+            Some(EarlyCliAction::Version)
+        );
+        assert_eq!(
+            early_cli_action(&["--show".into(), "--help".into()]),
+            Some(EarlyCliAction::Help)
+        );
+        assert_eq!(early_cli_action(&["--".into(), "--help".into()]), None);
+
+        let help = help_text();
+        for flag in [
+            "--show",
+            "--clipboard",
+            "--launcher",
+            "--resume-paused",
+            "-h, --help",
+            "-V, --version",
+        ] {
+            assert!(help.contains(flag), "help text missing {flag}");
+        }
+        assert_eq!(
+            version_text(),
+            format!("little-box {}", env!("CARGO_PKG_VERSION"))
+        );
+        assert!(show_requested(&["--show".into()]));
+        assert!(!show_requested(&["--launcher".into()]));
     }
 }

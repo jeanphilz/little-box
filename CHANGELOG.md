@@ -42,6 +42,7 @@ version. It can be changed later on the status service.
 - Release status: increase changelog note line limit to 600 bytes with UTF-8 word-boundary clipping so release notes are never truncated mid-word, and mark `1.0.0` as `beta="false"`.
 - Linux/Hyprland: support Hyprland 0.57+ Lua dispatch syntax (`hyprctl eval` / `hl.dispatch`) alongside legacy hyprlang dispatch for popup positioning, resizing, focusing, and closing windows, and disable compositor titlebar decorations on frameless Launcher and Clipboard popups.
 - Text expander (Linux): serialize keystroke injection with atomic X11 XTest (and single-call `wtype` on Wayland) so continuous typing no longer interleaves with or erases surrounding text, and reconcile modifier state against live X11/evdev state so missed modifier releases after shortcuts never lock out expansion.
+- CLI (Linux): handle `--help`/`-h` and `--version`/`-V` before Tauri startup and single-instance forwarding so they immediately print output and exit `0`, honor `--show` on initial launch, and enforce single-instance locking with Unix domain socket argument forwarding on Linux sessions without D-Bus.
 
 ## 1.0.0
 
