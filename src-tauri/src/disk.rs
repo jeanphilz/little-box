@@ -450,7 +450,9 @@ mod tests {
             Path::new(&format!(r"\\localhost\{share}\System32")),
             &guard
         ));
-        let mine = std::env::temp_dir().join(format!("lb-lock-{}.txt", std::process::id()));
+        // The variable may hold a short name (`RUNNER~1`); a scan has the real ones.
+        let temp = disk::resolve(&std::env::temp_dir()).unwrap();
+        let mine = temp.join(format!("lb-lock-{}.txt", std::process::id()));
         std::fs::write(&mine, "x").unwrap();
         let locked = is_locked(&mine, &guard);
         std::fs::remove_file(&mine).unwrap();
