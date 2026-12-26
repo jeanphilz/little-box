@@ -250,6 +250,7 @@ pub fn run() {
             memory::memory_profile,
             memory::memory_restart_services,
             status::status_view,
+            status::news_seen,
             status::accept_terms,
             status::decline_terms,
             status::record_feature,
@@ -298,8 +299,9 @@ pub fn run() {
             let first_run = !path.exists();
             // Read first: a required update known from last time holds the
             // features back from the start.
-            let status = status::StatusState::load(folder.join("status.json"));
+            let status = status::StatusState::load(folder.join("status.json"), first_run);
             gate::init(status.blocks());
+            let updated = status.reopens();
             app.manage(status);
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
@@ -324,7 +326,7 @@ pub fn run() {
             // On first launch, the window is shown to reveal where the app is.
             if gate::suspended() {
                 status::open(app.handle());
-            } else if first_run || ((open_window || show_settings) && popup.is_none()) {
+            } else if first_run || updated || ((open_window || show_settings) && popup.is_none()) {
                 settings::open(app.handle());
             }
             status::start(app.handle());

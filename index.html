@@ -109,7 +109,7 @@
                 <span class="badge-beta" hidden></span>
               </div>
               <p class="hint" data-i18n="home.hint"></p>
-              <button type="button" id="tour-open" class="lb-btn" data-i18n="tour.open"></button>
+              <button type="button" id="news-open" class="lb-btn" data-i18n="news.open" hidden></button>
             </header>
             <section id="status-banner" class="panel" hidden>
               <h2 data-i18n="status.updateTitle"></h2>
@@ -1144,6 +1144,10 @@
                     <button type="button" class="lb-btn lb-btn-solid" id="update-install" data-i18n="status.install" hidden></button>
                   </div>
                   <p class="hint" id="update-status" role="status" aria-live="polite" hidden></p>
+                  <div class="line">
+                    <span data-i18n="tour.about"></span>
+                    <button type="button" id="tour-open" class="lb-btn" data-i18n="tour.open"></button>
+                  </div>
                 </details>
               </div>
             </div>
@@ -1155,6 +1159,19 @@
     <div id="disk-menu" class="context-menu" popover>
       <button type="button" id="disk-menu-refresh" class="lb-btn"><svg class="line-icon" aria-hidden="true"><use href="#i-refresh" /></svg><span data-i18n="disk.refresh"></span></button>
     </div>
+
+    <dialog id="news" class="confirm" aria-labelledby="news-title">
+      <h2 id="news-title"></h2>
+      <div id="news-lists">
+        <h3 data-i18n="status.features"></h3>
+        <ul id="news-features"></ul>
+        <h3 data-i18n="status.fixes"></h3>
+        <ul id="news-fixes"></ul>
+      </div>
+      <p class="actions">
+        <button type="button" id="news-close" class="lb-btn lb-btn-solid" data-i18n="news.close"></button>
+      </p>
+    </dialog>
 
     <dialog id="tour" class="confirm" data-i18n-label="tour.open">
       <header id="tour-titlebar" class="titlebar" data-tauri-drag-region="deep"></header>

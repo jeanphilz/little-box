@@ -89,11 +89,45 @@ struct Store {
     /// The installed version is marked beta by the status service.
     #[serde(default)]
     beta: bool,
+    /// Version of the last run; empty before 1.0.2.
+    #[serde(default)]
+    ran: String,
+    /// Version whose news were not looked at yet.
+    #[serde(default)]
+    unseen: String,
+    /// The user asked for an update: the window comes back after it.
+    #[serde(default)]
+    reopen: bool,
+}
+
+/// Compares this run with the last one. Returns whether the window has to come
+/// back: the update that has just been installed was asked for from it.
+fn arrived(store: &mut Store, first_run: bool) -> bool {
+    let asked = std::mem::take(&mut store.reopen);
+    if store.ran == VERSION {
+        // Installing was given up.
+        return false;
+    }
+    let before = std::mem::replace(&mut store.ran, VERSION.into());
+    if first_run {
+        return false;
+    }
+    store.unseen = VERSION.into();
+    // The versions before 1.0.2 kept no trace of the request.
+    asked || before.is_empty()
+}
+
+/// The news of the running version are known and were not looked at.
+fn has_news(store: &Store) -> bool {
+    store.unseen == VERSION
+        && store.latest == VERSION
+        && !(store.features.is_empty() && store.fixes.is_empty())
 }
 
 pub struct StatusState {
     path: PathBuf,
     inner: Mutex<Store>,
+    reopen: bool,
 }
 
 fn lock(mutex: &Mutex<Store>) -> MutexGuard<'_, Store> {
@@ -101,15 +135,27 @@ fn lock(mutex: &Mutex<Store>) -> MutexGuard<'_, Store> {
 }
 
 impl StatusState {
-    pub fn load(path: PathBuf) -> Self {
-        let store = std::fs::read_to_string(&path)
+    pub fn load(path: PathBuf, first_run: bool) -> Self {
+        let mut store: Store = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        let before = store.clone();
+        // The Store updates by itself: nobody waits for the window.
+        let reopen = active() && arrived(&mut store, first_run) && !is_store_package();
+        if active() && store != before {
+            save(&path, &store);
+        }
         Self {
             path,
             inner: Mutex::new(store),
+            reopen,
         }
+    }
+
+    /// This run follows an update asked for by the user.
+    pub fn reopens(&self) -> bool {
+        self.reopen
     }
 
     /// An update is required: known before the service is asked again.
@@ -234,6 +280,8 @@ pub struct StatusView {
     pub features: Vec<String>,
     pub fixes: Vec<String>,
     pub beta: bool,
+    /// The news of this version are still to be read.
+    pub news: bool,
 }
 
 fn view_of(app: &AppHandle, store: &Store) -> StatusView {
@@ -263,6 +311,7 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
         features: store.features.clone(),
         fixes: store.fixes.clone(),
         beta: active() && store.beta,
+        news: active() && has_news(store),
     }
 }
 
@@ -274,6 +323,17 @@ pub fn is_required(app: &AppHandle) -> bool {
 #[tauri::command]
 pub fn status_view(app: AppHandle) -> StatusView {
     view_of(&app, &lock(&app.state::<StatusState>().inner))
+}
+
+/// The news were opened: they are not announced again.
+#[tauri::command]
+pub fn news_seen(app: AppHandle) {
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    if !store.unseen.is_empty() {
+        store.unseen.clear();
+        save(&state.path, &store);
+    }
 }
 
 #[tauri::command]
@@ -780,16 +840,63 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "no update".to_string())?;
-    update
-        .download_and_install(|_, _| {}, || {})
+    let package = update
+        .download(|_, _| {}, || {})
         .await
         .map_err(|error| error.to_string())?;
+    // Written before: on Windows, the installer ends this process.
+    let remember = |asked: bool| {
+        let state = app.state::<StatusState>();
+        let mut store = lock(&state.inner);
+        store.reopen = asked;
+        save(&state.path, &store);
+    };
+    remember(true);
+    if let Err(error) = update.install(package) {
+        remember(false);
+        return Err(error.to_string());
+    }
     app.restart();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_brings_the_window_back_and_announces_its_news() {
+        let old = |reopen| Store {
+            ran: "0.0.1".into(),
+            latest: VERSION.into(),
+            features: vec!["New".into()],
+            reopen,
+            ..Default::default()
+        };
+        let mut store = old(true);
+        assert!(arrived(&mut store, false) && has_news(&store));
+        // Only once.
+        assert!(!arrived(&mut store, false) && has_news(&store));
+        store.unseen.clear();
+        assert!(!arrived(&mut store, false) && !has_news(&store));
+
+        // Updated without us: the news, not the window.
+        let mut store = old(false);
+        assert!(!arrived(&mut store, false) && has_news(&store));
+        // From a version that kept no trace.
+        let mut store = Store {
+            ran: String::new(),
+            ..old(false)
+        };
+        assert!(arrived(&mut store, false));
+        // A new installation has no news.
+        let mut store = Store::default();
+        assert!(!arrived(&mut store, true) && store.unseen.is_empty());
+        // The lists of a later version are not the news of this one.
+        let mut store = old(true);
+        arrived(&mut store, false);
+        store.latest = "999.0.0".into();
+        assert!(!has_news(&store));
+    }
 
     #[test]
     fn versions_order() {

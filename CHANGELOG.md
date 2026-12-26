@@ -15,9 +15,12 @@ version. It can be changed later on the status service.
 ### Features
 
 - Text expander (Windows): a new choice, "Offer it", shows the text in a small bubble next to the cursor instead of replacing the word by itself. Tab, Enter or a click writes it; Esc or typing on leaves the word as it is.
+- Launcher: the music or the video being played shows its cover in large, with the title, the artist, the times and the buttons next to it (Spotify, Apple Music, browsers…).
+- Home: a "What's new" button after an update, gone once it has been read. The getting started tour has left Home for "About little-box" in the settings.
 
 ### Fixes
 
+- After an update started by hand, little-box opens its window again instead of staying next to the clock.
 - The Disk space module keeps its result in about a third of the memory, and frees it when another place is chosen instead of waiting for the window to close.
 - Accents (Linux): return valid BCP-47 language tags from Linux keyboard layout discovery, safely fall back in the custom-keys layout picker so `Intl.DisplayNames` never throws `RangeError`, report layout loading errors accurately, and clear page-scoped errors when navigating away.
 - Accents (Linux): accept Linux XKB keyboard layout IDs alongside Windows hex HKLs in config sanitization and match layout rules case-insensitively so per-layout custom characters are preserved and applied.

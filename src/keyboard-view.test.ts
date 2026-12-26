@@ -117,6 +117,8 @@ describe("keyboard-view", () => {
         <button type="button" id="status-later">Later</button>
         <p id="status-error" hidden></p>
       </div>
+      <button type="button" id="news-open" hidden>What's new</button>
+      <dialog id="news"><button type="button" id="news-close">Got it</button></dialog>
       <dialog id="terms" aria-labelledby="terms-title">
         <div class="terms-header">
           <h2 id="terms-title">Terms of use</h2>

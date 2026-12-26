@@ -643,13 +643,48 @@ input[type="file"] {
   margin-top: 20px;
 }
 
-/* Getting started: its button on the home page, then its two pages. The logo
-   welcomes, rises above the modules, and gives way to the scene of the one
-   pointed at. */
-#tour-open {
+/* What an update brings: its button on the home page, then the lists. */
+#news-open {
   margin-top: 12px;
 }
 
+#news {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(38rem, calc(100vh - 32px));
+  overflow: hidden;
+}
+
+#news[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#news-lists {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#news-lists ul {
+  margin: 0.4rem 0 1.1rem;
+  padding-inline-start: 1.2rem;
+  color: var(--lb-ink-secondary);
+}
+
+#news-lists li {
+  margin-bottom: 0.45rem;
+}
+
+#news .actions {
+  justify-content: flex-end;
+  margin: 14px 0 0;
+}
+
+/* Getting started: its button in the settings, then its two pages. The logo
+   welcomes, rises above the modules, and gives way to the scene of the one
+   pointed at. */
 @property --tour-glow {
   syntax: "<color>";
   inherits: false;
