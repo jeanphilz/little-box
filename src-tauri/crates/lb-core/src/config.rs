@@ -148,6 +148,18 @@ const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperien
 #[cfg(target_os = "linux")]
 const DEFAULT_ACCENTS_EXCLUDED: &[&str] = &[];
 
+/// Legacy Windows default password-manager entries from pre-1.0.0 configs,
+/// migrated to Linux executable names when sanitizing on Linux.
+const LEGACY_WINDOWS_EXCLUDED_RENAMES: &[(&str, &str)] = &[
+    ("1password.exe", "1password"),
+    ("bitwarden.exe", "bitwarden"),
+    ("keepass.exe", "keepass"),
+    ("keepassxc.exe", "keepassxc"),
+];
+
+/// Legacy Windows-only system shell hosts from pre-1.0.0 configs, dropped on Linux.
+const LEGACY_WINDOWS_ONLY_EXCLUDED: &[&str] = &["searchhost.exe", "startmenuexperiencehost.exe"];
+
 impl Default for KeyDisplayConfig {
     fn default() -> Self {
         Self {
@@ -668,7 +680,7 @@ impl Config {
         }
         accents.languages = languages;
 
-        accents.excluded_apps = clean_apps(&accents.excluded_apps);
+        accents.excluded_apps = clean_excluded_apps(&accents.excluded_apps);
         accents.custom = clean_custom(&accents.custom);
 
         let sound = &mut self.sound;
@@ -676,7 +688,7 @@ impl Config {
         if !crate::sounds::exists(&sound.sound) {
             sound.sound = crate::sounds::DEFAULT_SOUND.into();
         }
-        sound.excluded_apps = clean_apps(&sound.excluded_apps);
+        sound.excluded_apps = clean_excluded_apps(&sound.excluded_apps);
 
         if !crate::keys::is_hotkey(&self.clipboard.hotkey) {
             self.clipboard.hotkey = CLIPBOARD_HOTKEY.into();
@@ -700,7 +712,7 @@ impl Config {
         plugins.dedup();
 
         self.snippets.items = crate::snippets::clean(&self.snippets.items);
-        self.snippets.excluded_apps = clean_apps(&self.snippets.excluded_apps);
+        self.snippets.excluded_apps = clean_excluded_apps(&self.snippets.excluded_apps);
 
         let mut rules: Vec<RemapRule> = Vec::new();
         for rule in self.remap.rules.drain(..) {
@@ -723,7 +735,7 @@ impl Config {
         display.duration_secs = display
             .duration_secs
             .clamp(MIN_DISPLAY_SECS, MAX_DISPLAY_SECS);
-        display.excluded_apps = clean_apps(&display.excluded_apps);
+        display.excluded_apps = clean_excluded_apps(&display.excluded_apps);
 
         self.memory.apps = clean_apps(&self.memory.apps);
         let chosen = std::mem::take(&mut self.memory.services);
@@ -815,6 +827,37 @@ fn clean_links(list: &[QuickLink]) -> Vec<QuickLink> {
         }
     }
     kept
+}
+
+/// Executable names in lowercase, without blanks or duplicates, migrating legacy
+/// Windows default entries on Linux.
+fn clean_excluded_apps(list: &[String]) -> Vec<String> {
+    clean_excluded_apps_for_platform(list, cfg!(target_os = "linux"))
+}
+
+fn clean_excluded_apps_for_platform(list: &[String], is_linux: bool) -> Vec<String> {
+    let mut apps: Vec<String> = Vec::new();
+    for app in list {
+        let mut app = app.trim().to_lowercase();
+        if app.is_empty() {
+            continue;
+        }
+        if is_linux {
+            if LEGACY_WINDOWS_ONLY_EXCLUDED.contains(&app.as_str()) {
+                continue;
+            }
+            if let Some((_, linux_name)) = LEGACY_WINDOWS_EXCLUDED_RENAMES
+                .iter()
+                .find(|(win_name, _)| *win_name == app.as_str())
+            {
+                app = (*linux_name).to_string();
+            }
+        }
+        if !apps.contains(&app) {
+            apps.push(app);
+        }
+    }
+    apps
 }
 
 /// Executable names in lowercase, without blanks or duplicates.
@@ -1126,6 +1169,121 @@ mod tests {
                     .excluded_apps
                     .iter()
                     .any(|app| app == "searchhost.exe")
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_windows_excluded_apps_migrate_on_linux_and_stay_intact_on_windows() {
+        let legacy_accents = vec![
+            "SearchHost.exe".into(),
+            "startmenuexperiencehost.exe".into(),
+            "firefox".into(),
+            "proton-game.exe".into(),
+        ];
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_accents, true),
+            ["firefox", "proton-game.exe"]
+        );
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_accents, false),
+            [
+                "searchhost.exe",
+                "startmenuexperiencehost.exe",
+                "firefox",
+                "proton-game.exe",
+            ]
+        );
+
+        let legacy_pw = vec![
+            "1Password.exe".into(),
+            "bitwarden.exe".into(),
+            "keepass.exe".into(),
+            "keepassxc.exe".into(),
+            "keepassxc".into(),
+            "alacritty".into(),
+            "custom.exe".into(),
+        ];
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_pw, true),
+            [
+                "1password",
+                "bitwarden",
+                "keepass",
+                "keepassxc",
+                "alacritty",
+                "custom.exe",
+            ]
+        );
+        assert_eq!(
+            clean_excluded_apps_for_platform(&legacy_pw, false),
+            [
+                "1password.exe",
+                "bitwarden.exe",
+                "keepass.exe",
+                "keepassxc.exe",
+                "keepassxc",
+                "alacritty",
+                "custom.exe",
+            ]
+        );
+    }
+
+    #[test]
+    fn upgrade_from_030_config_migrates_all_excluded_app_lists_on_linux() {
+        let json = r#"{
+            "version": 1,
+            "accents": {
+                "excludedApps": ["searchhost.exe", "startmenuexperiencehost.exe", "firefox"]
+            },
+            "keyDisplay": {
+                "excludedApps": ["1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe"]
+            },
+            "snippets": {
+                "excludedApps": ["1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe"]
+            },
+            "sound": {
+                "excludedApps": ["keepassxc.exe", "searchhost.exe", "vlc"]
+            }
+        }"#;
+        let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
+        if cfg!(target_os = "linux") {
+            assert_eq!(config.accents.excluded_apps, ["firefox"]);
+            assert_eq!(
+                config.key_display.excluded_apps,
+                ["1password", "bitwarden", "keepass", "keepassxc"]
+            );
+            assert_eq!(
+                config.snippets.excluded_apps,
+                ["1password", "bitwarden", "keepass", "keepassxc"]
+            );
+            assert_eq!(config.sound.excluded_apps, ["keepassxc", "vlc"]);
+        } else {
+            assert_eq!(
+                config.accents.excluded_apps,
+                ["searchhost.exe", "startmenuexperiencehost.exe", "firefox"]
+            );
+            assert_eq!(
+                config.key_display.excluded_apps,
+                [
+                    "1password.exe",
+                    "bitwarden.exe",
+                    "keepass.exe",
+                    "keepassxc.exe"
+                ]
+            );
+            assert_eq!(
+                config.snippets.excluded_apps,
+                [
+                    "1password.exe",
+                    "bitwarden.exe",
+                    "keepass.exe",
+                    "keepassxc.exe"
+                ]
+            );
+            assert_eq!(
+                config.sound.excluded_apps,
+                ["keepassxc.exe", "searchhost.exe", "vlc"]
             );
         }
     }

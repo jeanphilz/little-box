@@ -38,6 +38,7 @@ version. It can be changed later on the status service.
 - Accents (Linux): accept Linux XKB keyboard layout IDs alongside Windows hex HKLs in config sanitization and match layout rules case-insensitively so per-layout custom characters are preserved and applied.
 - Keyboard: responsive keycap typography and a compact return glyph on vertical Numpad Enter prevent label clipping at the default 1060x720 window size and in narrow containers across Remapping, Keyboard test, and Accents.
 - Terms of use: separated the scrollable terms body from a dedicated non-overlapping action footer bar in light and dark themes.
+- Linux: migrate legacy Windows `.exe` default `excludedApps` entries from pre-1.0.0 configs on load (renaming password managers to Linux names and dropping Windows-only shell hosts `searchhost.exe` and `startmenuexperiencehost.exe`) and persist the migrated config cleanly.
 
 ## 1.0.0
 
