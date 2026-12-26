@@ -105,6 +105,7 @@ export function initGeneral(): { show(): void; hide(): void } {
     scale.value = String(state.config.general.uiScale);
     scaleValue.textContent = `${scale.value} %`;
     autostart.checked = state.autostart;
+    drawWindows();
     for (const version of versions) version.textContent = state.version;
     for (const button of closing) {
       mark(button, button.dataset.quitOnClose === String(state.config.general.quitOnClose));

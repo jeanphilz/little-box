@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::{desktop, gate, i18n, settings};
+use crate::{desktop, engine, gate, i18n, settings};
 
 pub const WINDOW: &str = "update";
 /// Public origin of the status service. No secret is derived from it.
@@ -193,21 +193,8 @@ fn channel() -> &'static str {
     if is_store_package() { "store" } else { "site" }
 }
 
-#[cfg(windows)]
 fn is_store_package() -> bool {
-    // A packaged process needs a longer buffer. Not packaged: error 15700.
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetCurrentPackageFullName(length: *mut u32, name: *mut u16) -> i32;
-    }
-    let mut length = 0u32;
-    let code = unsafe { GetCurrentPackageFullName(&mut length, std::ptr::null_mut()) };
-    code == 122
-}
-
-#[cfg(not(windows))]
-fn is_store_package() -> bool {
-    false
+    engine::is_packaged()
 }
 
 /// `current` is older than `other`. Unreadable versions never block.
@@ -234,8 +221,14 @@ fn version_below(current: &str, other: &str) -> bool {
 }
 
 fn blocks(store: &Store) -> bool {
+    must_update(store, is_store_package())
+}
+
+/// The Store offers a version days after the site, once Microsoft has checked
+/// it: its copies would stay suspended with nothing to install.
+fn must_update(store: &Store, from_store: bool) -> bool {
     let behind_latest = version_below(VERSION, &store.latest);
-    version_below(VERSION, &store.min_version) || (store.force && behind_latest)
+    !from_store && (version_below(VERSION, &store.min_version) || (store.force && behind_latest))
 }
 
 /// Development builds only: the test server given by the environment.
@@ -302,7 +295,8 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
         } else {
             store.terms_en.clone()
         },
-        update_available: active() && behind && !blocked,
+        // The Store installs its versions by itself.
+        update_available: active() && behind && !blocked && !is_store_package(),
         required: blocked,
         offline_required: blocked && store.offline_while_required,
         store: is_store_package(),
@@ -919,6 +913,18 @@ mod tests {
         assert!(version_below("0.2.6", &store.latest) && store.force);
         store.latest = VERSION.into();
         assert!(!blocks(&store));
+    }
+
+    #[test]
+    fn a_store_copy_never_waits_for_a_version_it_cannot_install() {
+        let store = Store {
+            force: true,
+            latest: "999.0.0".into(),
+            min_version: "999.0.0".into(),
+            ..Store::default()
+        };
+        assert!(must_update(&store, false));
+        assert!(!must_update(&store, true));
     }
 
     #[test]

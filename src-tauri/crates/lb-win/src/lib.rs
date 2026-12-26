@@ -20,6 +20,7 @@ mod layout;
 mod media;
 mod memory;
 mod overlay;
+mod package;
 mod popup;
 mod process;
 mod session;
@@ -43,6 +44,7 @@ pub use memory::{
     priority, processes, restore_priority, resume, running_services, suspend, system_folders,
     wait_for_exit,
 };
+pub use package::{is_packaged, set_startup, startup_enabled};
 pub use process::is_running;
 pub use session::{focus_window, local_time, session_command};
 pub use winsettings::{SettingState, WindowsSetting};

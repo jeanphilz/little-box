@@ -53,8 +53,28 @@ mod platform {
         lb_win::is_running("PowerToys.PowerAccent.exe")
     }
 
-    /// (id, turned off in Windows, turned off by us).
+    /// This copy comes from the Microsoft Store.
+    pub fn is_packaged() -> bool {
+        use std::sync::OnceLock;
+        static PACKAGED: OnceLock<bool> = OnceLock::new();
+        *PACKAGED.get_or_init(lb_win::is_packaged)
+    }
+
+    /// Automatic start of the package: see `settings::set_autostart` for the others.
+    pub fn package_startup() -> bool {
+        lb_win::startup_enabled()
+    }
+
+    pub fn set_package_startup(on: bool) -> Result<bool, String> {
+        lb_win::set_startup(on)
+    }
+
+    /// (id, turned off in Windows, turned off by us). Empty in a package: Windows
+    /// would not see what it writes.
     pub fn windows_settings() -> Vec<(&'static str, bool, bool)> {
+        if is_packaged() {
+            return Vec::new();
+        }
         lb_win::WindowsSetting::ALL
             .into_iter()
             .map(|setting| {
@@ -141,6 +161,18 @@ mod platform {
         false
     }
 
+    pub fn is_packaged() -> bool {
+        false
+    }
+
+    pub fn package_startup() -> bool {
+        false
+    }
+
+    pub fn set_package_startup(_on: bool) -> Result<bool, String> {
+        Err("unsupported platform".into())
+    }
+
     pub fn windows_settings() -> Vec<(&'static str, bool, bool)> {
         Vec::new()
     }
@@ -198,6 +230,7 @@ mod platform {
 }
 
 pub use platform::{
-    KeyReport, Keyboard, Listener, key_chars, layouts, quick_accent_running,
-    restore_windows_settings, running_apps, set_windows_setting, windows_settings,
+    KeyReport, Keyboard, Listener, is_packaged, key_chars, layouts, package_startup,
+    quick_accent_running, restore_windows_settings, running_apps, set_package_startup,
+    set_windows_setting, windows_settings,
 };
