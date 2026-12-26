@@ -2,12 +2,13 @@
 //! from the Microsoft Store do. The report goes to the file named in
 //! `report.txt`, next to the program.
 
-use std::fmt::Write;
-
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_DWORD, RegSetKeyValueW};
-use windows::core::w;
-
+#[cfg(windows)]
 fn main() {
+    use std::fmt::Write;
+
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_DWORD, RegSetKeyValueW};
+    use windows::core::w;
+
     let program = std::env::current_exe().expect("program");
     let folder = program.parent().expect("folder");
     let out = std::fs::read_to_string(folder.join("report.txt")).expect("report.txt");
@@ -44,3 +45,6 @@ fn main() {
     let _ = writeln!(report, "open {}", lb_win::open_target(outside.trim()));
     let _ = std::fs::write(out, report);
 }
+
+#[cfg(not(windows))]
+fn main() {}

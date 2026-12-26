@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.0.3
+
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
 ### Features
 
 - A package for the Microsoft Store, signed by Microsoft
