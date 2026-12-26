@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use lb_core::picture;
@@ -27,6 +27,7 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 
+use crate::hyprland;
 use crate::portal_shortcuts::PortalShortcuts;
 use crate::session::{detached, is_wayland, launch};
 use crate::x11::Display;
@@ -809,10 +810,6 @@ fn clipboard_thread(
     }
 }
 
-fn has_hyprland() -> bool {
-    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty())
-}
-
 fn has_sway() -> bool {
     std::env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty())
 }
@@ -825,13 +822,7 @@ fn run_json(program: &str, args: &[&str]) -> Option<String> {
     String::from_utf8(output.stdout).ok()
 }
 
-fn valid_hyprland_address(address: &str) -> bool {
-    address
-        .strip_prefix("0x")
-        .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
-fn find_hyprland_client_address(json: &str, pid: u32, title: &str) -> Option<String> {
+fn find_hyprland_client(json: &str, pid: u32, title: &str) -> Option<(String, Option<(i32, i32)>)> {
     let serde_json::Value::Array(clients) = serde_json::from_str::<serde_json::Value>(json).ok()?
     else {
         return None;
@@ -840,18 +831,23 @@ fn find_hyprland_client_address(json: &str, pid: u32, title: &str) -> Option<Str
         let client_pid = u32::try_from(client.get("pid")?.as_i64()?).ok()?;
         let client_title = client.get("title")?.as_str()?;
         let address = client.get("address")?.as_str()?;
-        (client_pid == pid && client_title == title && valid_hyprland_address(address))
-            .then(|| address.to_string())
+        if client_pid != pid || client_title != title || !hyprland::valid_address(address) {
+            return None;
+        }
+        let anchor = client
+            .get("at")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|at| {
+                let x = i32::try_from(at.first()?.as_i64()?).ok()?;
+                let y = i32::try_from(at.get(1)?.as_i64()?).ok()?;
+                Some((x, y))
+            });
+        Some((address.to_string(), anchor))
     })
 }
 
-fn hyprland_popup_batch(address: &str, x: i32, y: i32, width: u32, height: u32) -> String {
-    format!(
-        "dispatch setfloating address:{address} ; \
-         dispatch resizewindowpixel exact {width} {height},address:{address} ; \
-         dispatch movewindowpixel exact {x} {y},address:{address} ; \
-         dispatch focuswindow address:{address}"
-    )
+fn find_hyprland_client_address(json: &str, pid: u32, title: &str) -> Option<String> {
+    find_hyprland_client(json, pid, title).map(|(address, _)| address)
 }
 
 fn escape_sway_regex(text: &str) -> String {
@@ -884,8 +880,13 @@ fn escape_sway_regex(text: &str) -> String {
 fn sway_popup_command(pid: u32, title: &str, x: i32, y: i32, width: u32, height: u32) -> String {
     let escaped = escape_sway_regex(title);
     format!(
-        "[pid={pid} title=\"^{escaped}$\"] floating enable, resize set {width} {height}, move position {x} {y}, focus"
+        "[pid={pid} title=\"^{escaped}$\"] floating enable, border none, resize set {width} {height}, move position {x} {y}, focus"
     )
+}
+
+fn sway_resize_command(pid: u32, title: &str, width: u32, height: u32) -> String {
+    let escaped = escape_sway_regex(title);
+    format!("[pid={pid} title=\"^{escaped}$\"] resize set {width} {height}")
 }
 
 fn parse_hyprland_cursor_area(
@@ -906,6 +907,15 @@ fn parse_hyprland_cursor_area(
         let my = i32::try_from(m.get("y")?.as_i64()?).ok()?;
         let raw_w = m.get("width")?.as_f64()?;
         let raw_h = m.get("height")?.as_f64()?;
+        let transform = m
+            .get("transform")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(0);
+        let (raw_w, raw_h) = if transform % 2 == 1 {
+            (raw_h, raw_w)
+        } else {
+            (raw_w, raw_h)
+        };
         let scale = m
             .get("scale")
             .and_then(serde_json::Value::as_f64)
@@ -977,42 +987,162 @@ fn parse_sway_cursor_area(outputs_json: &str) -> Option<(i32, i32, i32, i32, i32
     Some((left + width / 2, top + height / 2, left, top, right, bottom))
 }
 
-/// Floats, sizes, positions, and focuses a popup window on Wayland compositors
-/// that expose window management IPC (Hyprland and Sway).
+enum PopupOp {
+    Configure {
+        title: String,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    },
+    Resize {
+        title: String,
+        width: u32,
+        height: u32,
+    },
+}
+
+fn run_swaymsg(cmd: &str) -> bool {
+    match Command::new("swaymsg").arg(cmd).output() {
+        Ok(output) if output.status.success() => true,
+        Ok(output) => {
+            let err = String::from_utf8_lossy(&output.stderr);
+            let detail = err.trim();
+            if !detail.is_empty() {
+                eprintln!("Sway IPC failed ({cmd}): {detail}");
+            }
+            false
+        }
+        Err(err) => {
+            eprintln!("Sway IPC failed to spawn swaymsg: {err}");
+            false
+        }
+    }
+}
+
+fn apply_wayland_popup_configure(title: &str, x: i32, y: i32, width: u32, height: u32) {
+    let ours = std::process::id();
+    if hyprland::is_active() {
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(30));
+            if let Some(json) = hyprland::run_json(&["-j", "clients"])
+                && let Some(address) = find_hyprland_client_address(&json, ours, title)
+            {
+                let _ = hyprland::configure_popup(&address, x, y, width, height);
+                return;
+            }
+        }
+        eprintln!("Hyprland popup configure timed out waiting for '{title}'");
+        return;
+    }
+    if has_sway() {
+        let cmd = sway_popup_command(ours, title, x, y, width, height);
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(30));
+            if run_swaymsg(&cmd) {
+                return;
+            }
+        }
+    }
+}
+
+fn apply_wayland_popup_resize(title: &str, width: u32, height: u32) {
+    let ours = std::process::id();
+    if hyprland::is_active() {
+        if let Some(json) = hyprland::run_json(&["-j", "clients"])
+            && let Some((address, anchor)) = find_hyprland_client(&json, ours, title)
+        {
+            let _ = hyprland::resize_popup(&address, width, height, anchor);
+        }
+        return;
+    }
+    if has_sway() {
+        let cmd = sway_resize_command(ours, title, width, height);
+        let _ = run_swaymsg(&cmd);
+    }
+}
+
+fn wayland_popup_sender() -> &'static Sender<PopupOp> {
+    static SENDER: OnceLock<Sender<PopupOp>> = OnceLock::new();
+    SENDER.get_or_init(|| {
+        let (tx, rx) = channel::<PopupOp>();
+        let _ = std::thread::Builder::new()
+            .name("lb-wayland-popup".into())
+            .spawn(move || {
+                let mut pending = None;
+                loop {
+                    let Some(op) = pending.take().or_else(|| rx.recv().ok()) else {
+                        return;
+                    };
+                    match op {
+                        PopupOp::Configure {
+                            title,
+                            x,
+                            y,
+                            width,
+                            height,
+                        } => apply_wayland_popup_configure(&title, x, y, width, height),
+                        PopupOp::Resize {
+                            title,
+                            mut width,
+                            mut height,
+                        } => {
+                            // Coalesce rapid resize requests for the same popup
+                            // so typing never builds a stale IPC backlog.
+                            while let Ok(next) = rx.try_recv() {
+                                match next {
+                                    PopupOp::Resize {
+                                        title: next_title,
+                                        width: next_w,
+                                        height: next_h,
+                                    } if next_title == title => {
+                                        width = next_w;
+                                        height = next_h;
+                                    }
+                                    other => {
+                                        pending = Some(other);
+                                        break;
+                                    }
+                                }
+                            }
+                            apply_wayland_popup_resize(&title, width, height);
+                        }
+                    }
+                }
+            });
+        tx
+    })
+}
+
+/// Floats, removes WM decorations, sizes, positions, and focuses a popup window
+/// on Wayland compositors that expose window management IPC (Hyprland and Sway).
 pub fn configure_wayland_popup(title: &str, x: i32, y: i32, width: u32, height: u32) {
     if !is_wayland() {
         activate_window(title);
         return;
     }
-    let title = title.to_string();
-    std::thread::spawn(move || {
-        let ours = std::process::id();
-        if has_hyprland() {
-            for _ in 0..20 {
-                std::thread::sleep(Duration::from_millis(30));
-                if let Some(json) = run_json("hyprctl", &["-j", "clients"])
-                    && let Some(address) = find_hyprland_client_address(&json, ours, &title)
-                {
-                    let batch = hyprland_popup_batch(&address, x, y, width, height);
-                    let _ = Command::new("hyprctl").args(["--batch", &batch]).status();
-                    return;
-                }
-            }
-            return;
-        }
-        if has_sway() {
-            let cmd = sway_popup_command(ours, &title, x, y, width, height);
-            for _ in 0..10 {
-                std::thread::sleep(Duration::from_millis(30));
-                if Command::new("swaymsg")
-                    .arg(&cmd)
-                    .status()
-                    .is_ok_and(|s| s.success())
-                {
-                    return;
-                }
-            }
-        }
+    if !hyprland::is_active() && !has_sway() {
+        return;
+    }
+    let _ = wayland_popup_sender().send(PopupOp::Configure {
+        title: title.to_string(),
+        x,
+        y,
+        width,
+        height,
+    });
+}
+
+/// Resizes a floating popup window via Wayland compositor IPC (Hyprland and
+/// Sway), since compositors may ignore client-side `xdg_toplevel` size updates.
+pub fn resize_wayland_popup(title: &str, width: u32, height: u32) {
+    if !is_wayland() || (!hyprland::is_active() && !has_sway()) {
+        return;
+    }
+    let _ = wayland_popup_sender().send(PopupOp::Resize {
+        title: title.to_string(),
+        width,
+        height,
     });
 }
 
@@ -1022,16 +1152,13 @@ pub fn activate_window(title: &str) {
     std::thread::spawn(move || {
         let ours = std::process::id();
         if is_wayland() {
-            if has_hyprland() {
+            if hyprland::is_active() {
                 for _ in 0..20 {
                     std::thread::sleep(Duration::from_millis(30));
-                    if let Some(json) = run_json("hyprctl", &["-j", "clients"])
+                    if let Some(json) = hyprland::run_json(&["-j", "clients"])
                         && let Some(address) = find_hyprland_client_address(&json, ours, &title)
                     {
-                        let arg = format!("address:{address}");
-                        let _ = Command::new("hyprctl")
-                            .args(["dispatch", "focuswindow", &arg])
-                            .status();
+                        let _ = hyprland::focus_window(&address);
                         return;
                     }
                 }
@@ -1042,11 +1169,7 @@ pub fn activate_window(title: &str) {
                 let cmd = format!("[pid={ours} title=\"^{escaped}$\"] focus");
                 for _ in 0..10 {
                     std::thread::sleep(Duration::from_millis(30));
-                    if Command::new("swaymsg")
-                        .arg(&cmd)
-                        .status()
-                        .is_ok_and(|s| s.success())
-                    {
+                    if run_swaymsg(&cmd) {
                         return;
                     }
                 }
@@ -1180,10 +1303,10 @@ pub fn paste_into(window: isize) {
 /// bottom), in physical pixels (or compositor logical coordinates on Wayland).
 pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     if is_wayland() {
-        if has_hyprland()
+        if hyprland::is_active()
             && let (Some(cursor), Some(monitors)) = (
-                run_json("hyprctl", &["-j", "cursorpos"]),
-                run_json("hyprctl", &["-j", "monitors"]),
+                hyprland::run_json(&["-j", "cursorpos"]),
+                hyprland::run_json(&["-j", "monitors"]),
             )
             && let Some(area) = parse_hyprland_cursor_area(&cursor, &monitors)
         {
@@ -1396,7 +1519,7 @@ mod tests {
     }
 
     #[test]
-    fn hyprland_cursor_area_applies_scale_and_reserved_insets() {
+    fn hyprland_cursor_area_applies_scale_transform_and_reserved_insets() {
         let cursor = r#"{"x": 400, "y": 300}"#;
         let monitors = r#"[
             {"x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 2.0, "reserved": [0, 32, 0, 0], "focused": true}
@@ -1404,6 +1527,14 @@ mod tests {
         assert_eq!(
             parse_hyprland_cursor_area(cursor, monitors),
             Some((400, 300, 0, 32, 1280, 720))
+        );
+
+        let rotated = r#"[
+            {"x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 2.0, "transform": 1, "reserved": [0, 0, 0, 0], "focused": true}
+        ]"#;
+        assert_eq!(
+            parse_hyprland_cursor_area(cursor, rotated),
+            Some((400, 300, 0, 0, 720, 1280))
         );
     }
 
@@ -1448,29 +1579,33 @@ mod tests {
     }
 
     #[test]
-    fn hyprland_client_lookup_validates_address_and_formats_batch() {
+    fn hyprland_client_lookup_validates_address_and_reads_anchor() {
         let clients = r#"[
-            {"pid": 99, "title": "little-box clipboard", "address": "0x55ab12"},
+            {"pid": 99, "title": "little-box clipboard", "address": "0x55ab12", "at": [2176, 213]},
             {"pid": 99, "title": "bad", "address": "0x12; rm -rf /"}
         ]"#;
+        assert_eq!(
+            find_hyprland_client(clients, 99, "little-box clipboard"),
+            Some(("0x55ab12".into(), Some((2176, 213))))
+        );
         assert_eq!(
             find_hyprland_client_address(clients, 99, "little-box clipboard").as_deref(),
             Some("0x55ab12")
         );
         assert_eq!(find_hyprland_client_address(clients, 99, "bad"), None);
-        let batch = hyprland_popup_batch("0x55ab12", 100, 200, 380, 480);
-        assert!(batch.contains("dispatch setfloating address:0x55ab12"));
-        assert!(batch.contains("dispatch resizewindowpixel exact 380 480,address:0x55ab12"));
-        assert!(batch.contains("dispatch movewindowpixel exact 100 200,address:0x55ab12"));
-        assert!(batch.contains("dispatch focuswindow address:0x55ab12"));
     }
 
     #[test]
-    fn sway_popup_command_escapes_title_regex() {
+    fn sway_popup_commands_escape_title_regex() {
         let cmd = sway_popup_command(42, "little-box clipboard", 10, 20, 380, 480);
         assert_eq!(
             cmd,
-            "[pid=42 title=\"^little-box clipboard$\"] floating enable, resize set 380 480, move position 10 20, focus"
+            "[pid=42 title=\"^little-box clipboard$\"] floating enable, border none, resize set 380 480, move position 10 20, focus"
+        );
+        let resize = sway_resize_command(42, "little-box launcher", 640, 240);
+        assert_eq!(
+            resize,
+            "[pid=42 title=\"^little-box launcher$\"] resize set 640 240"
         );
     }
 

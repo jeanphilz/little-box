@@ -14,6 +14,7 @@ use lb_core::memory::{self, App, Mark, Process};
 use serde_json::Value;
 
 use crate::apps::{Application, applications};
+use crate::hyprland;
 use crate::session::is_wayland;
 use crate::x11::Display;
 
@@ -76,17 +77,13 @@ fn memory_of(pid: u32) -> u64 {
         * 1024
 }
 
-fn has_hyprland() -> bool {
-    env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty())
-}
-
 fn has_sway() -> bool {
     env::var_os("SWAYSOCK").is_some_and(|v| !v.is_empty())
 }
 
 /// Whether the foreground window can be identified in this session.
 pub fn knows_foreground() -> bool {
-    !is_wayland() || has_hyprland() || has_sway()
+    !is_wayland() || hyprland::is_active() || has_sway()
 }
 
 fn run_json(program: &str, args: &[&str]) -> Option<String> {
@@ -155,8 +152,8 @@ fn parse_sway_tree(json: &str) -> (HashSet<u32>, Option<u32>) {
 }
 
 fn wayland_window_pids() -> HashSet<u32> {
-    if has_hyprland()
-        && let Some(json) = run_json("hyprctl", &["-j", "clients"])
+    if hyprland::is_active()
+        && let Some(json) = hyprland::run_json(&["-j", "clients"])
     {
         return parse_hyprland_clients(&json)
             .into_iter()
@@ -494,20 +491,13 @@ pub fn close_windows(marks: &[Mark]) -> usize {
     let pids: HashSet<u32> = live.iter().map(|mark| mark.pid).collect();
 
     if is_wayland() {
-        if has_hyprland()
-            && let Some(json) = run_json("hyprctl", &["-j", "clients"])
+        if hyprland::is_active()
+            && let Some(json) = hyprland::run_json(&["-j", "clients"])
         {
             let mut closed = 0;
             for (pid, address) in parse_hyprland_clients(&json) {
-                if pids.contains(&pid) && !address.is_empty() {
-                    let arg = format!("address:{address}");
-                    if Command::new("hyprctl")
-                        .args(["dispatch", "closewindow", &arg])
-                        .status()
-                        .is_ok_and(|s| s.success())
-                    {
-                        closed += 1;
-                    }
+                if pids.contains(&pid) && hyprland::close_window(&address) {
+                    closed += 1;
                 }
             }
             if closed > 0 {
@@ -560,8 +550,8 @@ pub fn close_windows(marks: &[Mark]) -> usize {
 pub fn busy_pids() -> Vec<u32> {
     let ours = std::process::id();
     if is_wayland() {
-        if has_hyprland()
-            && let Some(json) = run_json("hyprctl", &["-j", "activewindow"])
+        if hyprland::is_active()
+            && let Some(json) = hyprland::run_json(&["-j", "activewindow"])
         {
             return parse_hyprland_active_pid(&json)
                 .into_iter()

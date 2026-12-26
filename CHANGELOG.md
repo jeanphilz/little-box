@@ -40,6 +40,7 @@ version. It can be changed later on the status service.
 - Terms of use: separated the scrollable terms body from a dedicated non-overlapping action footer bar in light and dark themes.
 - Linux: migrate legacy Windows `.exe` default `excludedApps` entries from pre-1.0.0 configs on load (renaming password managers to Linux names and dropping Windows-only shell hosts `searchhost.exe` and `startmenuexperiencehost.exe`) and persist the migrated config cleanly.
 - Release status: increase changelog note line limit to 600 bytes with UTF-8 word-boundary clipping so release notes are never truncated mid-word, and mark `1.0.0` as `beta="false"`.
+- Linux/Hyprland: support Hyprland 0.57+ Lua dispatch syntax (`hyprctl eval` / `hl.dispatch`) alongside legacy hyprlang dispatch for popup positioning, resizing, focusing, and closing windows, and disable compositor titlebar decorations on frameless Launcher and Clipboard popups.
 
 ## 1.0.0
 
