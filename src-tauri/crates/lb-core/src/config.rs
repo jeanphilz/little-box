@@ -712,6 +712,11 @@ impl Config {
         plugins.dedup();
 
         self.snippets.items = crate::snippets::clean(&self.snippets.items);
+        // The Linux engine watches the keys without holding them back: Tab and Enter
+        // would also reach the program.
+        if cfg!(target_os = "linux") && self.snippets.trigger == Trigger::Suggest {
+            self.snippets.trigger = Trigger::Delimiter;
+        }
         self.snippets.excluded_apps = clean_excluded_apps(&self.snippets.excluded_apps);
 
         let mut rules: Vec<RemapRule> = Vec::new();

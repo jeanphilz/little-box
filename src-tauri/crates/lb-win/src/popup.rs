@@ -1,4 +1,4 @@
-//! Variants popup: drawn with Direct2D, transparent, and never takes the
+//! Variants popup, also used to offer the text of an abbreviation: drawn with Direct2D, transparent, and never takes the
 //! focus.
 
 use std::cell::RefCell;
@@ -17,8 +17,8 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_END_CLOSED, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_SMALL, D2D1_DRAW_TEXT_OPTIONS_NONE,
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_SMALL, D2D1_DRAW_TEXT_OPTIONS_CLIP,
+    D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
     D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory,
     ID2D1PathGeometry,
@@ -27,7 +27,8 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
     DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER,
-    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
+    DWRITE_TEXT_METRICS, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory,
+    IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
@@ -52,6 +53,15 @@ use crate::caret::CaretFinder;
 const CELL_WIDTH: f32 = 40.0;
 const PADDING: f32 = 8.0;
 const HEIGHT: f32 = 64.0;
+/// Height of an offered text, and of the keys drawn after it.
+const OFFER_HEIGHT: f32 = 44.0;
+const OFFER_PADDING: f32 = 16.0;
+/// Widest offered text: beyond, the bounce would leave the margin.
+const OFFER_TEXT: f32 = 340.0;
+const KEY_HEIGHT: f32 = 24.0;
+/// Keys that take the offered text, with their width.
+const OFFER_KEYS: [(&str, f32); 2] = [("Tab", 36.0), ("↵", 28.0)];
+const KEY_GAP: f32 = 6.0;
 /// Between the text cursor and the window, whose margin is transparent.
 const GAP: f32 = 2.0;
 /// Room kept around the drawing for its shadow.
@@ -92,6 +102,7 @@ pub enum PopupEvent {
 
 enum Command {
     Show(Vec<char>, Style),
+    Offer(String, Style),
     Select(usize),
     Hide,
     Quit,
@@ -141,6 +152,11 @@ impl PopupHandle {
         self.send(Command::Show(variants, style));
     }
 
+    /// Offers a text; a click on it is reported as a click on the first cell.
+    pub fn offer(&self, text: String, style: Style) {
+        self.send(Command::Offer(text, style));
+    }
+
     pub fn select(&self, index: usize) {
         self.send(Command::Select(index));
     }
@@ -177,6 +193,8 @@ struct Popup {
     caret: CaretFinder,
     painter: Option<Painter>,
     variants: Vec<char>,
+    /// Offered text and its width, in place of the variants.
+    offer: Option<(String, f32)>,
     selected: Option<usize>,
     /// Top-left corner and size on screen, in pixels.
     position: POINT,
@@ -209,6 +227,7 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
                     caret: CaretFinder::default(),
                     painter: None,
                     variants: Vec::new(),
+                    offer: None,
                     selected: None,
                     position: POINT::default(),
                     size: SIZE::default(),
@@ -297,7 +316,12 @@ unsafe extern "system" fn window_proc(
         }
         WM_LBUTTONUP => {
             with_popup(|popup| {
-                if let Some(index) = popup.cell_at(lparam) {
+                let cell = if popup.offer.is_some() {
+                    Some(0)
+                } else {
+                    popup.cell_at(lparam)
+                };
+                if let Some(index) = cell {
                     (popup.on_event)(PopupEvent::Click(index));
                 }
             });
@@ -322,7 +346,17 @@ impl Popup {
     fn process_commands(&mut self) {
         while let Ok(command) = self.receiver.try_recv() {
             match command {
-                Command::Show(variants, style) => self.show(variants, style),
+                Command::Show(variants, style) => {
+                    self.variants = variants;
+                    self.offer = None;
+                    self.show(style);
+                }
+                Command::Offer(text, style) => {
+                    let width = self.painter().map_or(OFFER_TEXT, |p| p.text_width(&text));
+                    self.variants.clear();
+                    self.offer = Some((text, width));
+                    self.show(style);
+                }
                 Command::Select(index) => {
                     self.selected = Some(index);
                     self.paint();
@@ -333,8 +367,7 @@ impl Popup {
         }
     }
 
-    fn show(&mut self, variants: Vec<char>, style: Style) {
-        self.variants = variants;
+    fn show(&mut self, style: Style) {
         self.selected = None;
         self.dark = match style.theme {
             Theme::Auto => system_uses_dark_theme(),
@@ -389,7 +422,22 @@ impl Popup {
     }
 
     fn width(&self) -> f32 {
-        PADDING * 2.0 + CELL_WIDTH * self.variants.len() as f32
+        match &self.offer {
+            Some((_, text)) => {
+                let keys: f32 = OFFER_KEYS.iter().map(|(_, width)| width + KEY_GAP).sum();
+                // The last key is as far from the edge as from the top.
+                OFFER_PADDING + text + KEY_GAP + keys + (OFFER_HEIGHT - KEY_HEIGHT) / 2.0
+            }
+            None => PADDING * 2.0 + CELL_WIDTH * self.variants.len() as f32,
+        }
+    }
+
+    fn height(&self) -> f32 {
+        if self.offer.is_some() {
+            OFFER_HEIGHT
+        } else {
+            HEIGHT
+        }
     }
 
     fn cell_at(&self, lparam: LPARAM) -> Option<usize> {
@@ -420,7 +468,7 @@ impl Popup {
             self.scale = (dpi_scale * zoom).min((work.right - work.left) as f32 / outer_width);
             self.size = SIZE {
                 cx: (outer_width * self.scale).ceil() as i32,
-                cy: ((HEIGHT + MARGIN * 2.0 + SHADOW) * self.scale).ceil() as i32,
+                cy: ((self.height() + MARGIN * 2.0 + SHADOW) * self.scale).ceil() as i32,
             };
             let gap = (GAP * dpi_scale) as i32;
 
@@ -453,10 +501,15 @@ impl Popup {
         }
     }
 
-    fn paint(&mut self) {
+    fn painter(&mut self) -> Option<&Painter> {
         if self.painter.is_none() {
             self.painter = Painter::new().ok();
         }
+        self.painter.as_ref()
+    }
+
+    fn paint(&mut self) {
+        self.painter();
         let Some(painter) = &self.painter else {
             return;
         };
@@ -531,9 +584,14 @@ fn foreground_bottom() -> RECT {
 
 struct Painter {
     factory: ID2D1Factory,
+    write: IDWriteFactory,
     target: ID2D1DCRenderTarget,
     letter: IDWriteTextFormat,
     number: IDWriteTextFormat,
+    /// Offered text.
+    text: IDWriteTextFormat,
+    /// Names of the keys after it.
+    key: IDWriteTextFormat,
 }
 
 /// How the native drawings look: light or dark, and the colours of the chosen
@@ -592,6 +650,7 @@ impl Palette {
 pub(crate) type Corners = ([f32; 4], [f32; 4]);
 const PANEL_CORNERS: Corners = ([26.0; 4], [26.0; 4]);
 const CELL_CORNERS: Corners = ([16.0; 4], [16.0; 4]);
+const KEY_CORNERS: Corners = ([8.0; 4], [8.0; 4]);
 const PANEL_SHADOW: f32 = 2.0;
 
 impl Painter {
@@ -604,7 +663,29 @@ impl Painter {
                 target,
                 letter: text_format(&write, 22.0, DWRITE_FONT_WEIGHT_SEMI_BOLD)?,
                 number: text_format(&write, 11.0, DWRITE_FONT_WEIGHT_NORMAL)?,
+                text: {
+                    let format = text_format(&write, 15.0, DWRITE_FONT_WEIGHT_NORMAL)?;
+                    format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                    format
+                },
+                key: text_format(&write, 12.0, DWRITE_FONT_WEIGHT_SEMI_BOLD)?,
+                write,
             })
+        }
+    }
+
+    /// Width of an offered text, at most `OFFER_TEXT`.
+    fn text_width(&self, text: &str) -> f32 {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        let measured = unsafe {
+            self.write
+                .CreateTextLayout(&units, &self.text, 4000.0, OFFER_HEIGHT)
+                .and_then(|layout| layout.GetMetrics(&mut metrics))
+        };
+        match measured {
+            Ok(()) => (metrics.width.ceil() + 1.0).min(OFFER_TEXT),
+            Err(_) => OFFER_TEXT,
         }
     }
 
@@ -624,7 +705,7 @@ impl Painter {
         let (panel_corners, cell_corners) = (PANEL_CORNERS, CELL_CORNERS);
         let offset = PANEL_SHADOW;
         let width = popup.width();
-        let panel = rect(MARGIN, MARGIN, MARGIN + width, MARGIN + HEIGHT);
+        let panel = rect(MARGIN, MARGIN, MARGIN + width, MARGIN + popup.height());
         let outline = self.rounded(panel, panel_corners)?;
         let shadow = self.rounded(
             rect(
@@ -672,6 +753,42 @@ impl Painter {
             target.FillGeometry(&shadow, &hard_shadow, None);
             target.FillGeometry(&outline, &surface, None);
             target.DrawGeometry(&outline, &line, 1.0, None);
+
+            if let Some((text, text_width)) = &popup.offer {
+                let units: Vec<u16> = text.encode_utf16().collect();
+                let left = panel.left + OFFER_PADDING;
+                target.DrawText(
+                    &units,
+                    &self.text,
+                    &rect(left, panel.top, left + text_width, panel.bottom),
+                    &ink,
+                    D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                );
+                let top = panel.top + (OFFER_HEIGHT - KEY_HEIGHT) / 2.0;
+                let mut left = left + text_width + KEY_GAP * 2.0;
+                for (index, (name, width)) in OFFER_KEYS.into_iter().enumerate() {
+                    let area = rect(left, top, left + width, top + KEY_HEIGHT);
+                    let cap = self.rounded(area, KEY_CORNERS)?;
+                    let brush = if index == 0 {
+                        target.FillGeometry(&cap, &accent, None);
+                        &inverse
+                    } else {
+                        target.DrawGeometry(&cap, &line, 1.0, None);
+                        &secondary
+                    };
+                    let units: Vec<u16> = name.encode_utf16().collect();
+                    target.DrawText(
+                        &units,
+                        &self.key,
+                        &area,
+                        brush,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                        DWRITE_MEASURING_MODE_NATURAL,
+                    );
+                    left += width + KEY_GAP;
+                }
+            }
 
             for (index, &variant) in popup.variants.iter().enumerate() {
                 let left = MARGIN + PADDING + CELL_WIDTH * index as f32;
@@ -908,6 +1025,10 @@ mod tests {
         assert!(biggest > 1.01, "it goes beyond its size: {biggest}");
         // Twelve variants, the widest popup of the languages.
         let width = PADDING * 2.0 + CELL_WIDTH * 12.0;
+        assert!(width * (biggest - 1.0) / 2.0 < MARGIN, "{biggest}");
+        // The widest offered text.
+        let keys: f32 = OFFER_KEYS.iter().map(|(_, width)| width + KEY_GAP).sum();
+        let width = OFFER_PADDING * 2.0 + OFFER_TEXT + KEY_GAP + keys;
         assert!(width * (biggest - 1.0) / 2.0 < MARGIN, "{biggest}");
     }
 }

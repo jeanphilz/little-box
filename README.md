@@ -104,7 +104,9 @@ An abbreviation typed in any program becomes a text: `;mail` turns into your add
 - Abbreviations are added in the window, with a preview and a try-out area. No file to edit.
 - A text can hold today's date (`{date}`), a date in a few days (`{date+7}`), the time
   (`{time}`), the clipboard (`{clipboard}`) and the place of the cursor (`{cursor}`).
-- It is replaced at once, or after a space or punctuation. Typing the abbreviation with a
+- On Windows, it can also be offered only: a small bubble next to the cursor shows the text,
+  `Tab`, `Enter` or a click writes it, `Esc` or typing on leaves the word as it is.
+- Otherwise it is replaced at once, or after a space or punctuation. Typing the abbreviation with a
   capital gives a text with a capital.
 - Password managers are excluded from the start; other programs can be added.
 

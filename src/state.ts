@@ -84,7 +84,7 @@ export interface Config {
   };
   snippets: {
     enabled: boolean;
-    trigger: "instant" | "delimiter";
+    trigger: "suggest" | "instant" | "delimiter";
     followCase: boolean;
     plainEnter: boolean;
     items: { abbreviation: string; label: string; text: string }[];

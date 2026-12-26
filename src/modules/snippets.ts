@@ -208,7 +208,7 @@ export function initSnippets() {
   });
   for (const button of triggers) {
     button.addEventListener("click", () => {
-      settings().trigger = button.dataset.trigger as "instant" | "delimiter";
+      settings().trigger = button.dataset.trigger as Config["snippets"]["trigger"];
       save();
     });
   }

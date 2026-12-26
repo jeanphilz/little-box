@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Features
+
+- Text expander (Windows): a new choice, "Offer it", shows the text in a small bubble next to the cursor instead of replacing the word by itself. Tab, Enter or a click writes it; Esc or typing on leaves the word as it is.
+
 ### Fixes
 
 - The Disk space module keeps its result in about a third of the memory, and frees it when another place is chosen instead of waiting for the window to close.
