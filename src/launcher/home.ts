@@ -138,11 +138,19 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
   );
 
   // It comes and goes with the music, even while the home screen is open.
-  const media = mediaBar((bar) => {
-    if (view !== "home") return;
-    if (bar) box.prepend(bar);
-    changed("home");
-  });
+  const media = mediaBar(
+    (bar) => {
+      if (view !== "home") return;
+      if (bar) box.prepend(bar);
+      else box.classList.remove("is-playing");
+      changed("home");
+    },
+    (large) => {
+      box.classList.toggle("is-playing", large);
+      box.scrollTop = 0;
+      changed("home");
+    },
+  );
 
   function say(text: string, warning = false) {
     hint.textContent = text;
@@ -187,6 +195,7 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
 
   function show(next: "home" | "apps", ...children: Node[]) {
     view = next;
+    box.classList.remove("is-playing");
     box.replaceChildren(...children);
     box.scrollTop = 0;
     disarm();
@@ -255,6 +264,7 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
     view = null;
     armed = null;
     seen.disconnect();
+    box.classList.remove("is-playing");
     box.replaceChildren();
   }
 
@@ -286,5 +296,7 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
     open,
     close,
     move,
+    /** Leaves the large cover; `false` if it was not shown. */
+    reduce: () => media.reduce(),
   };
 }

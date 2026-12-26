@@ -31,7 +31,7 @@ pub const LAUNCHER: &str = "launcher";
 const LAUNCHER_WIDTH: f64 = 640.0;
 /// Search bar alone, then with its results.
 const LAUNCHER_COMPACT: f64 = 64.0;
-const LAUNCHER_HEIGHT: f64 = 560.0;
+const LAUNCHER_HEIGHT: f64 = 500.0;
 /// Transparent margin around the launcher, where its shadow and its bounce are
 /// drawn (`--margin` in popup.css). Windows only.
 const LAUNCHER_MARGIN: f64 = 40.0;

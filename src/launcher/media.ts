@@ -1,5 +1,6 @@
-// Card of the home screen for the music or the video being played: its picture in
-// large, its title, the position and the buttons.
+// Bar of the home screen for the music or the video being played: its picture,
+// its title, the buttons and the position. A click on the picture shows it in
+// large, alone on the home screen.
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -50,8 +51,9 @@ function name(node: HTMLElement, text: string) {
   node.setAttribute("aria-label", text);
 }
 
-/** `changed`: the bar appears, or goes away (`null`). */
-export function mediaBar(changed: (bar: HTMLElement | null) => void) {
+/** `changed`: the bar appears, or goes away (`null`). `sized`: it becomes large,
+ * or small again. */
+export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (large: boolean) => void) {
   let now: Playing | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** A slower answer after `stop` is ignored. */
@@ -67,13 +69,14 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   const bar = document.createElement("div");
   bar.className = "media";
   bar.setAttribute("role", "group");
-  const picture = document.createElement("div");
+  const picture = document.createElement("button");
+  picture.type = "button";
   picture.className = "media-picture";
   const title = document.createElement("strong");
   const artist = document.createElement("small");
-  const at = document.createElement("small");
-  const length = document.createElement("small");
-  at.className = length.className = "media-time";
+  const time = document.createElement("small");
+  time.className = "media-time";
+  time.dir = "ltr";
   const line = document.createElement("div");
   line.className = "media-line";
   // The program that plays, with its icon: opens it.
@@ -83,12 +86,15 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   const originIcon = document.createElement("span");
   const originName = document.createElement("span");
   origin.append(originIcon, originName);
-  line.append(title, origin);
+  line.append(origin, artist, time);
   const range = document.createElement("input");
   range.type = "range";
   range.min = "0";
   range.step = "1000";
   range.dir = "ltr";
+  const text = document.createElement("div");
+  text.className = "media-text";
+  text.append(title, line, range);
   title.dir = artist.dir = "auto";
   const previous = control("previous", () => send("previous"));
   const toggle = control("play", () => send("toggle"));
@@ -96,15 +102,9 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   const next = control("skip", () => send("next"));
   const controls = document.createElement("div");
   controls.className = "media-controls";
+  controls.dir = "ltr";
   controls.append(previous, toggle, next);
-  const foot = document.createElement("div");
-  foot.className = "media-foot";
-  foot.dir = "ltr";
-  foot.append(at, controls, length);
-  const text = document.createElement("div");
-  text.className = "media-text";
-  text.append(line, artist, range, foot);
-  bar.append(picture, text);
+  bar.append(picture, text, controls);
 
   function open() {
     if (!now) return;
@@ -112,8 +112,35 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
     invoke("media_open", { source, app, title: name, icon }).catch((error) => console.error(error));
   }
   origin.addEventListener("click", open);
-  // The picture does the same for the mouse; the button is there for the keyboard.
-  picture.addEventListener("click", open);
+
+  const isLarge = () => bar.classList.contains("is-large");
+
+  function namePicture() {
+    name(picture, t(isLarge() ? "media.reduce" : "media.enlarge"));
+    picture.setAttribute("aria-expanded", String(isLarge()));
+  }
+
+  function resize(large: boolean) {
+    if (large === isLarge()) return;
+    const shown = picture.firstElementChild;
+    const before = shown?.getBoundingClientRect();
+    bar.classList.toggle("is-large", large);
+    namePicture();
+    sized(large);
+    const after = shown?.getBoundingClientRect();
+    const still =
+      document.documentElement.dataset.motion === "off" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || !shown || !before?.width || !after?.width) return;
+    // The cover grows from where it was.
+    const [x, y] = [before.left - after.left, before.top - after.top];
+    const from = `translate(${x}px, ${y}px) scale(${before.width / after.width}, ${before.height / after.height})`;
+    shown.animate([{ transformOrigin: "0 0", transform: from }, { transformOrigin: "0 0", transform: "none" }], {
+      duration: 420,
+      easing: "cubic-bezier(0.2, 0.9, 0.25, 1.08)",
+    });
+  }
+  picture.addEventListener("click", () => resize(!isLarge()));
 
   async function send(command: string) {
     if (!now) return;
@@ -127,11 +154,10 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
   }
 
   const showTime = () => {
-    const now = Number(range.value);
-    const all = Number(range.max);
-    range.style.setProperty("--at", `${all ? (now / all) * 100 : 0}%`);
-    at.textContent = all ? clock(now) : "";
-    length.textContent = all ? clock(all) : "";
+    const at = Number(range.value);
+    const length = Number(range.max);
+    range.style.setProperty("--at", `${length ? (at / length) * 100 : 0}%`);
+    time.textContent = length ? `${clock(at)} / ${clock(length)}` : "";
   };
   range.addEventListener("input", () => {
     held = true;
@@ -172,6 +198,7 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
     const cover = await read(true);
     const bytes = cover.byteLength ? cover : ownIcon;
     const node = bytes && (await image(bytes, cover.byteLength ? "is-cover" : "is-icon"));
+    if (node && node.naturalWidth === node.naturalHeight) node.classList.add("is-square");
     if (node && wanted === track) picture.replaceChildren(node);
   }
 
@@ -181,7 +208,7 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
     artist.textContent = media.artist;
     originName.textContent = media.app;
     name(origin, t("media.open", media.app));
-    picture.title = origin.title;
+    namePicture();
     toggle.replaceChildren(iconElement(media.playing ? "pause" : "play"));
     name(toggle, t(media.playing ? "media.pause" : "media.play"));
     name(previous, t("media.previous"));
@@ -243,6 +270,7 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
     held = false;
     now = null;
     track = "";
+    bar.classList.remove("is-large");
   }
 
   return {
@@ -253,5 +281,11 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void) {
       return now && bar;
     },
     stop,
+    /** Back to the bar; `false` if it was not large. */
+    reduce() {
+      if (!isLarge()) return false;
+      resize(false);
+      return true;
+    },
   };
 }

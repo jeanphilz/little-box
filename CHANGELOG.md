@@ -15,7 +15,7 @@ version. It can be changed later on the status service.
 ### Features
 
 - Text expander (Windows): a new choice, "Offer it", shows the text in a small bubble next to the cursor instead of replacing the word by itself. Tab, Enter or a click writes it; Esc or typing on leaves the word as it is.
-- Launcher: the music or the video being played shows its cover in large, with the title, the artist, the times and the buttons next to it (Spotify, Apple Music, browsers…).
+- Launcher: a click on the cover of what is playing (Spotify, Apple Music, browsers…) shows it in large, alone with the title, the position and the buttons. The name of the application opens it.
 - Home: a "What's new" button after an update, gone once it has been read. The getting started tour has left Home for "About little-box" in the settings.
 
 ### Fixes

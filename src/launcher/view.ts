@@ -45,7 +45,7 @@ const ROW = 50;
 const FOOT = 38;
 const MAX_ROWS = 7;
 const MARGIN = 40;
-const TALLEST = 560;
+const TALLEST = 500;
 /** Longest animation of launcher.css, in milliseconds. */
 const FOLDING = 600;
 /** Move of the pointer that opens the home screen, in pixels of the screen: a
@@ -186,7 +186,9 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     if (home.view === "apps") height = TALLEST;
     else if (home.view) {
       // Its own height, whatever the one it has now.
-      const last = box.lastElementChild as HTMLElement;
+      const last = Array.from(box.children as HTMLCollectionOf<HTMLElement>)
+        .reverse()
+        .find((part) => part.offsetHeight)!;
       height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
     }
     section.style.setProperty("--height", `${height}px`);
@@ -423,10 +425,11 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Escape" || home.view !== "apps") return;
+      if (event.key !== "Escape") return;
+      if (home.view === "apps") openHomeAgain();
+      else if (!home.reduce()) return;
       event.stopImmediatePropagation();
       event.preventDefault();
-      openHomeAgain();
     },
     true,
   );
@@ -487,7 +490,7 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
 
   await listen("index-ready", () => {
     if (query.value.trim()) search();
-    else if (home.view === "home") home.open(context);
+    else if (home.view === "home" && !box.classList.contains("is-playing")) home.open(context);
   });
 
   /** The launcher kept ready is shown again. */
