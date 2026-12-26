@@ -221,8 +221,8 @@ pub struct Entry {
     pub size: u64,
     /// Number of files contained.
     pub count: u64,
-    /// Cannot be deleted from here (filled in by the application).
-    pub locked: bool,
+    /// Why it cannot be deleted from here (filled in by the application).
+    pub locked: Option<Reason>,
     /// Size per file family.
     pub families: [u64; FAMILIES],
     pub children: Vec<Entry>,
@@ -261,7 +261,7 @@ pub struct Large {
     pub path: String,
     pub family: usize,
     pub size: u64,
-    pub locked: bool,
+    pub locked: Option<Reason>,
 }
 
 #[derive(Debug, Serialize)]
@@ -326,6 +326,115 @@ pub fn is_protected(path: &Path, sealed: &[PathBuf], kept: &[PathBuf]) -> bool {
     sealed.iter().map(|p| parts(p)).any(|sealed| {
         !sealed.is_empty() && (target.starts_with(&sealed) || sealed.starts_with(&target))
     }) || kept.iter().any(|kept| parts(kept).starts_with(&target))
+}
+
+/// Why an item must stay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reason {
+    /// The system, or an installed program, needs it.
+    System,
+    /// It belongs to a user account: its registry, or the files of someone else.
+    Account,
+    /// Folder that holds others to keep; what is inside stays free.
+    Folder,
+}
+
+/// How the system marks an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    None,
+    /// System: many folders of the user are too, those with their own icon.
+    System,
+    /// System and hidden, as Windows does for what must not be touched.
+    Sealed,
+}
+
+/// Attributes of the item itself, not of what a link points to.
+#[cfg(windows)]
+pub fn mark(path: &Path) -> Mark {
+    use std::os::windows::fs::MetadataExt;
+    const HIDDEN: u32 = 0x2;
+    const SYSTEM: u32 = 0x4;
+    let attributes = path.symlink_metadata().map_or(0, |m| m.file_attributes());
+    match (attributes & SYSTEM != 0, attributes & HIDDEN != 0) {
+        (true, true) => Mark::Sealed,
+        (true, false) => Mark::System,
+        _ => Mark::None,
+    }
+}
+
+#[cfg(not(windows))]
+pub fn mark(_path: &Path) -> Mark {
+    Mark::None
+}
+
+/// What must not be deleted.
+#[derive(Debug, Default)]
+pub struct Guard {
+    /// Folders and files to keep, along with their contents.
+    pub sealed: Vec<PathBuf>,
+    /// Folders to keep, but whose contents remain free.
+    pub kept: Vec<PathBuf>,
+    /// Drives: what the system marks at their root stays.
+    pub drives: Vec<PathBuf>,
+    /// Folders that hold the user accounts (`C:\Users`).
+    pub accounts: Vec<PathBuf>,
+    /// Accounts whose files can be deleted: ours, and the public one.
+    pub open: Vec<PathBuf>,
+}
+
+impl Guard {
+    /// `None` if the item can be deleted. `mark` reads the attributes.
+    pub fn reason(&self, path: &Path, mark: impl Fn(&Path) -> Mark) -> Option<Reason> {
+        let target = parts(path);
+        let inside = |folder: &PathBuf| {
+            let folder = parts(folder);
+            !folder.is_empty() && target.starts_with(&folder)
+        };
+        if path.parent().is_none() || self.sealed.iter().any(inside) {
+            return Some(Reason::System);
+        }
+        let under = |folder: &PathBuf| {
+            let folder = parts(folder);
+            (!folder.is_empty() && target.starts_with(&folder)).then_some(folder.len())
+        };
+        // Same item, cut after `count` parts.
+        let start = |count: usize| path.components().take(count).collect::<PathBuf>();
+
+        let mut homes: Vec<usize> = self.open.iter().filter_map(under).collect();
+        for accounts in self.accounts.iter().filter_map(under) {
+            if target.len() == accounts {
+                return Some(Reason::Folder);
+            }
+            // Someone else's, or the model of the new accounts.
+            if homes.is_empty() {
+                return Some(Reason::Account);
+            }
+            homes.push(accounts + 1);
+        }
+        for &home in &homes {
+            // Registry of the account and its logs.
+            if target
+                .get(home)
+                .is_some_and(|name| name.starts_with("ntuser."))
+            {
+                return Some(Reason::Account);
+            }
+        }
+        // First item under the root of a drive or of an account.
+        for root in self.drives.iter().filter_map(under).chain(homes) {
+            if target.len() <= root {
+                continue;
+            }
+            match mark(&start(root + 1)) {
+                Mark::Sealed => return Some(Reason::System),
+                Mark::System if target.len() == root + 1 => return Some(Reason::System),
+                _ => {}
+            }
+        }
+        is_protected(path, &self.sealed, &self.kept).then_some(Reason::Folder)
+    }
 }
 
 struct Queue {
@@ -588,7 +697,7 @@ impl Tree {
                 name: self.name(child),
                 size: folder.size(),
                 count: folder.count.into(),
-                locked: false,
+                locked: None,
                 families: folder.families,
                 children: Vec::new(),
             }
@@ -603,7 +712,7 @@ impl Tree {
                 name: name.to_string_lossy().into_owned(),
                 size,
                 count: 1,
-                locked: false,
+                locked: None,
                 families: only(family(&extension_of(name)), size),
                 children: Vec::new(),
             });
@@ -624,7 +733,7 @@ impl Tree {
                 name: String::new(),
                 size,
                 count,
-                locked: true,
+                locked: None,
                 families: only(OTHER, size),
                 children: Vec::new(),
             });
@@ -704,7 +813,7 @@ impl Tree {
                         .to_string_lossy()
                         .into_owned(),
                     size,
-                    locked: false,
+                    locked: None,
                 })
             })
             .collect();
@@ -1002,5 +1111,122 @@ mod tests {
         if cfg!(windows) {
             assert!(is_protected(Path::new(r"/DATA/System\x"), &sealed, &kept));
         }
+    }
+
+    /// As the application fills it: Windows on `C:`, another one on `D:`.
+    #[cfg(windows)]
+    fn guard() -> Guard {
+        let paths = |list: &[&str]| list.iter().map(PathBuf::from).collect();
+        Guard {
+            sealed: paths(&[
+                r"C:\Windows",
+                r"C:\Program Files",
+                r"C:\bootmgr",
+                r"C:\Users\me\AppData\Local\Microsoft\Windows",
+                r"D:\Windows",
+                r"D:\Program Files",
+            ]),
+            kept: paths(&[
+                r"C:\Users\me",
+                r"C:\Users\me\AppData\Local",
+                r"D:\Users\old",
+            ]),
+            drives: paths(&[r"C:\", r"D:\", r"E:\"]),
+            accounts: paths(&[r"C:\Users"]),
+            open: paths(&[r"C:\Users\me", r"C:\Users\Public", r"D:\Users\old"]),
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn what_windows_needs_is_protected() {
+        let guard = guard();
+        let reason = |path: &str| guard.reason(Path::new(path), |_| Mark::None);
+        for path in [
+            r"C:\",
+            r"C:\Windows",
+            r"c:\windows\SYSTEM32",
+            r"C:\Windows\System32\ntoskrnl.exe",
+            r"C:\bootmgr",
+            r"D:\Windows\System32\config\SAM",
+            r"D:\Program Files\App\app.exe",
+            r"C:\Users\me\AppData\Local\Microsoft\Windows\UsrClass.dat",
+        ] {
+            assert_eq!(reason(path), Some(Reason::System), "{path}");
+        }
+        for path in [
+            r"C:\Users\me\NTUSER.DAT",
+            r"C:\Users\me\ntuser.dat.LOG1",
+            r"D:\Users\old\NTUSER.DAT",
+            r"C:\Users\Default",
+            r"C:\Users\Default\Desktop",
+            r"C:\Users\other\Documents\letter.txt",
+        ] {
+            assert_eq!(reason(path), Some(Reason::Account), "{path}");
+        }
+        // They would take something along.
+        for path in [
+            r"C:\Users",
+            r"C:\Users\me",
+            r"C:\Users\me\AppData\Local\Microsoft",
+            r"D:\Users",
+            r"D:\Users\old",
+        ] {
+            assert_eq!(reason(path), Some(Reason::Folder), "{path}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn personal_files_can_still_be_deleted() {
+        let guard = guard();
+        for path in [
+            r"C:\Users\me\Downloads",
+            r"C:\Users\me\Downloads\setup.exe",
+            r"C:\Users\me\Documents\ntuser.dat.txt",
+            r"C:\Users\Public\Videos\film.mp4",
+            r"C:\Games\big",
+            r"C:\Windows.old",
+            r"D:\Users\old\Pictures\a.jpg",
+            r"E:\Windows\wallpaper.png",
+            r"E:\Program Files",
+        ] {
+            assert_eq!(
+                guard.reason(Path::new(path), |_| Mark::None),
+                None,
+                "{path}"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn what_windows_marks_at_a_root_is_protected() {
+        let guard = guard();
+        let marked = |path: &Path| match path.to_str().unwrap() {
+            r"E:\Secret" | r"C:\Users\me\Cookies" => Mark::Sealed,
+            r"C:\Users\me\Cloud" => Mark::System,
+            _ => Mark::None,
+        };
+        let reason = |path: &str| guard.reason(Path::new(path), marked);
+        assert_eq!(reason(r"E:\Secret"), Some(Reason::System));
+        assert_eq!(reason(r"E:\Secret\inside\x"), Some(Reason::System));
+        assert_eq!(reason(r"C:\Users\me\Cookies"), Some(Reason::System));
+        // A folder with its own icon: itself only.
+        assert_eq!(reason(r"C:\Users\me\Cloud"), Some(Reason::System));
+        assert_eq!(reason(r"C:\Users\me\Cloud\photo.jpg"), None);
+        assert_eq!(reason(r"E:\Photos\Secret"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn attributes_are_read_on_the_disk() {
+        let system = std::env::var("SystemDrive").unwrap();
+        // Always there, hidden and system.
+        assert_eq!(
+            mark(Path::new(&format!(r"{system}\System Volume Information"))),
+            Mark::Sealed
+        );
+        assert_eq!(mark(Path::new(&format!(r"{system}\Users"))), Mark::None);
     }
 }

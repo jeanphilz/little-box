@@ -13,6 +13,15 @@ interface Places {
   home: string | null;
 }
 
+/** Why an item cannot be deleted, as `Reason` in lb-core/src/disk.rs. */
+type Lock = "system" | "account" | "folder";
+
+const LOCKS: Record<Lock, Key> = {
+  system: "disk.lock.system",
+  account: "disk.lock.account",
+  folder: "disk.lock.folder",
+};
+
 interface Entry {
   kind: "folder" | "file" | "others";
   /** Folder number, or rank of the file in the displayed folder. */
@@ -20,7 +29,7 @@ interface Entry {
   name: string;
   size: number;
   count: number;
-  locked: boolean;
+  locked: Lock | null;
   /** Sizes: media, programs, documents and archives, other. */
   families: number[];
   children: Entry[];
@@ -45,7 +54,7 @@ interface Report {
       path: string;
       family: number;
       size: number;
-      locked: boolean;
+      locked: Lock | null;
     }[];
   };
 }
@@ -56,7 +65,7 @@ interface Target {
   file: number | null;
   path: string;
   size: number;
-  locked: boolean;
+  locked: Lock | null;
 }
 
 interface Row {
@@ -308,10 +317,16 @@ export function initDisk() {
     detail.title = data.detail;
     const share = node("span", "share");
     share.style.setProperty("--share", String(data.share));
-    text.append(name, detail, share);
+    const { target } = data;
+    text.append(name, detail);
+    if (target?.locked) {
+      const lock = node("small", "disk-lock");
+      lock.append(icon("i-lock"), node("span", "", t(LOCKS[target.locked])));
+      text.append(lock);
+    }
+    text.append(share);
 
     const actions = node("span", "disk-actions");
-    const { target } = data;
     if (target) {
       actions.append(
         action("disk.reveal", "i-reveal", () => reveal(target.folder, target.file)),

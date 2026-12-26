@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use lb_core::disk::{self, Kind, Progress, Summary, Tree, View};
+use lb_core::disk::{self, Guard, Kind, Progress, Summary, Tree, View};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
@@ -60,66 +60,141 @@ fn variable(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Untouchable folders, along with their contents, then folders to keep but
-/// whose contents remain free.
-fn protected_folders(app: &AppHandle) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let mut sealed = Vec::new();
-    let mut kept = Vec::new();
-    if cfg!(windows) {
-        for name in [
-            "SystemRoot",
-            "ProgramFiles",
-            "ProgramFiles(x86)",
-            "ProgramW6432",
-            "ProgramData",
-        ] {
-            sealed.extend(variable(name));
-        }
-        for drive in desktop::drives() {
-            for name in [
-                "$Recycle.Bin",
-                "System Volume Information",
-                "Recovery",
-                "Boot",
-                "EFI",
-                "bootmgr",
-                "pagefile.sys",
-                "hiberfil.sys",
-                "swapfile.sys",
-            ] {
-                sealed.push(Path::new(&drive.path).join(name));
+/// Folders of a Windows installation, at the root of its drive.
+#[cfg(windows)]
+const INSTALLED: [&str; 4] = [
+    "Windows",
+    "Program Files",
+    "Program Files (x86)",
+    "ProgramData",
+];
+
+/// Written by Windows at the root of the drives.
+#[cfg(windows)]
+const AT_THE_ROOT: [&str; 15] = [
+    "$Recycle.Bin",
+    "$WinREAgent",
+    "System Volume Information",
+    "Recovery",
+    "Boot",
+    "EFI",
+    "Config.Msi",
+    "Documents and Settings",
+    "bootmgr",
+    "BOOTNXT",
+    "DumpStack.log",
+    "DumpStack.log.tmp",
+    "pagefile.sys",
+    "hiberfil.sys",
+    "swapfile.sys",
+];
+
+#[cfg(windows)]
+fn protect_system(guard: &mut Guard) {
+    for name in [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "ProgramData",
+    ] {
+        guard.sealed.extend(variable(name));
+    }
+    // "C:" alone means the current folder of the drive.
+    let system = std::env::var("SystemDrive")
+        .ok()
+        .map(|drive| PathBuf::from(drive + "\\"));
+    for drive in desktop::drives() {
+        let root = PathBuf::from(&drive.path);
+        guard
+            .sealed
+            .extend(AT_THE_ROOT.iter().map(|name| root.join(name)));
+        // Windows on another drive: its accounts are old ones of the user, whose
+        // files stay free.
+        if system.as_ref() != Some(&root) && root.join(r"Windows\System32\config").exists() {
+            guard
+                .sealed
+                .extend(INSTALLED.iter().map(|name| root.join(name)));
+            let accounts = std::fs::read_dir(root.join("Users"));
+            for account in accounts.into_iter().flatten().flatten() {
+                guard.kept.push(account.path());
+                guard.open.push(account.path());
             }
         }
-        for name in ["USERPROFILE", "PUBLIC", "APPDATA", "LOCALAPPDATA"] {
-            kept.extend(variable(name));
-        }
-    } else {
-        sealed.extend(
-            [
-                "/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/proc", "/run",
-                "/sbin", "/snap", "/sys", "/usr", "/var",
-            ]
-            .map(PathBuf::from),
-        );
-        kept.extend(["/home", "/opt", "/root"].map(PathBuf::from));
-        kept.extend(variable("HOME").map(|home| home.join(".config")));
-        kept.extend(variable("HOME"));
+        guard.drives.push(root);
     }
+    let own = variable("USERPROFILE");
+    let public = variable("PUBLIC");
+    let accounts = public
+        .as_deref()
+        .and_then(Path::parent)
+        .filter(|folder| folder.parent().is_some())
+        .map(Path::to_path_buf)
+        .or_else(|| system.map(|drive| drive.join("Users")));
+    guard.accounts.extend(accounts);
+    guard
+        .sealed
+        .extend(variable("LOCALAPPDATA").map(|data| data.join(r"Microsoft\Windows")));
+    for name in ["APPDATA", "LOCALAPPDATA"] {
+        guard.kept.extend(variable(name));
+    }
+    for account in [own, public].into_iter().flatten() {
+        guard.kept.push(account.clone());
+        guard.open.push(account);
+    }
+}
+
+#[cfg(not(windows))]
+fn protect_system(guard: &mut Guard) {
+    guard.sealed.extend(
+        [
+            "/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/proc", "/run", "/sbin",
+            "/snap", "/sys", "/usr", "/var",
+        ]
+        .map(PathBuf::from),
+    );
+    guard
+        .kept
+        .extend(["/home", "/opt", "/root"].map(PathBuf::from));
+    guard
+        .kept
+        .extend(variable("HOME").map(|home| home.join(".config")));
+    guard.kept.extend(variable("HOME"));
+}
+
+fn protected_folders(app: &AppHandle) -> Guard {
+    let mut guard = Guard::default();
+    protect_system(&mut guard);
     // Our own settings and our program.
-    sealed.extend(app.path().app_config_dir().ok());
-    sealed.extend(std::env::current_exe().ok());
-    (sealed, kept)
+    guard.sealed.extend(app.path().app_config_dir().ok());
+    guard.sealed.extend(std::env::current_exe().ok());
+    guard
+}
+
+/// `\\computer\C$\Windows` is `C:\Windows`, of this computer or of another one.
+fn without_share(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?;
+    let rest = text
+        .strip_prefix(r"\\?\UNC\")
+        .or_else(|| text.strip_prefix(r"\\"))?;
+    let (_, rest) = rest.split_once('\\')?;
+    let (share, rest) = rest.split_once('\\').unwrap_or((rest, ""));
+    let drive = share.strip_suffix('$').filter(|name| name.len() == 1)?;
+    Some(PathBuf::from(format!(r"{drive}:\{rest}")))
 }
 
 /// True if the item must not be deleted, including when a parent folder has been
 /// replaced by a link since the scan.
-fn is_locked(path: &Path, protected: &(Vec<PathBuf>, Vec<PathBuf>)) -> bool {
-    let (sealed, kept) = protected;
-    if disk::is_protected(path, sealed, kept) {
+fn is_locked(path: &Path, guard: &Guard) -> bool {
+    let kept = |path: &Path| {
+        guard.reason(path, disk::mark).is_some()
+            || without_share(path).is_some_and(|path| guard.reason(&path, disk::mark).is_some())
+    };
+    if kept(path) {
         return true;
     }
     match (path.parent().map(disk::resolve), path.file_name()) {
-        (Some(Ok(parent)), Some(name)) => disk::is_protected(&parent.join(name), sealed, kept),
+        (Some(Ok(parent)), Some(name)) => kept(&parent.join(name)),
         _ => true,
     }
 }
@@ -139,10 +214,10 @@ fn report(app: &AppHandle, scan: u64, tree: &Tree, folder: usize) -> Option<Repo
     let path = PathBuf::from(&view.path);
     for entry in view.entries.iter_mut().filter(|e| e.kind != Kind::Others) {
         // No link resolution here: it is done again before any deletion.
-        entry.locked = disk::is_protected(&path.join(&entry.name), &protected.0, &protected.1);
+        entry.locked = protected.reason(&path.join(&entry.name), disk::mark);
     }
     for large in &mut summary.largest {
-        large.locked = disk::is_protected(Path::new(&large.path), &protected.0, &protected.1);
+        large.locked = protected.reason(Path::new(&large.path), disk::mark);
     }
     Some(Report {
         scan,
@@ -345,4 +420,40 @@ pub async fn disk_trash(
     let tree = current.1.as_mut().ok_or("missing")?;
     tree.remove(folder, file);
     report(&app, scan, tree, shown).ok_or_else(|| "missing".into())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// On the computer that runs the test.
+    #[test]
+    fn this_windows_is_protected() {
+        let mut guard = Guard::default();
+        protect_system(&mut guard);
+        let windows = variable("SystemRoot").unwrap();
+        let own = variable("USERPROFILE").unwrap();
+        let users = variable("PUBLIC").unwrap().parent().unwrap().to_owned();
+        for path in [
+            windows.join("System32"),
+            windows.join(r"System32\kernel32.dll"),
+            own.join("NTUSER.DAT"),
+            users.join("Default"),
+            own.clone(),
+            users,
+        ] {
+            assert!(is_locked(&path, &guard), "{}", path.display());
+        }
+        // Through the administration share too.
+        let share = windows.to_str().unwrap().replacen(':', "$", 1);
+        assert!(is_locked(
+            Path::new(&format!(r"\\localhost\{share}\System32")),
+            &guard
+        ));
+        let mine = std::env::temp_dir().join(format!("lb-lock-{}.txt", std::process::id()));
+        std::fs::write(&mine, "x").unwrap();
+        let locked = is_locked(&mine, &guard);
+        std::fs::remove_file(&mine).unwrap();
+        assert!(!locked);
+    }
 }

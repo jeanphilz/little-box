@@ -1712,6 +1712,19 @@ i.family {
   font-size: 0.8rem;
 }
 
+.disk-name .disk-lock {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.disk-lock .line-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
 .disk-name .share {
   align-self: stretch;
 }

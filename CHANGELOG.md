@@ -20,6 +20,7 @@ version. It can be changed later on the status service.
 
 ### Fixes
 
+- Disk space (Windows): more system files are protected from deletion: what Windows marks as system at the root of a drive or of a user profile, Windows installations on other drives, `NTUSER.DAT` and its logs, the profiles of other users and the data of Windows in `AppData`. A protected item shows a lock and the reason (#64).
 - After an update started by hand, little-box opens its window again instead of staying next to the clock.
 - The Disk space module keeps its result in about a third of the memory, and frees it when another place is chosen instead of waiting for the window to close.
 - Accents (Linux): return valid BCP-47 language tags from Linux keyboard layout discovery, safely fall back in the custom-keys layout picker so `Intl.DisplayNames` never throws `RangeError`, report layout loading errors accurately, and clear page-scoped errors when navigating away.
