@@ -87,8 +87,8 @@ fn handle_second_instance(app: &tauri::AppHandle, args: &[String]) {
     }
 }
 
-/// Configuration folder for `--resume-paused` when running without Tauri's
-/// full runtime (e.g. from an uninstaller hook).
+/// Configuration folder without Tauri's full runtime: for `--resume-paused`
+/// (e.g. from an uninstaller hook), and before the first window.
 fn resume_config_folder(identifier: &str) -> Option<std::path::PathBuf> {
     #[cfg(windows)]
     {
@@ -172,6 +172,9 @@ pub fn run() {
             }
         };
 
+    #[cfg(target_os = "linux")]
+    widgets::choose_backend(resume_config_folder(&context.config().identifier));
+
     let popup = requested_popup(&arguments);
     let show_settings = show_requested(&arguments);
     let builder = tauri::Builder::default()
@@ -243,6 +246,9 @@ pub fn run() {
             tools::launcher_link,
             tools::snippet_preview,
             widgets::widgets_state,
+            widgets::widgets_screens,
+            widgets::widgets_restart,
+            widgets::widgets_missing,
             widgets::widgets_place,
             widgets::widgets_hits,
             widgets::widgets_hold,

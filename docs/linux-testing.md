@@ -8,7 +8,7 @@ processor (x86-64).
 
 ## What it contains
 
-Clipboard, launcher, text expander, disk space, memory, and the keyboard modules (accents,
+Clipboard, launcher, text expander, widgets, disk space, memory, and the keyboard modules (accents,
 test, remapping, key display).
 
 The keyboard modules and the text expander read the keys in one of two ways:
@@ -72,6 +72,7 @@ Ubuntu most often opens a `wayland` session. little-box does fewer things there:
 | Text expander | yes | with `wtype`, not on GNOME |
 | Open windows in the launcher | yes | no |
 | Closing an application (Memory) | yes | Hyprland and Sway only |
+| Widgets | yes | through XWayland, after a restart of little-box; not on Hyprland and Sway |
 
 Under Wayland, if the shortcuts do nothing, create them in **Settings → Keyboard → View and Customize
 Shortcuts → Custom Shortcuts**, with the commands shown on the "Clipboard" and
@@ -129,6 +130,16 @@ Tick what works, note what does not.
       another program: only the text remains, accents included.
 - [ ] A text of several lines, and one with `{cursor}`.
 - [ ] Nothing happens in KeePassXC.
+
+**Widgets**
+
+- [ ] They appear on the desktop, stay below the other windows and on every workspace.
+- [ ] Clicks beside them reach the desktop; a tile can be dragged, and resized by its corner.
+- [ ] They do not cover the icons of the desktop (known on GNOME and Cinnamon only).
+- [ ] The battery, the first day of the week, the hours and the temperatures are those of the system.
+- [ ] A click opens Clocks, Calendar, Weather or the Bluetooth settings when they are installed.
+- [ ] On Wayland, "Restart" on their page makes them appear.
+- [ ] With two screens, the "Screen" choice moves them; unplugging that screen brings them back.
 
 **Disk space**
 

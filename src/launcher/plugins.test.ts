@@ -22,7 +22,7 @@ function context(disabledPlugins: string[] = [], os = "windows"): Context {
     keyDisplay: enabled,
     snippets: enabled,
     hotCoffee: { enabled: true },
-    widgets: { enabled: false, tiles: [], side: "right", place: null },
+    widgets: { enabled: false, tiles: [], side: "right", screen: "", place: null },
     launcher: { disabledPlugins, links },
   } as unknown as Config;
   return { config, language: "en", os };

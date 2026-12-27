@@ -1,6 +1,7 @@
 //! Foreground window inspection on Linux: excluded-app matching, own-process
 //! detection, and fullscreen detection across X11 and Wayland (Hyprland/Sway).
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 
@@ -96,26 +97,45 @@ pub fn is_fullscreen() -> bool {
         }
         return false;
     }
-    let Some(display) = Display::open() else {
-        return false;
-    };
+    // Asked every other second by the widgets: the connection is kept.
+    thread_local! {
+        static DISPLAY: RefCell<Option<Display>> = const { RefCell::new(None) };
+    }
+    DISPLAY.with_borrow_mut(|kept| {
+        if kept.is_none() {
+            *kept = Display::open();
+        }
+        let Some(display) = kept.as_ref() else {
+            return false;
+        };
+        let full = active_is_fullscreen(display);
+        if full.is_none() {
+            // The server is gone: another connection next time.
+            *kept = None;
+        }
+        full.unwrap_or(false)
+    })
+}
+
+/// `None` if the server does not answer.
+fn active_is_fullscreen(display: &Display) -> Option<bool> {
+    let state = display.atom("_NET_WM_STATE")?;
+    let fullscreen = display.atom("_NET_WM_STATE_FULLSCREEN")?;
     let active = display.active_window();
     if active == 0 {
-        return false;
+        return Some(false);
     }
-    let Some(state_atom) = display.atom("_NET_WM_STATE") else {
-        return false;
-    };
-    let Some(fs_atom) = display.atom("_NET_WM_STATE_FULLSCREEN") else {
-        return false;
-    };
-    display
+    // The window may have closed in the meantime.
+    let states = display
         .connection
-        .get_property(false, active, state_atom, AtomEnum::ATOM, 0, 32)
-        .ok()
-        .and_then(|c| c.reply().ok())
-        .and_then(|reply| reply.value32().map(|mut atoms| atoms.any(|a| a == fs_atom)))
-        .unwrap_or(false)
+        .get_property(false, active, state, AtomEnum::ATOM, 0, 32)
+        .ok()?
+        .reply();
+    Some(states.is_ok_and(|reply| {
+        reply
+            .value32()
+            .is_some_and(|mut atoms| atoms.any(|atom| atom == fullscreen))
+    }))
 }
 
 #[cfg(test)]

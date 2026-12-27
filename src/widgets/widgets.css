@@ -28,6 +28,13 @@ html:has(body.desk) {
   user-select: none;
 }
 
+/* So that the blur of a cover grows, instead of jumping. */
+@property --tall {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @keyframes tile-in {
   from {
     opacity: 0;
@@ -181,7 +188,35 @@ html:has(body.desk) {
   scale: 1;
 }
 
-/* ---------- Clock ---------- */
+/* Where the tile that is held would go. */
+.landing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  background: rgb(255 255 255 / 14%);
+  border: 2px solid rgb(255 255 255 / 62%);
+  border-radius: 26px;
+  box-shadow: 0 0 0 1px rgb(10 16 30 / 22%);
+  opacity: 0;
+  transition:
+    opacity 140ms ease-out,
+    translate 320ms var(--spring);
+}
+
+.landing.is-shown {
+  opacity: 1;
+}
+
+@supports (corner-shape: squircle) {
+  .landing {
+    border-radius: 42px;
+    corner-shape: squircle;
+  }
+}
+
+/* ---------- Clocks ---------- */
 
 [data-kind="clock"] .face {
   padding: 8px;
@@ -190,6 +225,91 @@ html:has(body.desk) {
 [data-kind="clock"] svg {
   width: 100%;
   height: 100%;
+}
+
+[data-kind="clock"] .hands {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  will-change: transform;
+}
+
+/* Behind a full screen, only the minutes go on. */
+.is-paused .seconds {
+  opacity: 0;
+}
+
+.digits {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The seconds, all around. */
+.rim,
+.rim svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rim path {
+  stroke: var(--lb-ink-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.16;
+  transition: opacity 240ms ease-out;
+}
+
+.rim .is-lit {
+  opacity: 0.9;
+}
+
+.rim .is-now {
+  stroke: var(--hot);
+  opacity: 1;
+}
+
+/* Behind a full screen only the minutes go on. */
+.is-paused .rim path {
+  stroke: var(--lb-ink-primary);
+  opacity: 0.16;
+}
+
+.digits strong {
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.digits small {
+  margin-top: 4px;
+  color: var(--lb-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+[data-size="medium"] .digits {
+  flex-direction: row;
+  gap: 10px;
+  align-items: baseline;
+  align-content: center;
+  flex-wrap: wrap;
+}
+
+[data-size="medium"] .digits strong {
+  font-size: 84px;
+}
+
+[data-size="medium"] .digits small {
+  margin: 0;
+  font-size: 20px;
 }
 
 /* ---------- Date and month ---------- */
@@ -612,6 +732,196 @@ html:has(body.desk) {
   height: 28px;
 }
 
+/* Lyrics: the line sung now and the next one, alone on the cover. With the
+   pointer they go up, and the title, the artist and the controls come below. */
+.song .media-lyrics {
+  position: relative;
+  height: 100px;
+  margin-bottom: 8px;
+  overflow: hidden auto;
+  outline: none;
+  scrollbar-width: none;
+}
+
+.tile.is-singing {
+  --lines: 112px;
+  --foot: 14px;
+  --tall: calc(var(--lines) + 14px);
+  transition:
+    translate 520ms var(--spring),
+    width 520ms var(--spring),
+    height 520ms var(--spring),
+    scale 420ms var(--spring),
+    --tall 420ms ease-out;
+}
+
+[data-size="medium"].is-singing {
+  --lines: 134px;
+  --foot: 12px;
+}
+
+.is-singing .media-lyrics {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--lines);
+  margin: 0;
+  transition:
+    translate 520ms var(--spring),
+    height 520ms var(--spring);
+}
+
+.is-singing .about {
+  transition:
+    opacity 260ms ease-out,
+    translate 520ms var(--spring);
+}
+
+.is-singing:not(:hover, :has(:focus-visible)) .about {
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 18px;
+}
+
+.tile.is-singing:is(:hover, :has(:focus-visible)) {
+  --tall: calc(var(--lines) + var(--about) + 8px);
+}
+
+.is-singing:is(:hover, :has(:focus-visible)) .media-lyrics {
+  translate: 0 calc(var(--foot) - 8px - var(--about));
+}
+
+/* Beside the cover there is only room for the line sung now. */
+[data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) {
+  --lines: 40px;
+}
+
+.song .lyric {
+  width: 100%;
+  margin: 0;
+  padding: 3px 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: start;
+}
+
+.song .is-timed {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  justify-content: flex-end;
+  overflow: visible;
+}
+
+[data-size="medium"] .song .is-timed {
+  gap: 5px;
+  justify-content: center;
+}
+
+.song .is-timed .lyric {
+  display: none;
+  flex: none;
+  padding: 0;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.32;
+  text-wrap: balance;
+  transform-origin: 0 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  transition:
+    opacity 340ms ease-out,
+    filter 340ms ease-out,
+    scale 520ms var(--spring),
+    translate 520ms var(--spring);
+}
+
+[data-size="medium"] .song .is-timed .lyric {
+  font-size: 17px;
+}
+
+.song .is-timed .lyric[aria-current] {
+  display: -webkit-box;
+}
+
+/* The next one is out of focus until it is sung. */
+.song .is-timed .lyric[aria-current] + .lyric,
+.song .is-timed:not(:has([aria-current])) .lyric:first-child {
+  display: -webkit-box;
+  opacity: 0.6;
+  filter: blur(2.4px);
+  scale: 0.84;
+  -webkit-line-clamp: 1;
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(7px);
+  }
+}
+
+/* The one that leaves. */
+.song .is-timed .lyric:has(+ [aria-current]) {
+  position: absolute;
+  display: -webkit-box;
+  pointer-events: none;
+  opacity: 0;
+  filter: blur(7px);
+  translate: 0 -18px;
+}
+
+[data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) .lyric[aria-current] {
+  /* Not under the icon of the player. */
+  padding-inline-end: 36px;
+  font-size: 14px;
+  -webkit-line-clamp: 2;
+}
+
+[data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) .lyric[aria-current] + .lyric {
+  display: none;
+}
+
+.song .media-lyrics.is-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+/* No room for both. */
+[data-size="medium"].is-telling .about {
+  display: none;
+}
+
+[data-size="medium"].is-telling .media-lyrics {
+  height: 134px;
+  margin: 0;
+}
+
+.song .is-message p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.song .media-agree {
+  padding: 5px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 22%);
+  border-radius: 99px;
+}
+
+.song .words {
+  opacity: 0.6;
+}
+
+.song .words[aria-pressed="true"],
+.song .words:hover {
+  opacity: 1;
+}
+
 .song input {
   display: block;
   width: 100%;
@@ -669,11 +979,11 @@ html:has(body.desk) {
     scale 420ms var(--spring);
 }
 
-[data-size="small"].has-cover:not(:hover, :focus-within) :is(.melt, .source, .song) {
+[data-size="small"].has-cover:not(:hover, :has(:focus-visible)) :is(.melt, .source, .song) {
   opacity: 0;
 }
 
-[data-size="small"].has-cover:not(:hover, :focus-within) .song {
+[data-size="small"].has-cover:not(:hover, :has(:focus-visible)) .song {
   translate: 0 18px;
 }
 }

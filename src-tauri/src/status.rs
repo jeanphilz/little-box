@@ -12,8 +12,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lb_core::config::Config;
 use serde::{Deserialize, Serialize};
@@ -28,10 +29,19 @@ pub const ORIGIN: &str = "https://little-box.site";
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Between two questions about the version: an order to update reaches everyone
-/// within this time.
-const CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// within this time, even a computer that is never turned off. It is also asked
+/// at startup, when the computer wakes up and when the settings are opened.
+const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// After a failure, or while an update is required: until it is withdrawn,
+/// little-box cannot be used. Also the least time between two openings of the
+/// settings that ask.
+const RETRY_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Between two looks at the time that has passed.
+const LOOK_INTERVAL: Duration = Duration::from_secs(30);
+/// Longer than expected between two looks: the computer was asleep.
+const ASLEEP: Duration = Duration::from_secs(60);
 /// Between two fetches of the terms, and two attempts to send what is waiting.
-const EXTRAS_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const EXTRAS_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Usage counts are sent once a day at most.
 const USAGE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// Where the installers are, when the application cannot install one itself.
@@ -511,9 +521,20 @@ fn http_client() -> Option<reqwest::blocking::Client> {
     }
 }
 
+/// When the service was last asked, in seconds, and whether it answered.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+static ANSWERED: AtomicBool = AtomicBool::new(false);
+
+/// `every` has passed since `last`. A time that went backwards counts too: it
+/// would otherwise put off the next question for as long.
+fn is_due(last: u64, now: u64, every: Duration) -> bool {
+    now < last || now - last >= every.as_secs()
+}
+
 /// One exchange with the service; `extras` adds the terms and what is waiting
 /// to be sent. Failures leave the previous decision in place.
 fn tick(app: &AppHandle, extras: bool) {
+    ASKED.store(now(), Ordering::Release);
     let Some(client) = http_client() else {
         return;
     };
@@ -533,6 +554,7 @@ fn tick(app: &AppHandle, extras: bool) {
         let state = app.state::<StatusState>();
         let mut store = lock(&state.inner);
         let before = store.clone();
+        ANSWERED.store(status.is_ok(), Ordering::Release);
         match status {
             Ok(remote) => {
                 store.latest = remote
@@ -590,7 +612,9 @@ fn version_parts_ok(value: &str) -> bool {
     version_below("0.0.0", value) || value == "0.0.0"
 }
 
-/// Checks at startup, then every few minutes, without loading a window.
+/// Checks at startup, on waking up, then every six hours, without loading a
+/// window. The time of the clock is what counts: some timers stop while the
+/// computer sleeps.
 pub fn start(app: &AppHandle) {
     if !active() {
         return;
@@ -598,16 +622,45 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let every = check_interval();
-        let mut extras_at: Option<Instant> = None;
+        let look = every.min(LOOK_INTERVAL);
+        let mut extras_at = None;
+        let mut looked = now();
+        // The settings may have been opened already, and have asked less.
+        let mut first = true;
         loop {
-            let extras = extras_at.is_none_or(|at| at.elapsed() >= EXTRAS_INTERVAL);
-            if extras {
-                extras_at = Some(Instant::now());
+            let woke = is_due(looked, now(), look + ASLEEP);
+            looked = now();
+            let blocked = app.state::<StatusState>().blocks();
+            let wait = if blocked || !ANSWERED.load(Ordering::Acquire) {
+                every.min(RETRY_INTERVAL)
+            } else {
+                every
+            };
+            if first || woke || is_due(ASKED.load(Ordering::Acquire), now(), wait) {
+                if woke {
+                    // The network comes back after the computer.
+                    std::thread::sleep(look);
+                    looked = now();
+                }
+                let extras = extras_at.is_none_or(|at| is_due(at, now(), EXTRAS_INTERVAL));
+                first = false;
+                tick(&app, extras);
+                if extras && ANSWERED.load(Ordering::Acquire) {
+                    extras_at = Some(now());
+                }
             }
-            tick(&app, extras);
-            std::thread::sleep(every);
+            std::thread::sleep(look);
         }
     });
+}
+
+/// The settings are opened: whoever looks at them sees a new version at once.
+pub fn refresh(app: &AppHandle) {
+    if !active() || !is_due(ASKED.load(Ordering::Acquire), now(), RETRY_INTERVAL) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || tick(&app, false));
 }
 
 #[derive(Serialize)]
@@ -914,6 +967,17 @@ mod tests {
         arrived(&mut store, false);
         store.latest = "999.0.0".into();
         assert!(!has_news(&store));
+    }
+
+    #[test]
+    fn the_time_of_the_clock_decides_when_to_ask() {
+        let every = Duration::from_secs(7200);
+        assert!(!is_due(10_000, 17_199, every));
+        assert!(is_due(10_000, 17_200, every));
+        // Never asked.
+        assert!(is_due(0, 1_800_000_000, every));
+        // The time was put back.
+        assert!(is_due(10_000, 9_999, every));
     }
 
     #[test]

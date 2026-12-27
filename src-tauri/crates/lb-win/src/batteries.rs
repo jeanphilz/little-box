@@ -147,3 +147,8 @@ pub fn batteries() -> Vec<Battery> {
     all.extend(bluetooth());
     all
 }
+/// The battery saver of Windows is on, by hand or because the battery is low.
+pub fn battery_saver() -> bool {
+    let mut power = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut power) }.is_ok() && power.SystemStatusFlag == 1
+}

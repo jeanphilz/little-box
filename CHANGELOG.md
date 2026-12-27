@@ -12,9 +12,29 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.1.1
+
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
+### Features
+
+- Widgets: a digital clock, with 12 or 24 hours as the system shows them. Lines all around it light up as the seconds go by.
+- Widgets: they can stand on any screen. The settings show the screens and the one in use; while the chosen one is unplugged, the widgets wait on another (#71).
+- Widgets on Linux: X11, and GNOME or KDE on Wayland through XWayland after a restart of little-box. They follow the first day of the week, the temperatures, the hours and the batteries of the system, and a click opens its applications. Hyprland and Sway arrange the windows themselves: the widgets cannot stay there (#80).
+- Widgets: the lyrics in the music widget, in medium and in large, with the same agreement as in the launcher: the line sung now and the next one, out of focus. The title, the artist and the controls come with the pointer. They leave during a full screen and while the battery saver is on (#80).
+
+### Changes
+
+- Widgets: they stand on a grid and never cover an icon of the desktop. Without room, a widget waits and the settings say which one; it comes as soon as icons are removed or hidden. When "Align icons to grid" is off in Windows, the widgets are placed freely (#69, #82).
+- Widgets: they pause behind a full screen. The clocks go on, one minute after the other (#70).
+- Widgets: far less work while nothing moves, for the pointer, the clock and the tiles (#80).
+- Widgets: none is chosen in advance. The list of the settings is where they are picked (#72).
+- Updates: little-box asks for a new version at startup, when the computer wakes up, when its settings are opened, and every six hours in between.
+
 ### Fixes
 
-- Widgets on the desktop can be dragged anywhere on the screen.
+- Widgets (Windows): a click on the date or the calendar no longer opens another application (#80).
+- Lyrics: found more often, when the player adds the album or other words to the name of the artist.
 
 ## 1.1.0
 

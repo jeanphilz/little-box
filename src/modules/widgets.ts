@@ -1,5 +1,5 @@
-// "Widgets" module: which tiles stand on the desktop, on which side, the city of
-// the weather, and the purchase of those that the ready-made versions sell. Their sizes and
+// "Widgets" module: which tiles stand on the desktop, on which side of which
+// screen, the city of the weather, and the purchase of those that the ready-made versions sell. Their sizes and
 // their order are chosen on the desktop itself.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -18,6 +18,25 @@ interface Offer {
   premium: Kind[];
   owned: boolean;
   price: string | null;
+}
+
+/** As `Screen` in src-tauri/src/widgets.rs, in pixels of the desktop. */
+interface Screen {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  main: boolean;
+  /** The widgets are there. */
+  used: boolean;
+}
+interface Screens {
+  screens: Screen[];
+  /** Whether the widgets can stay on this desktop, or only after a restart. */
+  support: "ready" | "restart" | "none";
+  /** Chosen, but the desktop has no room for them. */
+  missing: Kind[];
 }
 
 /** Until it is known, nothing is refused. */
@@ -40,6 +59,14 @@ export function initWidgets() {
   const buy = element<HTMLButtonElement>("widgets-buy");
   const thanks = element("widgets-owned");
   const refused = element("widgets-shop-status");
+  const nothing = element("widgets-nothing");
+  const restart = element("widgets-restart");
+  const unsupported = element("widgets-unsupported");
+  const full = element("widgets-full");
+  const screenPanel = element("widgets-screen");
+  const screenList = element("widgets-screens");
+  const screenGone = element("widgets-screen-gone");
+  let desk: Screens = { screens: [], support: "ready", missing: [] };
 
   const widgets = () => state.config.widgets;
   const has = (kind: Kind) => widgets().tiles.some((tile) => tile.kind === kind);
@@ -96,7 +123,62 @@ export function initWidgets() {
     }
   }
 
+  /** The screens as they are placed, the one of the button in colour. */
+  function plan(chosen: Screen) {
+    const { screens } = desk;
+    const [left, top] = [Math.min(...screens.map(({ x }) => x)), Math.min(...screens.map(({ y }) => y))];
+    const wide = Math.max(...screens.map(({ x, width }) => x + width)) - left;
+    const tall = Math.max(...screens.map(({ y, height }) => y + height)) - top;
+    const scale = Math.min(160 / wide, 96 / tall);
+    const [offX, offY] = [(160 - wide * scale) / 2, (96 - tall * scale) / 2];
+    const rects = screens.map(
+      ({ x, y, width, height, name }) =>
+        `<rect x="${offX + (x - left) * scale + 2}" y="${offY + (y - top) * scale + 2}" width="${width * scale - 4}" height="${height * scale - 4}" rx="6" class="${name === chosen.name ? "shape-mark" : "shape-screen"}"/>`,
+    );
+    return `<svg viewBox="0 0 160 96" aria-hidden="true">${rects.join("")}</svg>`;
+  }
+
+  function drawScreens() {
+    const { screens } = desk;
+    const wanted = widgets().screen;
+    const gone = !!wanted && !!screens.length && !screens.some(({ name }) => name === wanted);
+    // With one screen, there is nothing to choose.
+    screenPanel.hidden = screens.length < 2 && !gone;
+    screenGone.hidden = !gone;
+    full.hidden = !desk.missing.length || !widgets().enabled;
+    full.textContent = t("widgets.full", desk.missing.map((kind) => t(`widgets.${kind}`)).join(", "));
+    unsupported.hidden = desk.support !== "none";
+    restart.hidden = desk.support !== "restart" || !widgets().enabled || !widgets().tiles.length;
+    screenList.replaceChildren(
+      ...screens.map((screen, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "icon-look shape";
+        button.setAttribute("aria-pressed", String(screen.used));
+        button.innerHTML = plan(screen);
+        const label = document.createElement("span");
+        label.textContent = screen.main ? t("widgets.screenMain") : t("widgets.screenNumber", String(index + 1));
+        const size = document.createElement("small");
+        size.textContent = `${screen.width} × ${screen.height}`;
+        button.append(label, size);
+        button.addEventListener("click", async () => {
+          widgets().screen = screen.main ? "" : screen.name;
+          await save();
+          readScreens();
+        });
+        return button;
+      }),
+    );
+  }
+
+  async function readScreens() {
+    desk = await invoke<Screens>("widgets_screens").catch(() => desk);
+    if (state.config) drawScreens();
+  }
+
   function draw() {
+    drawScreens();
+    nothing.hidden = !widgets().enabled || !widgetsAllowed() || widgets().tiles.some(({ kind }) => !locked(kind));
     enabled.checked = widgets().enabled && widgetsAllowed();
     enabled.disabled = !widgetsAllowed();
     for (const { kind, choice, premium, name, toggle } of choices) {
@@ -134,6 +216,8 @@ export function initWidgets() {
       save();
     });
   }
+
+  restart.querySelector("button")!.addEventListener("click", () => invoke("widgets_restart"));
 
   function choose(place: Place | null) {
     widgets().place = place;
@@ -186,6 +270,8 @@ export function initWidgets() {
   buy.addEventListener("click", purchase);
   // The administration has changed what is sold.
   listen("status-changed", readOffer);
+  // A screen was plugged in, or unplugged.
+  listen("screens-changed", readScreens);
 
   renderers.push(draw, picture);
   readOffer();
@@ -193,9 +279,12 @@ export function initWidgets() {
     show() {
       shown = true;
       picture();
-      const clock = choices.find(({ kind }) => kind === "clock");
-      ticking = setInterval(() => clock?.face.refresh(), 1000);
+      const clocks = choices.filter(({ kind }) => kind === "clock" || kind === "digital");
+      ticking = setInterval(() => {
+        for (const { face } of clocks) face.refresh();
+      }, 1000);
       readOffer();
+      readScreens();
     },
     hide() {
       shown = false;

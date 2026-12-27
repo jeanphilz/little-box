@@ -9,6 +9,7 @@ mod audio;
 mod awake;
 mod batteries;
 mod caret;
+mod deskicons;
 mod desktop;
 mod everything;
 mod files;
@@ -33,7 +34,8 @@ mod volume;
 mod winsettings;
 
 pub use awake::Awake;
-pub use batteries::batteries;
+pub use batteries::{batteries, battery_saver};
+pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
     clipboard_text, cursor_area, open_target, paste_into, reveal, store_apps,
@@ -41,7 +43,7 @@ pub use desktop::{
 pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, Place, drives, pick_folder, places, recycle, user_folders};
 pub use focus::dismiss_shell_panel;
-pub use foreground::{OpenWindow, RunningApp, open_windows, running_apps};
+pub use foreground::{OpenWindow, RunningApp, is_fullscreen, open_windows, running_apps};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use icons::icon_png;
 pub use layout::{Layout, key_chars, layouts};
@@ -56,7 +58,7 @@ pub use pinned::pin_to_desktop;
 pub use popup::animations_enabled;
 pub use process::is_running;
 pub use radios::{radios, set_radio};
-pub use region::{fahrenheit, week_start};
+pub use region::{fahrenheit, hour24, week_start};
 pub use session::{focus_window, local_time, session_command};
 pub use shop::{buy, owns, price};
 pub use volume::{computer_sound, media_volume};

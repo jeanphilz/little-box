@@ -97,6 +97,21 @@ impl Record {
     }
 }
 
+/// Name of the artist alone. Whatever the player, more can follow it: the album
+/// ("Artist — Album"), or the kind of channel ("Artist - Topic").
+fn lone_artist(artist: &str) -> &str {
+    // Between spaces: "Jay-Z" and "AC/DC" are whole names.
+    const SEPARATORS: [&str; 8] = [" - ", " – ", " — ", " ― ", " • ", " · ", " | ", " ∙ "];
+    let artist = artist.trim();
+    let end = SEPARATORS
+        .iter()
+        .filter_map(|separator| artist.find(separator))
+        .filter(|at| !artist[..*at].trim().is_empty())
+        .min()
+        .unwrap_or(artist.len());
+    artist[..end].trim_end_matches("VEVO").trim()
+}
+
 /// Title and artist as the service knows them. A video says "Artist - Title
 /// (Official Video)", with the name of the channel as the artist.
 pub fn tidy(title: &str, artist: &str) -> (String, String) {
@@ -133,11 +148,7 @@ pub fn tidy(title: &str, artist: &str) -> (String, String) {
         rest = &rest[end..];
     }
     clean.push_str(rest);
-    let artist = artist
-        .trim()
-        .trim_end_matches(" - Topic")
-        .trim_end_matches("VEVO")
-        .trim();
+    let artist = lone_artist(artist);
     let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     match clean.split_once(" - ") {
         // The channel is the artist, or says nothing of them.
@@ -227,6 +238,18 @@ mod tests {
             is("Soir (Live)", "Les Îles")
         );
         assert_eq!(pair("Soir", "Les Îles - Topic"), is("Soir", "Les Îles"));
+        // The album after the artist, as several players write it.
+        for artist in [
+            "Les Îles — Les Marées",
+            "Les Îles – Les Marées - EP",
+            "Les Îles • Les Marées • 2024",
+            "Les Îles · Les Marées",
+            " Les Îles | Les Marées ",
+        ] {
+            assert_eq!(pair("Soir", artist), is("Soir", "Les Îles"), "{artist}");
+        }
+        assert_eq!(pair("Soir", "Jay-Î"), is("Soir", "Jay-Î"));
+        assert_eq!(pair("Soir", "— Les Îles"), is("Soir", "— Les Îles"));
         // A dash that belongs to the title.
         assert_eq!(
             pair("Nuit - Acte II", "Les Îles"),

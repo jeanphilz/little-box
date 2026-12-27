@@ -1,7 +1,7 @@
 // Lyrics of what is being played: the line sung now is lit and stays in the
 // middle. They come from a service, thus only once the user has agreed.
 
-import { spring } from "../motion";
+import { curve, moving, spring } from "../motion";
 
 /** As `Lyrics` in src-tauri/crates/lb-core/src/lyrics.rs. */
 export interface Lyrics {
@@ -21,7 +21,9 @@ const AHEAD = 150;
 /** The hand that scrolls keeps its place for this long. */
 const HAND = 3500;
 
-export function lyricsPane(seek: (ms: number) => void) {
+/** `pair`: only the line sung now and the next one, for the widgets; the style
+ * sheet hides the others. Otherwise, the whole song, to be scrolled. */
+export function lyricsPane(seek: (ms: number) => void, pair = false) {
   const node = document.createElement("div");
   node.className = "media-lyrics";
   node.tabIndex = -1;
@@ -47,12 +49,27 @@ export function lyricsPane(seek: (ms: number) => void) {
     }, { passive: true });
   }
 
+  /** The next line comes up to the place of the one that leaves. */
+  function step(index: number, jump: boolean) {
+    const [old, line] = [node.children[current], node.children[index]] as (HTMLElement | undefined)[];
+    const from = line?.offsetTop ?? 0;
+    // It fades where it was, out of the way of the others.
+    if (old) old.style.top = `${old.offsetTop}px`;
+    old?.removeAttribute("aria-current");
+    line?.setAttribute("aria-current", "true");
+    if (!line || jump || index !== current + 1 || !moving()) return;
+    line.animate([{ translate: `0 ${from - line.offsetTop}px` }, { translate: "0 0" }], { duration: 520, easing: curve() });
+  }
+
   function light(jump = false) {
     clearTimeout(timer);
     if (!lyrics?.timed) return;
     const now = clock.position + (clock.playing ? performance.now() - clock.read : 0) + AHEAD;
     const index = lineAt(lyrics.lines, now);
-    if (index !== current || jump) {
+    if (pair) {
+      if (index !== current) step(index, jump);
+      current = index;
+    } else if (index !== current || jump) {
       node.children[current]?.removeAttribute("aria-current");
       current = index;
       const line = node.children[Math.max(0, index)] as HTMLElement | undefined;
@@ -90,11 +107,11 @@ export function lyricsPane(seek: (ms: number) => void) {
       node.classList.toggle("is-timed", next.timed);
       node.replaceChildren(
         ...next.lines.map(({ at, text }) => {
-          const line = document.createElement(next.timed ? "button" : "p");
+          const line = document.createElement(next.timed && !pair ? "button" : "p");
           line.className = "lyric";
           line.dir = "auto";
           line.textContent = text || (next.timed ? "♪" : "\u00a0");
-          if (next.timed) {
+          if (next.timed && !pair) {
             line.tabIndex = -1;
             line.addEventListener("click", () => {
               touched = -HAND;
@@ -113,6 +130,8 @@ export function lyricsPane(seek: (ms: number) => void) {
       clock = { position, read: performance.now(), playing };
       light();
     },
+    /** Back to the line sung now, at once: the pane has just been put in the page. */
+    again: () => light(true),
     stop() {
       clearTimeout(timer);
       lyrics = null;

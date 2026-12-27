@@ -15,7 +15,7 @@ use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
-const VERSION_LABEL: &str = "1.1.0.26122713";
+const VERSION_LABEL: &str = "1.1.1.26122717";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -157,6 +157,7 @@ pub fn open_page(app: &AppHandle, page: &str) {
         crate::status::open(app);
         return;
     }
+    crate::status::refresh(app);
     // Only the name of a page: it goes into an address.
     let page: String = page
         .chars()
