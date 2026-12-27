@@ -34,18 +34,28 @@ themselves.
   Windows program.
 - **Why `runFullTrust`**:
 
-  > little-box is a classic Win32 desktop application packaged as MSIX. It needs full
+  > Little Box is a classic Win32 desktop application packaged as MSIX. It needs full
   > trust to register global keyboard shortcuts, insert accented letters and saved texts
-  > in the active application, show the clipboard history, search files, and list the
-  > memory used by running applications. Everything stays on the device. Nothing typed is
-  > recorded or sent.
+  > in the active application, show the clipboard history, search files, place widgets on
+  > the desktop, and list the memory used by running applications. What is typed is
+  > neither recorded nor sent, and the clipboard history stays on the device.
+
+- **Why `radios`**:
+
+  > The launcher shows a Wi-Fi and a Bluetooth button. A click turns the radio on or off.
+
+- **What goes to the Internet** (and must be in the privacy policy): the check for a new
+  version; usage counts, if accepted; the title and the artist of the song to
+  `lrclib.net`, once lyrics are turned on; the chosen city to
+  `nominatim.openstreetmap.org` and its position to `api.met.no`, for the weather.
 
 - **Notes for certification**:
 
   > The first launch opens the main window. The application then stays in the notification
   > area. Launcher: Alt+Space. Accents: hold "e" in a text field, then press 1 to 9, or
-  > an arrow key and Enter. No account is needed. Usage counts are optional and asked for
-  > in the application.
+  > an arrow key and Enter. Widgets: open "Widgets" in the main window and check some; they
+  > appear on the desktop. No account is needed. Usage counts and lyrics are optional and
+  > asked for in the application.
 
 ## Listing
 
@@ -55,63 +65,95 @@ Pictures: [`docs/store`](store) (1920 × 1080, English and French).
 
 Short description:
 
-> Launch an app, find a file, type an accent or a whole sentence without leaving the
-> keyboard. Under 10 MB at rest.
+> Widgets on your desktop, a launcher, accents, ready-made texts and your memory under
+> control. Fewer clicks, more speed.
 
 Description:
 
-> little-box brings the tools you reach for all day into one light application.
+> Little Box brings the tools you reach for all day into one application.
 >
-> Open the launcher and type: applications, files, calculations and web searches answer
-> at once. Hold a letter to get its accents. Write a short abbreviation and a whole text
-> takes its place. Find anything you copied earlier. See what fills your disk and what
-> uses your memory.
+> Put widgets on your desktop: clocks, date, calendar, weather, batteries, and your music
+> with its lyrics, one line at a time. They stand on a grid, never cover your icons, and
+> pause behind a full screen.
 >
-> Nothing loads until you need it. Your texts, your files and what you type stay on your
-> computer. little-box is free and open source, in English, French, Spanish, Portuguese
-> and Arabic.
+> Press Alt+Space and type: applications, files, calculations and web searches answer at
+> once. Wi-Fi, Bluetooth, the volume and what is playing are there too. Hold a letter to
+> get its accents. Write a short abbreviation and a whole text takes its place. Find
+> anything you copied earlier. See what fills your disk and what uses your memory.
+>
+> You choose what runs: every tool can be switched off. Your texts, your files and what
+> you type stay on your computer. Little Box is open source, in English, French, Spanish,
+> Portuguese and Arabic.
+
+What's new in this version (1.1.1, for those who come from 1.0.3):
+
+> - Widgets on the desktop: clocks, date, calendar, weather, batteries and music
+> - Lyrics in the music widget and in the launcher, one line at a time
+> - A digital clock: lines all around it light up as the seconds go by
+> - Widgets on any screen. They never cover your icons and pause behind a full screen
+> - Launcher: a music player in the colours of the cover, Wi-Fi, Bluetooth, volume and battery
+> - Light animations everywhere, with one option to turn them off
 
 Features:
 
+- Widgets: clocks, date, calendar, weather, batteries and music
+- Lyrics that follow the song
 - Launcher for applications, files, calculations and the web
+- Wi-Fi, Bluetooth and volume from the launcher
 - Accents by holding a letter, in many languages
 - Text expander with your own abbreviations
 - Clipboard history with pinned items
 - Memory by application, with pause and resume
 - Disk usage map
-- Key remapping, key display and typing sounds
+- Key remapping and key display
 - Light and dark themes
 
 ### Français
 
 Description courte :
 
-> Lancez une application, retrouvez un fichier, écrivez un accent ou une phrase entière
-> sans quitter le clavier. Moins de 10 Mo au repos.
+> Des widgets sur votre bureau, un lanceur, les accents, vos textes tout prêts et votre
+> mémoire sous contrôle. Moins de clics, plus de vitesse.
 
 Description :
 
-> little-box réunit dans une seule application légère les outils qui servent toute la
-> journée.
+> Little Box réunit dans une seule application les outils qui servent toute la journée.
 >
-> Ouvrez le lanceur et tapez : applications, fichiers, calculs et recherches web répondent
-> aussitôt. Maintenez une lettre pour obtenir ses accents. Écrivez une abréviation, et un
+> Posez des widgets sur votre bureau : horloges, date, calendrier, météo, batteries, et
+> votre musique avec ses paroles, une ligne à la fois. Ils se rangent sur une grille, ne
+> cachent jamais vos icônes et se mettent en pause derrière le plein écran.
+>
+> Appuyez sur Alt+Espace et tapez : applications, fichiers, calculs et recherches web
+> répondent aussitôt. Le Wi-Fi, le Bluetooth, le volume et la musique en cours y sont
+> aussi. Maintenez une lettre pour obtenir ses accents. Écrivez une abréviation, et un
 > texte entier prend sa place. Retrouvez ce que vous avez copié plus tôt. Voyez ce qui
 > remplit votre disque et ce qui occupe votre mémoire.
 >
-> Rien ne se charge tant que vous n'en avez pas besoin. Vos textes, vos fichiers et ce que
-> vous tapez restent sur votre ordinateur. little-box est libre et gratuit, en français,
-> anglais, espagnol, portugais et arabe.
+> Vous choisissez ce qui tourne : chaque outil peut être désactivé. Vos textes, vos
+> fichiers et ce que vous tapez restent sur votre ordinateur. Little Box est un logiciel libre, en
+> français, anglais, espagnol, portugais et arabe.
+
+Nouveautés de cette version (1.1.1, pour ceux qui viennent de la 1.0.3) :
+
+> - Des widgets sur le bureau : horloges, date, calendrier, météo, batteries et musique
+> - Les paroles dans le widget de musique et dans le lanceur, une ligne à la fois
+> - Une horloge numérique : tout autour, des traits s'allument au fil des secondes
+> - Des widgets sur l'écran de votre choix, qui ne cachent jamais vos icônes et se mettent en pause derrière le plein écran
+> - Lanceur : un lecteur aux couleurs de la pochette, le Wi-Fi, le Bluetooth, le volume et la batterie
+> - Des animations légères partout, avec une option pour les couper
 
 Fonctionnalités :
 
+- Widgets : horloges, date, calendrier, météo, batteries et musique
+- Paroles qui suivent la chanson
 - Lanceur d'applications, de fichiers, de calculs et de recherches web
+- Wi-Fi, Bluetooth et volume depuis le lanceur
 - Accents en maintenant une lettre, dans de nombreuses langues
 - Expanseur de texte avec vos propres abréviations
 - Historique du presse-papiers, avec des éléments épinglés
 - Mémoire par application, avec pause et reprise
 - Carte de l'espace disque
-- Touches réaffectées, affichage des touches et sons de frappe
+- Touches réaffectées et affichage des touches
 - Thèmes clair et sombre
 
 ## Selling widgets
