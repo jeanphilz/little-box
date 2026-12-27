@@ -105,8 +105,7 @@
 }
 
 /* What was there fades in place while the next thing comes. */
-.was-home,
-.was-found {
+#launcher > :is(.was-home, .was-found) {
   position: absolute;
   inset: 64px 0 0;
   height: auto;
@@ -485,7 +484,7 @@
   display: block;
 }
 
-#home .media button {
+:is(#home, .was-home) .media button {
   color: var(--ink);
   transition:
     background-color var(--lb-fast) var(--lb-ease),
@@ -493,16 +492,16 @@
     transform 420ms var(--spring-bouncy);
 }
 
-#home .media button:is(:hover, :focus-visible) {
+:is(#home, .was-home) .media button:is(:hover, :focus-visible) {
   background: var(--over);
 }
 
-#home .media :is(button, input):focus-visible {
+:is(#home, .was-home) .media :is(button, input):focus-visible {
   outline: 2px solid var(--fill);
   outline-offset: -2px;
 }
 
-#home .media .media-picture {
+:is(#home, .was-home) .media .media-picture {
   display: grid;
   flex: none;
   place-items: center;
@@ -573,7 +572,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-#home .media .media-origin {
+:is(#home, .was-home) .media .media-origin {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -651,7 +650,7 @@
   gap: 2px;
 }
 
-#home .media .media-control {
+:is(#home, .was-home) .media .media-control {
   display: grid;
   flex: none;
   place-items: center;
@@ -661,22 +660,22 @@
   border-radius: 50%;
 }
 
-#home .media .media-control:active:enabled {
+:is(#home, .was-home) .media .media-control:active:enabled {
   transform: scale(0.82);
 }
 
-#home .media .media-control:disabled {
+:is(#home, .was-home) .media .media-control:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
 /* On: a mark under the icon, not only another tint. */
-#home .media .media-control[aria-pressed] {
+:is(#home, .was-home) .media .media-control[aria-pressed] {
   position: relative;
   opacity: 0.72;
 }
 
-#home .media .media-control[aria-pressed="true"] {
+:is(#home, .was-home) .media .media-control[aria-pressed="true"] {
   background: var(--over);
   opacity: 1;
 }
@@ -691,8 +690,8 @@
   border-radius: 50%;
 }
 
-#home .media .media-control[hidden],
-#home .media:not(.is-large) :is(.media-rest, .media-volume, .media-lyrics, .is-back, .is-forward, .is-words),
+:is(#home, .was-home) .media .media-control[hidden],
+:is(#home, .was-home) .media:not(.is-large) :is(.media-rest, .media-volume, .media-lyrics, .is-back, .is-forward, .is-words),
 .media-volume[hidden] {
   display: none;
 }
@@ -761,7 +760,7 @@
   border-radius: 0;
 }
 
-#home .media.is-large .media-picture {
+:is(#home, .was-home) .media.is-large .media-picture {
   position: absolute;
   top: 0;
   left: 0;
@@ -816,7 +815,7 @@
   font-size: 1rem;
 }
 
-#home .media.is-large .media-origin {
+:is(#home, .was-home) .media.is-large .media-origin {
   justify-self: start;
   max-width: 100%;
   margin: 0 0 8px -8px;
@@ -873,7 +872,7 @@
   order: 5;
 }
 
-#home .media.is-large :is(.is-previous, .is-main, .is-next) {
+:is(#home, .was-home) .media.is-large :is(.is-previous, .is-main, .is-next) {
   width: 54px;
   height: 54px;
 }
@@ -921,7 +920,7 @@
   font-size: 0.88rem;
 }
 
-#home .media.is-singing .media-origin {
+:is(#home, .was-home) .media.is-singing .media-origin {
   max-width: 120px;
   margin: 0 -8px 0 0;
 }
@@ -941,7 +940,7 @@
   display: block;
 }
 
-#home .media .lyric {
+:is(#home, .was-home) .media .lyric {
   display: block;
   width: 100%;
   margin: 0;
@@ -956,7 +955,7 @@
 }
 
 /* The line sung now is lit and comes forward. */
-#home .media .is-timed .lyric {
+:is(#home, .was-home) .media .is-timed .lyric {
   opacity: 0.5;
   transform: scale(0.96);
   transform-origin: 0 50%;
@@ -965,16 +964,16 @@
     transform 520ms var(--spring);
 }
 
-#home .media .is-timed .lyric:dir(rtl) {
+:is(#home, .was-home) .media .is-timed .lyric:dir(rtl) {
   transform-origin: 100% 50%;
 }
 
-#home .media .is-timed .lyric:hover {
+:is(#home, .was-home) .media .is-timed .lyric:hover {
   background: none;
   opacity: 0.8;
 }
 
-#home .media .is-timed .lyric[aria-current] {
+:is(#home, .was-home) .media .is-timed .lyric[aria-current] {
   opacity: 1;
   transform: none;
 }
@@ -1001,7 +1000,7 @@
   line-height: 1.45;
 }
 
-#home .media .media-agree {
+:is(#home, .was-home) .media .media-agree {
   padding: 8px 18px;
   color: var(--ink);
   font-weight: 600;
@@ -1087,6 +1086,11 @@
     opacity: 0;
     transform: translateY(16px);
   }
+}
+
+/* Not before the bar is tall enough for it. */
+.is-folding .launcher-foot {
+  animation: lb-appear 180ms 120ms ease-out backwards;
 }
 
 :is(.power, .app-tile, .chip) {
