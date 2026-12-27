@@ -748,6 +748,40 @@ html:has(body.desk) {
   box-shadow: 0 0 0 1px var(--tile-line);
 }
 
+/* To be bought: in its colours, it is there to be wanted. */
+.widget-choice.is-locked .desk {
+  opacity: 1;
+  filter: none;
+}
+
+.widget-choice .premium {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #3d2500;
+  white-space: nowrap;
+  background: linear-gradient(100deg, #ffd66b, #ffb443);
+  border-radius: 99px;
+  translate: -50% 0;
+}
+
+.widget-choice .premium[hidden] {
+  display: none;
+}
+
+.widget-choice .premium .line-icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+
 .widget-choice .mark {
   position: absolute;
   top: -8px;

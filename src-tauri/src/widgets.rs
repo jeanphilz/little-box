@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use lb_core::config::Config;
-use lb_core::widgets::{self, Battery, Place, Side, Tile, Weather};
+use lb_core::widgets::{self, Battery, Kind, Place, Side, Tile, Weather};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
@@ -18,13 +18,13 @@ use crate::{desktop, gate, status};
 
 pub const WINDOW: &str = "widgets";
 
-/// The ready-made versions sell the widgets; whoever compiles little-box has
-/// them. Set by the release workflow (`LITTLE_BOX_SELLS_WIDGETS`).
-const SOLD: bool = match option_env!("LITTLE_BOX_SELLS_WIDGETS") {
+/// The ready-made versions sell the widgets chosen in the administration;
+/// whoever compiles little-box has them all. Set by the release workflow.
+const SELLS: bool = match option_env!("LITTLE_BOX_SELLS_PREMIUM") {
     Some(value) => !value.is_empty(),
     None => false,
 };
-/// Product identifier of the add-on in Partner Center.
+/// Product identifier of the add-on in Partner Center: one purchase for all.
 const OFFER: &str = "widgets";
 /// little-box in the Microsoft Store.
 const STORE_PAGE: &str = "ms-windows-store://pdp/?productid=9MV7L3HQMCFV";
@@ -38,14 +38,43 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub fn allowed() -> bool {
-    !SOLD || OWNED.load(Ordering::Acquire)
+/// The widgets that the ready-made versions sell, bought or not.
+fn sold(app: &AppHandle) -> Vec<Kind> {
+    if !SELLS {
+        return Vec::new();
+    }
+    let premium = app.state::<status::StatusState>().premium();
+    Kind::ALL
+        .into_iter()
+        .filter(|kind| premium.iter().any(|name| name == kind.product()))
+        .collect()
+}
+
+/// Those that have to be bought first.
+fn locked(app: &AppHandle) -> Vec<Kind> {
+    if OWNED.load(Ordering::Acquire) {
+        Vec::new()
+    } else {
+        sold(app)
+    }
+}
+
+/// At least one widget can be used.
+pub fn allowed(app: &AppHandle) -> bool {
+    locked(app).len() < Kind::ALL.len()
+}
+
+/// The tiles to show: a locked one waits in the settings.
+fn usable(app: &AppHandle, mut tiles: Vec<Tile>) -> Vec<Tile> {
+    let locked = locked(app);
+    tiles.retain(|tile| !locked.contains(&tile.kind));
+    tiles
 }
 
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if SOLD && status::is_store_package() {
+        if SELLS && status::is_store_package() {
             match desktop::owns(OFFER) {
                 Ok(owned) => OWNED.store(owned, Ordering::Release),
                 Err(error) => eprintln!("Store: {error}"),
@@ -62,7 +91,7 @@ pub fn configure(app: &AppHandle) {
     std::thread::spawn(move || {
         let _opening = lock(&OPENING);
         let config = gate::effective(&app.state::<AppState>().config()).widgets;
-        let wanted = cfg!(windows) && allowed() && config.enabled && !config.tiles.is_empty();
+        let wanted = cfg!(windows) && config.enabled && !usable(&app, config.tiles).is_empty();
         match app.get_webview_window(WINDOW) {
             Some(window) if !wanted => {
                 let _ = window.destroy();
@@ -156,7 +185,8 @@ pub struct WidgetsState {
 
 #[tauri::command]
 pub fn widgets_state(window: WebviewWindow) -> WidgetsState {
-    let config = window.state::<AppState>().config();
+    let mut config = window.state::<AppState>().config();
+    config.widgets.tiles = usable(window.app_handle(), config.widgets.tiles);
     let (.., width, height, scale) = area(&window).unwrap_or((0, 0, 1280, 720, 1.0));
     WidgetsState {
         language: crate::i18n::language(&config),
@@ -195,7 +225,10 @@ pub fn widgets_place(window: WebviewWindow, width: f64, height: f64) {
 /// Order and sizes chosen by hand. The page already shows them.
 #[tauri::command]
 pub async fn widgets_save(app: AppHandle, tiles: Vec<Tile>) {
-    settings::change(&app, |config| config.widgets.tiles = tiles);
+    let locked = locked(&app);
+    settings::change(&app, |config| {
+        config.widgets.tiles = widgets::arranged(&config.widgets.tiles, tiles, &locked);
+    });
 }
 
 /// Applications of Windows, the first one that is installed.
@@ -209,8 +242,7 @@ const WEATHERS: &[&str] = &["Microsoft.BingWeather_"];
 /// Opens what the widget is about: the calendar, the clock, the weather or the
 /// devices of the computer.
 #[tauri::command]
-pub async fn widgets_open(app: AppHandle, kind: widgets::Kind) -> bool {
-    use widgets::Kind;
+pub async fn widgets_open(app: AppHandle, kind: Kind) -> bool {
     if kind == Kind::Weather && app.state::<AppState>().config().widgets.place.is_none() {
         settings::open_page(&app, "widgets");
         return true;
@@ -353,8 +385,8 @@ pub async fn widgets_cities(app: AppHandle, name: String) -> Result<Vec<Place>, 
 
 #[derive(Serialize)]
 pub struct Offer {
-    /// The widgets can be used.
-    allowed: bool,
+    /// The widgets that are sold, bought or not.
+    premium: Vec<Kind>,
     /// They were bought: said with thanks.
     owned: bool,
     /// As Windows writes it; nothing outside the Store, or when it cannot tell.
@@ -362,33 +394,28 @@ pub struct Offer {
 }
 
 #[tauri::command]
-pub async fn widgets_offer() -> Offer {
-    let ask = || {
-        let allowed = allowed();
-        Offer {
-            allowed,
-            owned: SOLD && allowed,
-            price: if allowed || !status::is_store_package() {
-                None
-            } else {
-                desktop::price(OFFER).ok().flatten()
-            },
-        }
+pub async fn widgets_offer(app: AppHandle) -> Offer {
+    let premium = sold(&app);
+    let owned = OWNED.load(Ordering::Acquire);
+    let price = if premium.is_empty() || owned || !status::is_store_package() {
+        None
+    } else {
+        tauri::async_runtime::spawn_blocking(|| desktop::price(OFFER).ok().flatten())
+            .await
+            .unwrap_or_default()
     };
-    tauri::async_runtime::spawn_blocking(ask)
-        .await
-        .unwrap_or(Offer {
-            allowed: false,
-            owned: false,
-            price: None,
-        })
+    Offer {
+        owned: owned && !premium.is_empty(),
+        premium,
+        price,
+    }
 }
 
 /// In the copy of the Store, its purchase window; elsewhere, the page of
 /// little-box in the Store. Returns whether the widgets can be used.
 #[tauri::command]
 pub async fn widgets_buy(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
-    if allowed() {
+    if locked(&app).is_empty() {
         return Ok(true);
     }
     if !status::is_store_package() {

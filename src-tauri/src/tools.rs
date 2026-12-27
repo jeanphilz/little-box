@@ -1398,7 +1398,7 @@ pub fn launcher_page(app: AppHandle, page: String) {
 /// Switches a module on or off. The launcher stays: it says what has changed.
 #[tauri::command]
 pub async fn launcher_module(app: AppHandle, module: String) -> Result<(), String> {
-    if module == "widgets" && !crate::widgets::allowed() {
+    if module == "widgets" && !crate::widgets::allowed(&app) {
         // To be bought: its page says it.
         launcher_page(app, module);
         return Ok(());

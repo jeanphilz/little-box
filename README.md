@@ -11,7 +11,9 @@ without their resource use.
 ## Why
 
 At rest on Windows, little-box fits in **less than 10 MB of private memory**, with no
-noticeable processor activity: no window or WebView is loaded until you open one. The
+noticeable processor activity: no window or WebView is loaded until you open one. Two
+options trade memory for speed or looks: the launcher kept ready, on by default (about
+140 MB), and the widgets of the desktop, off by default (about 200 MB). The
 first time the launcher opens, it builds an index that stays in memory (about 30 MB in
 total on the Windows test machine, about 15 MB more when a large second drive fills it).
 The one module that takes much more is "Disk space",

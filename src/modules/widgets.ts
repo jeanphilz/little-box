@@ -1,8 +1,9 @@
 // "Widgets" module: which tiles stand on the desktop, on which side, the city of
-// the weather, and the purchase in the ready-made versions. Their sizes and
+// the weather, and the purchase of those that the ready-made versions sell. Their sizes and
 // their order are chosen on the desktop itself.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import { joinColon, t } from "../i18n";
 import { iconElement } from "../icons";
@@ -13,14 +14,17 @@ import { createFace } from "../widgets/tiles";
 
 type Place = NonNullable<Config["widgets"]["place"]>;
 interface Offer {
-  allowed: boolean;
+  /** Sold, bought or not. */
+  premium: Kind[];
   owned: boolean;
   price: string | null;
 }
 
 /** Until it is known, nothing is refused. */
-let offer: Offer = { allowed: true, owned: false, price: null };
-export const widgetsAllowed = () => offer.allowed;
+let offer: Offer = { premium: [], owned: false, price: null };
+const locked = (kind: Kind) => !offer.owned && offer.premium.includes(kind);
+/** At least one can be used. */
+export const widgetsAllowed = () => !KINDS.every(locked);
 
 export function initWidgets() {
   const enabled = element<HTMLInputElement>("widgets-enabled");
@@ -47,7 +51,13 @@ export function initWidgets() {
     choice.className = "widget-choice";
     const toggle = document.createElement("input");
     toggle.type = "checkbox";
-    toggle.addEventListener("change", () => {
+    toggle.addEventListener("change", async () => {
+      if (locked(kind)) {
+        toggle.checked = false;
+        await purchase();
+        if (locked(kind)) return;
+        toggle.checked = true;
+      }
       const others = widgets().tiles.filter((tile) => tile.kind !== kind);
       widgets().tiles = toggle.checked ? [...others, { kind, size }] : others;
       save();
@@ -63,14 +73,16 @@ export function initWidgets() {
     tile.style.width = `${width}px`;
     tile.style.height = `${height}px`;
     desk.append(tile);
+    const premium = document.createElement("span");
+    premium.className = "premium";
     const mark = document.createElement("span");
     mark.className = "mark";
     mark.append(iconElement("check"));
     const name = document.createElement("span");
-    choice.append(toggle, desk, mark, name);
+    choice.append(toggle, desk, premium, mark, name);
     list.append(choice);
     const city = () => widgets().place?.name ?? t("widgets.city");
-    return { kind, size, name, toggle, face: createFace(kind, tile, city, sample) };
+    return { kind, size, choice, premium, name, toggle, face: createFace(kind, tile, city, sample) };
   });
 
   /** Drawn only while they are on screen. */
@@ -85,11 +97,14 @@ export function initWidgets() {
   }
 
   function draw() {
-    enabled.checked = widgets().enabled && offer.allowed;
-    enabled.disabled = !offer.allowed;
-    for (const { kind, name, toggle } of choices) {
+    enabled.checked = widgets().enabled && widgetsAllowed();
+    enabled.disabled = !widgetsAllowed();
+    for (const { kind, choice, premium, name, toggle } of choices) {
+      choice.classList.toggle("is-locked", locked(kind));
+      premium.hidden = !offer.premium.includes(kind);
+      premium.replaceChildren(...(locked(kind) ? [iconElement("lock")] : []), t("widgets.premium"));
       name.textContent = t(`widgets.${kind}`);
-      toggle.checked = has(kind);
+      toggle.checked = has(kind) && !locked(kind);
     }
     for (const side of sides) {
       const active = side.dataset.widgetsSide === widgets().side;
@@ -98,7 +113,7 @@ export function initWidgets() {
     const { place } = widgets();
     chosen.textContent = place ? joinColon(t("widgets.city"), [place.name, place.region].filter(Boolean).join(", ")) : t("widgets.noPlace");
     forget.hidden = !place;
-    shop.hidden = offer.allowed;
+    shop.hidden = offer.owned || !offer.premium.length;
     thanks.hidden = !offer.owned;
     buy.textContent = offer.price ? t("widgets.buyFor", offer.price) : t("widgets.buy");
   }
@@ -154,17 +169,22 @@ export function initWidgets() {
     }
   });
 
-  buy.addEventListener("click", async () => {
+  async function purchase() {
+    if (buy.disabled) return;
     buy.disabled = true;
-    refused.textContent = "";
+    refused.hidden = true;
     try {
       await invoke("widgets_buy");
       await readOffer();
     } catch {
       refused.textContent = t("widgets.buyFailed");
+      refused.hidden = false;
     }
     buy.disabled = false;
-  });
+  }
+  buy.addEventListener("click", purchase);
+  // The administration has changed what is sold.
+  listen("status-changed", readOffer);
 
   renderers.push(draw, picture);
   readOffer();

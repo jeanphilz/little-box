@@ -114,18 +114,18 @@ Fonctionnalités :
 - Touches réaffectées, affichage des touches et sons de frappe
 - Thèmes clair et sombre
 
-## Selling the widgets
+## Selling widgets
 
-The widgets are free for whoever compiles little-box. The ready-made versions can sell them, with
-one payment. Nothing is sold until all of this is done:
+Every widget is free for whoever compiles little-box. The ready-made versions can sell some of
+them, chosen in the administration of the site, with one payment for all:
 
 1. In Partner Center, open the application, then **Add-ons**: create a **Durable** one, product
    identifier `widgets`, lifetime **Forever**. Choose its price and send it for certification.
-2. Once it is published, create the repository variable `SELLS_WIDGETS` with the value `1`.
-3. The next version locks the widgets: the Store copy opens the purchase window of Windows, the one
-   of the site opens the page of little-box in the Store.
+2. Once it is published, open the administration, **Interrupteurs**, and check the widgets to sell
+   under **Widgets premium**. The running copies follow within a few minutes.
 
-Until step 2, the versions built by the workflow give the widgets to everyone.
+A widget that is sold stays visible in the settings, with the word "Premium". The Store copy opens
+the purchase window of Windows, the one of the site opens the page of little-box in the Store.
 
 ## What differs in the Store copy
 

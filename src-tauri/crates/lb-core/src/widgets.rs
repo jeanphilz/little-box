@@ -35,11 +35,23 @@ impl Kind {
     /// Sizes it can take, the usual one first.
     pub fn sizes(self) -> &'static [Size] {
         match self {
-            Self::Clock => &[Size::Small],
-            Self::Date | Self::Battery => &[Size::Small, Size::Medium],
+            Self::Clock | Self::Date => &[Size::Small],
+            Self::Battery => &[Size::Small, Size::Medium],
             Self::Weather => &[Size::Medium, Size::Small],
             Self::Month => &[Size::Small, Size::Large],
             Self::Music => &[Size::Medium, Size::Small, Size::Large],
+        }
+    }
+
+    /// Its name in the list of what is sold, given by the status service.
+    pub fn product(self) -> &'static str {
+        match self {
+            Self::Clock => "widgets.clock",
+            Self::Date => "widgets.date",
+            Self::Weather => "widgets.weather",
+            Self::Battery => "widgets.battery",
+            Self::Month => "widgets.month",
+            Self::Music => "widgets.music",
         }
     }
 }
@@ -48,6 +60,18 @@ impl Kind {
 pub struct Tile {
     pub kind: Kind,
     pub size: Size,
+}
+
+/// The arrangement made on the desktop, which only shows the tiles that can be
+/// used: the others keep their place in the settings, at the end.
+pub fn arranged(before: &[Tile], shown: Vec<Tile>, locked: &[Kind]) -> Vec<Tile> {
+    let hidden = before.iter().filter(|tile| locked.contains(&tile.kind));
+    let mut tiles: Vec<Tile> = shown
+        .into_iter()
+        .filter(|tile| !locked.contains(&tile.kind))
+        .collect();
+    tiles.extend(hidden);
+    tiles
 }
 
 /// Side of the screen where the group stands.
@@ -290,6 +314,21 @@ pub fn parse_places(answer: &str) -> Vec<Place> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_tile_is_not_lost_when_the_others_are_moved() {
+        let tile = |kind: Kind| Tile {
+            kind,
+            size: kind.sizes()[0],
+        };
+        let before = [Kind::Music, Kind::Clock, Kind::Date].map(tile);
+        let shown = vec![tile(Kind::Date), tile(Kind::Clock)];
+        assert_eq!(
+            arranged(&before, shown.clone(), &[Kind::Music]),
+            [Kind::Date, Kind::Clock, Kind::Music].map(tile)
+        );
+        assert_eq!(arranged(&before, shown.clone(), &[]), shown);
+    }
 
     #[test]
     fn a_kind_is_shown_once_and_in_a_size_it_has() {
