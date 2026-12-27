@@ -79,7 +79,7 @@ Features:
 - Clipboard history with pinned items
 - Memory by application, with pause and resume
 - Disk usage map
-- Key remapping, key display and typing sounds
+- Key remapping, key display and keyboard test
 - Light and dark themes
 
 ### Français
@@ -111,7 +111,7 @@ Fonctionnalités :
 - Historique du presse-papiers, avec des éléments épinglés
 - Mémoire par application, avec pause et reprise
 - Carte de l'espace disque
-- Touches réaffectées, affichage des touches et sons de frappe
+- Touches réaffectées, affichage des touches et test du clavier
 - Thèmes clair et sombre
 
 ## What differs in the Store copy

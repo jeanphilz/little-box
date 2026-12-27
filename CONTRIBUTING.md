@@ -1,5 +1,84 @@
 # Contributing
 
+## Building from source
+
+Prerequisites: [Rust](https://rustup.rs), [Node.js](https://nodejs.org),
+[pnpm](https://pnpm.io) and the
+[Microsoft C++ build tools](https://tauri.app/start/prerequisites/).
+
+```powershell
+pnpm install
+```
+
+```powershell
+pnpm tauri dev
+```
+
+Development builds have their own settings (`com.little-box.app.dev`). They leave the
+accents to the installed little-box while it runs: quit it to try them.
+
+Windows installer (per user, no administrator rights), produced in
+`src-tauri/target/release/bundle/nsis`:
+
+```powershell
+pnpm tauri build
+```
+
+Automatic startup records the path of the running executable: turn it on from the
+installed version, not from `pnpm tauri dev`.
+
+Linux is built with Docker, from `docker/linux.Dockerfile` (Ubuntu 22.04):
+
+```powershell
+docker build -f docker/linux.Dockerfile -t little-box-linux docker
+```
+
+```powershell
+docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh -c "pnpm build && cd src-tauri && cargo test --workspace"
+```
+
+## Where things are
+
+| Folder | Contents |
+|---|---|
+| `src-tauri/crates/lb-core` | Accents, remapping, key display, sounds, history, calculation, search, disk, memory and configuration (no system dependency) |
+| `src-tauri/crates/lb-win` | Windows: keyboard hook, injection, XAudio2 audio, clipboard, shortcuts, Direct2D windows, Recycle Bin, processes, services |
+| `src-tauri/crates/lb-linux` | Linux: clipboard, X11 shortcuts, applications, trash, processes, services |
+| `src-tauri/src` | Tauri application: icon, settings, floating windows, file index, translated menu |
+| `src`, `index.html`, `popup.html` | Settings and floating windows (TypeScript without a framework) |
+| `src/design-system.css` | Design system: monochrome "paper and ink" |
+
+Tests, from `src-tauri`:
+
+```powershell
+cargo test --workspace
+```
+
+End-to-end test on Windows: it takes the foreground for about thirty seconds, so do not
+touch the keyboard or mouse during that time.
+
+```powershell
+cargo run -p lb-win --example selftest
+```
+
+End-to-end test on Linux, on a virtual X server:
+
+```powershell
+docker run --rm -v "${PWD}:/src:ro" little-box-linux sh /src/docker/linux.sh sh docker/x11-tests.sh
+```
+
+**Adding an interface language**: a dictionary in `src/i18n.ts`, the menu texts in
+`src-tauri/src/i18n.rs`, the code in `SUPPORTED`
+(`crates/lb-core/src/locale.rs`) and an option in `index.html`. The Spanish,
+Portuguese and Arabic translations would benefit from a review by native speakers.
+
+**Adding an accent language**: an entry in
+`crates/lb-core/src/accents/tables.rs`.
+
+**Adding a module**: a menu entry and a section in `index.html`, a file in
+`src/modules`, its card in `src/modules/dashboard.ts`, a section in the
+configuration.
+
 ## Branches and commits
 
 Work happens on a branch named `feat/…` or `fix/…`. `main` only moves through a
@@ -67,11 +146,8 @@ admin token or the Supabase service role key.
 Official installers are signed with minisign. The public key is in
 `src-tauri/tauri.conf.json`. The private key is a GitHub Actions secret,
 `TAURI_SIGNING_PRIVATE_KEY`. The matching key file is kept outside both
-repositories. Its first line says `rsign encrypted secret key`; that is the
-usual label, and this key has no password, so
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays empty. Fork pull requests cannot
-read the secret, so they cannot publish an update that official builds will
-install.
+repositories. Fork pull requests cannot read the secret, so they cannot publish an
+update that official builds will install.
 
 One more secret, `ADMIN_TOKEN`, is used only by the release and announce workflows.
 They send it to `https://little-box.site`, the address written in both files, in

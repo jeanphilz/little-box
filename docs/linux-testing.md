@@ -24,7 +24,7 @@ Typing back needs `xdotool` on X11 and `wtype` on Wayland. GNOME does not accept
 Debian package (recommended):
 
 ```sh
-sudo apt install ./little-box_1.0.0_amd64.deb
+sudo apt install ./little-box_1.0.3_amd64.deb
 ```
 
 Or the AppImage, without installing (requires `libfuse2`, or `libfuse2t64` on Ubuntu
@@ -32,8 +32,8 @@ Or the AppImage, without installing (requires `libfuse2`, or `libfuse2t64` on Ub
 
 ```sh
 sudo apt install libfuse2
-chmod +x little-box_1.0.0_amd64.AppImage
-./little-box_1.0.0_amd64.AppImage
+chmod +x little-box_1.0.3_amd64.AppImage
+./little-box_1.0.3_amd64.AppImage
 ```
 
 Start it from a terminal while testing: error messages show up there.
