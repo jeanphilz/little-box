@@ -91,6 +91,7 @@ describe("hotkeyField", () => {
         folders: [],
         drives: {},
         minimized: true,
+        unfolded: false,
         searchEngine: "google",
         searchUrl: "",
         disabledPlugins: [],
@@ -112,6 +113,7 @@ describe("hotkeyField", () => {
       },
       memory: { apps: [], services: [] },
       hotCoffee: { enabled: false, keepDisplay: true },
+      widgets: { enabled: false, tiles: [], side: "right", place: null },
     };
   });
 

@@ -3,8 +3,8 @@
    Each subject has two tones (`--h1` light, `--h2` deep). The icon style,
    `data-icons` on the root, turns them into the three roles of the drawings
    (src/color-icons.ts): `--ia` main shape, `--ib` second shape, `--ic` details.
-     vivid  white drawing on a gradient tile (default)
-     duo    drawing in the two tones, no tile
+     duo    drawing in the two tones, no tile (default)
+     vivid  white drawing on a gradient tile
      soft   drawing in the deep tone on a pale tile
    The icons are decoration: the text next to them carries the meaning.
    ========================================================================== */
@@ -29,6 +29,7 @@
 [data-tone="snippets"] { --h1: #fbbf24; --h2: #ea580c; }
 [data-tone="clipboard"] { --h1: #34d399; --h2: #047857; }
 [data-tone="launcher"] { --h1: #818cf8; --h2: #c026d3; }
+[data-tone="widgets"] { --h1: #2dd4bf; --h2: #0369a1; }
 [data-tone="disk"] { --h1: #f472b6; --h2: #be185d; }
 [data-tone="memory"] { --h1: #a3e635; --h2: #15803d; }
 [data-tone="hotcoffee"] { --h1: #f59e0b; --h2: #9a3412; }

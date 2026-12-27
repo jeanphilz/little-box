@@ -8,7 +8,7 @@ import { t, type Key } from "../i18n";
 import type { Config } from "../state";
 import { colorTexts, parseColor } from "./colors";
 import { emoji } from "./emoji";
-import { match } from "./match";
+import { fold, match } from "./match";
 import { useTool } from "./text-tools";
 import { isoDate, readTime, week } from "./time";
 import { convert, numberText } from "./units";
@@ -122,17 +122,22 @@ const SOUND: { id: "up" | "down" | "mute"; words: string }[] = [
   { id: "down", words: "volume down quieter sound son moins fort diminuer baisser bajar diminuir صوت" },
   { id: "mute", words: "mute unmute silence muet couper volume sound son silenciar mudo كتم" },
 ];
+/** "le wifi": what is not said by the names. */
+const ARTICLES = /(?<![\p{L}\p{N}])(?:l[ea]s?|the|el|los|os?)(?![\p{L}\p{N}])/giu;
+/** "activer le wifi": it switches anyway. */
+const VERBS = /(?<!\p{L})(?:des)?(?:activ[ae]r|connecter|allumer|couper|ligar|desligar|enable|disable|turn|on|off)(?!\p{L})/gu;
 /** "volume 40", "vol 40 %". */
 const VOLUME = /^(?:volume|vol|volumen|صوت)\s*(\d{1,3})\s*%?$/i;
 
 const PAGES: { page: ColorIconName; title: Key; toggle?: (config: Config) => boolean }[] = [
+  { page: "launcher", title: "launcher.title" },
   { page: "accents", title: "accents.title", toggle: (config) => config.accents.enabled },
+  { page: "clipboard", title: "clipboard.title" },
+  { page: "snippets", title: "snippets.title", toggle: (config) => config.snippets.enabled },
+  { page: "widgets", title: "widgets.title", toggle: (config) => config.widgets.enabled },
   { page: "keytest", title: "keytest.title" },
   { page: "remap", title: "remap.title", toggle: (config) => config.remap.enabled },
   { page: "keydisplay", title: "keydisplay.title", toggle: (config) => config.keyDisplay.enabled },
-  { page: "snippets", title: "snippets.title", toggle: (config) => config.snippets.enabled },
-  { page: "clipboard", title: "clipboard.title" },
-  { page: "launcher", title: "launcher.title" },
   { page: "disk", title: "disk.title" },
   { page: "memory", title: "memory.title" },
   { page: "hotcoffee", title: "hotcoffee.title", toggle: (config) => config.hotCoffee.enabled },
@@ -302,8 +307,13 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
     });
   },
 
-  controls(query, { radios }) {
+  controls(typed, { radios }) {
     const detail = "little-box";
+    const query = typed.replace(ARTICLES, " ");
+    // Its own name comes before the files that have the same one.
+    const letters = (text: string) => fold(text).replace(/[^\p{L}]/gu, "");
+    const asked = letters(fold(query).replace(VERBS, " "));
+    const first = (...names: string[]) => (asked.length >= 3 && names.some((name) => letters(name).startsWith(asked)) ? ANSWER : 0);
     const wanted = VOLUME.exec(query.trim());
     if (wanted) {
       const level = Math.min(100, Number(wanted[1]));
@@ -317,13 +327,13 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
       if (score === undefined) return [];
       const title = t(on ? "modules.off" : "modules.on", name);
       // Before the page of the settings that has the same name.
-      return [{ key: `radio:${id}`, icon: id, title, detail: t(on ? "notice.on" : "notice.off"), score: score + 20, action: { do: "radio", radio: id, on: !on } }];
+      return [{ key: `radio:${id}`, icon: id, title, detail: t(on ? "notice.on" : "notice.off"), score: score + 20 + first(id, name), action: { do: "radio", radio: id, on: !on } }];
     });
     const sound = SOUND.flatMap(({ id, words }, index): Omit<Suggestion, "plugin">[] => {
       const title = t(`sound.${id}`);
       const score = match(query, title, words);
       if (score === undefined) return [];
-      return [{ key: `sound:${id}`, icon: "volume", title, detail, score: score + 20 - index, action: { do: "sound", command: id } }];
+      return [{ key: `sound:${id}`, icon: "volume", title, detail, score: score + 20 - index + first("volume", t("notice.volume")), action: { do: "sound", command: id } }];
     });
     return [...switches, ...sound];
   },

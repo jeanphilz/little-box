@@ -89,6 +89,7 @@ export function initLauncher() {
   const enabled = element<HTMLInputElement>("launcher-enabled");
   const folders = element<HTMLTextAreaElement>("launcher-folders");
   const minimized = element<HTMLInputElement>("launcher-minimized");
+  const shapes = document.querySelectorAll<HTMLButtonElement>("[data-unfolded]");
   const engine = element<HTMLSelectElement>("launcher-engine");
   const custom = element("launcher-custom");
   const address = element<HTMLInputElement>("launcher-search-url");
@@ -114,8 +115,15 @@ export function initLauncher() {
     enabled.checked = state.config.launcher.enabled;
     folders.value = state.config.launcher.folders.join("\n");
     minimized.checked = state.config.launcher.minimized;
+    for (const shape of shapes) shape.setAttribute("aria-pressed", String(shape.dataset.unfolded === String(state.config.launcher.unfolded)));
     showDrives();
   });
+  for (const shape of shapes) {
+    shape.addEventListener("click", () => {
+      state.config.launcher.unfolded = shape.dataset.unfolded === "true";
+      save();
+    });
+  }
   minimized.addEventListener("change", () => {
     state.config.launcher.minimized = minimized.checked;
     save();

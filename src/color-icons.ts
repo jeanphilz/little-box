@@ -1,7 +1,7 @@
 // Coloured icons, drawn for little-box. One drawing per subject on a 24 x 24
 // grid, painted with three roles that color-icons.css gives a value to:
 //   a  the main shape      b  the second shape      c  the details
-// The same drawing therefore serves the three icon styles (vivid, duo, soft).
+// The same drawing therefore serves the three icon styles (duo, vivid, soft).
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -24,6 +24,7 @@ export const COLOR_ICONS = {
   keydisplay: `<rect ${b} x="2" y="2.5" width="20" height="15" rx="3.5"/><path ${line("b", 2.2)} d="M8.5 20.8h7"/><rect ${a} x="4.5" y="8.8" width="8.5" height="6" rx="1.7"/><rect ${a} x="14.3" y="8.8" width="5.2" height="6" rx="1.7"/><path ${line("c", 1.5)} d="M7 11.8h3.5"/>`,
   snippets: `<rect ${b} x="2.5" y="12" width="19" height="3.6" rx="1.8"/><rect ${b} x="2.5" y="17.6" width="12.5" height="3.6" rx="1.8"/><rect ${a} x="2.5" y="4.5" width="7.5" height="4.6" rx="2.3"/><path ${a} d="M17.6 1.8 11.7 7.3c-.4.4-.1 1 .4 1h2.7l-1 2.7c-.2.6.5 1 .9.6l5.7-5.6c.4-.4.1-1-.4-1h-2.6l1.1-2.6c.2-.6-.5-1-.9-.6z"/>`,
   clipboard: `<rect ${b} x="4" y="3.5" width="16" height="18" rx="3.5"/><rect ${a} x="8" y="1.8" width="8" height="5" rx="2"/><path ${line("a", 2)} d="M8 11.5h8M8 16h5"/>`,
+  widgets: `<rect ${a} x="2.5" y="2.5" width="8.5" height="8.5" rx="2.8"/><rect ${b} x="13" y="2.5" width="8.5" height="8.5" rx="2.8"/><rect ${b} x="2.5" y="13" width="19" height="8.5" rx="2.8"/><circle ${a} cx="7" cy="17.25" r="2"/>`,
   launcher: `<g transform="rotate(42 12 12)"><path ${b} d="M7.2 11.2 4 14.7v4.6l4.3-2.5zM16.8 11.2l3.2 3.5v4.6l-4.3-2.5z"/><path ${a} d="M12 1.5c3.7 2.3 5.2 6 5.2 9.8 0 2.1-.4 4-1.1 5.5H7.9c-.7-1.5-1.1-3.4-1.1-5.5 0-3.8 1.5-7.5 5.2-9.8z"/><circle ${c} cx="12" cy="9.3" r="2.2"/><path ${b} d="M9.7 18.3h4.6L12 23z"/></g>`,
   disk: `<circle ${b} cx="11.3" cy="12.7" r="8.8"/><path ${a} d="M13.3 2.2a.9.9 0 0 1 1-.9 9 9 0 0 1 8.4 8.4.9.9 0 0 1-.9 1h-7a1.5 1.5 0 0 1-1.5-1.5z"/><path ${line("c", 2)} d="M11.3 12.7 5.6 17.4"/>`,
   memory: `<path ${line("b", 2.2)} d="M8.5 2.5v19M12 2.5v19M15.5 2.5v19M2.5 8.5h19M2.5 12h19M2.5 15.5h19"/><rect ${a} x="5" y="5" width="14" height="14" rx="3.5"/><rect ${c} x="9" y="9" width="6" height="6" rx="1.7"/>`,

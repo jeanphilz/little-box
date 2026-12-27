@@ -193,7 +193,7 @@ fn channel() -> &'static str {
     if is_store_package() { "store" } else { "site" }
 }
 
-fn is_store_package() -> bool {
+pub fn is_store_package() -> bool {
     engine::is_packaged()
 }
 

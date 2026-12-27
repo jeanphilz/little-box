@@ -81,6 +81,7 @@ function setupState() {
       folders: [],
       drives: {},
       minimized: true,
+      unfolded: false,
       searchEngine: "google",
       searchUrl: "",
       disabledPlugins: [],
@@ -102,6 +103,7 @@ function setupState() {
     },
     memory: { apps: [], services: [] },
     hotCoffee: { enabled: false, keepDisplay: true },
+    widgets: { enabled: false, tiles: [], side: "right", place: null },
   };
 }
 

@@ -14,17 +14,22 @@ version. It can be changed later on the status service.
 
 ### Features
 
+- Widgets on the desktop (Windows): clock, date, calendar, weather, batteries and music, in a grid. They can be moved and resized; a click opens the application of the computer. The weather asks for a city first.
 - Animations with a light bounce everywhere: windows, lists, menus, switches, accents and visible keys, when they appear and when they leave. One option turns them off, in the general settings.
 - Launcher: the music player takes the colours of the cover. In large, the cover melts into its own blur.
-- Launcher: shuffle, repeat, 10 seconds back and forward, and the volume of the player. Type "pause" or "next" to control the music from the search bar.
+- Launcher: shuffle, repeat and the volume of the player. Type "pause" or "next" to control the music from the search bar.
 - Launcher: the position in the song can be dragged back and forth, or moved with the wheel.
-- Launcher: Wi-Fi, Bluetooth and the volume of the computer, from the search bar: "wifi", "bluetooth", "volume 40".
+- Launcher: Wi-Fi, Bluetooth and the volume of the computer, on the home screen and from the search bar: "wifi", "bluetooth", "volume 40". The battery is shown next to them.
+- Launcher: opens as a bar alone, or with everything at once: two pictures to choose from in its settings.
 - Launcher: the bar says what has just changed ("Wi-Fi, On"), then goes back to what it showed.
 - Launcher: a button clears the search, another one goes back from the large cover or from all the applications.
 - Launcher: lyrics that follow the song. Off by default: the title and the artist are sent to lrclib.net to find them.
 
 ### Changes
 
+- Launcher: lock, sleep, sign out, restart and shut down are behind one button.
+- Menu: the launcher, the accents, the clipboard, the text expander and the widgets come first, then the keyboard.
+- Icons: two tones by default.
 - Launcher: kept ready by default, to open at once. It uses more memory at rest; the option is in the launcher settings.
 - Settings: far fewer explanations, and shorter ones.
 

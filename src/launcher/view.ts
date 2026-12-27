@@ -8,7 +8,7 @@ import { cursorPosition } from "@tauri-apps/api/window";
 import { colorIcon, type ColorIconName } from "../color-icons";
 import { t, type Key } from "../i18n";
 import { engineLogo, fileIcon, iconElement } from "../icons";
-import { fade, moving, slide, spring } from "../motion";
+import { fade, moving, spring } from "../motion";
 import { engineInfo } from "../search-engines";
 import { applyAppearance, element } from "../state";
 import { showAppIcon } from "./app-icons";
@@ -369,7 +369,6 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       line = document.createElement("li");
       line.className = "found-row";
       line.setAttribute("role", "option");
-      line.style.setProperty("--i", String(index));
       line.append(badge(row, engineInfo(context.config.launcher).id));
       const words = span("text");
       words.append(span("name"), span("detail"));
@@ -410,30 +409,17 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     const compact = rows.length === 0;
     const changes = section.classList.contains("is-home") || compact !== section.classList.contains("is-compact");
     if (changes) fold(compact ? "compact" : "results");
-    replace(changes);
+    replace();
     resize();
-    mark(true, changes);
+    mark(true, true);
   }
 
-  /** Draws the rows: those that were there go to their new place, the others
-   * appear, and those with no successor fade. */
-  function replace(changes: boolean, top = true) {
-    const move = changes ? undefined : slide(lines);
-    const before = changes ? [] : Array.from(lines.values());
+  /** Draws the rows at their place, without any movement: they change with each
+   * key. Only the bar follows, when it unfolds or folds. */
+  function replace(top = true) {
     lines = new Map(rows.map((row, index) => [row.key, draw(row, index)]));
-    const kept = new Set(lines.values());
-    for (const line of kept) line.classList.toggle("is-new", changes);
-    const gone = moving() ? before.slice(rows.length, MAX_ROWS + 1).filter((line) => !kept.has(line)) : [];
-    list.replaceChildren(pill, ...kept, ...gone);
+    list.replaceChildren(pill, ...lines.values());
     if (top) list.scrollTop = 0;
-    for (const line of gone) {
-      line.classList.add("is-gone");
-      line.style.top = `${4 + Number(line.dataset.index) * ROW}px`;
-      line.removeAttribute("id");
-      fade(line);
-    }
-    // Beyond the first screen nobody sees them move.
-    move?.(Array.from(lines).slice(0, MAX_ROWS + 1));
   }
 
   /** Files of the rest of the computer: under the results already there, which do
@@ -449,7 +435,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     rows = [...rows.slice(0, at), ...more, ...rows.slice(at)];
     if (!section.classList.contains("is-compact")) resize();
     else fold("results");
-    replace(false, false);
+    replace(false);
     selected = Math.max(0, rows.findIndex((row) => row.key === key));
     mark(false);
   }
@@ -503,6 +489,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   function watch() {
     clearInterval(watching);
     if (options.has("bar") || home.view) return;
+    if (context.config.launcher.unfolded) return void openHome();
     let start: { x: number; y: number } | undefined;
     watching = setInterval(async () => {
       const at = await cursorPosition().catch(() => undefined);

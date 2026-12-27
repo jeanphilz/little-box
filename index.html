@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/src/color-icons.css" />
     <link rel="stylesheet" href="/src/titlebar.css" />
     <link rel="stylesheet" href="/src/motion.css" />
+    <link rel="stylesheet" href="/src/widgets/widgets.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -36,12 +37,32 @@
           <span data-i18n="nav.home"></span>
         </button>
 
-        <div class="nav-group" role="group" aria-labelledby="group-keyboard">
-          <p class="nav-title" id="group-keyboard" data-i18n="group.keyboard"></p>
+        <div class="nav-group" role="group" aria-labelledby="group-tools">
+          <p class="nav-title" id="group-tools" data-i18n="group.tools"></p>
+          <button type="button" class="nav-item" data-module="launcher" data-tone="launcher" data-i18n-label="launcher.title">
+            <svg class="color-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
+            <span data-i18n="launcher.title"></span>
+          </button>
           <button type="button" class="nav-item" data-module="accents" data-tone="accents" data-i18n-label="accents.title">
             <svg class="color-icon" data-tone="accents" aria-hidden="true"><use href="#c-accents" /></svg>
             <span data-i18n="accents.title"></span>
           </button>
+          <button type="button" class="nav-item" data-module="clipboard" data-tone="clipboard" data-i18n-label="clipboard.title">
+            <svg class="color-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
+            <span data-i18n="clipboard.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-module="snippets" data-tone="snippets" data-i18n-label="snippets.title">
+            <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
+            <span data-i18n="snippets.title"></span>
+          </button>
+          <button type="button" class="nav-item" data-platform="windows" data-module="widgets" data-tone="widgets" data-i18n-label="widgets.title">
+            <svg class="color-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
+            <span data-i18n="widgets.title"></span>
+          </button>
+        </div>
+
+        <div class="nav-group" role="group" aria-labelledby="group-keyboard">
+          <p class="nav-title" id="group-keyboard" data-i18n="group.keyboard"></p>
           <button type="button" class="nav-item" data-module="keytest" data-tone="keytest" data-i18n-label="keytest.title">
             <svg class="color-icon" data-tone="keytest" aria-hidden="true"><use href="#c-keytest" /></svg>
             <span data-i18n="keytest.title"></span>
@@ -59,22 +80,6 @@
           <button type="button" class="nav-item" data-module="keydisplay" data-tone="keydisplay" data-i18n-label="keydisplay.title">
             <svg class="color-icon" data-tone="keydisplay" aria-hidden="true"><use href="#c-keydisplay" /></svg>
             <span data-i18n="keydisplay.title"></span>
-          </button>
-        </div>
-
-        <div class="nav-group" role="group" aria-labelledby="group-tools">
-          <p class="nav-title" id="group-tools" data-i18n="group.tools"></p>
-          <button type="button" class="nav-item" data-module="snippets" data-tone="snippets" data-i18n-label="snippets.title">
-            <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
-            <span data-i18n="snippets.title"></span>
-          </button>
-          <button type="button" class="nav-item" data-module="clipboard" data-tone="clipboard" data-i18n-label="clipboard.title">
-            <svg class="color-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
-            <span data-i18n="clipboard.title"></span>
-          </button>
-          <button type="button" class="nav-item" data-module="launcher" data-tone="launcher" data-i18n-label="launcher.title">
-            <svg class="color-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
-            <span data-i18n="launcher.title"></span>
           </button>
         </div>
 
@@ -129,8 +134,15 @@
             </section>
 
             <p class="panel" data-keyboard-notice data-i18n="home.linux" hidden></p>
-            <h2 class="cards-title" data-i18n="group.keyboard"></h2>
+            <h2 class="cards-title" data-i18n="group.tools"></h2>
             <div class="cards">
+              <div class="module" data-for="launcher" data-tone="launcher">
+                <button type="button" class="card-open" data-module="launcher">
+                  <svg class="color-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
+                  <strong data-i18n="launcher.title"></strong>
+                  <span data-i18n="launcher.about"></span>
+                </button>
+              </div>
               <div class="module" data-for="accents" data-tone="accents">
                 <button type="button" class="card-open" data-module="accents">
                   <svg class="color-icon" data-tone="accents" aria-hidden="true"><use href="#c-accents" /></svg>
@@ -138,6 +150,31 @@
                   <span data-i18n="accents.about"></span>
                 </button>
               </div>
+              <div class="module" data-for="clipboard" data-tone="clipboard">
+                <button type="button" class="card-open" data-module="clipboard">
+                  <svg class="color-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
+                  <strong data-i18n="clipboard.title"></strong>
+                  <span data-i18n="clipboard.about"></span>
+                </button>
+              </div>
+              <div class="module" data-for="snippets" data-tone="snippets">
+                <button type="button" class="card-open" data-module="snippets">
+                  <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
+                  <strong data-i18n="snippets.title"></strong>
+                  <span data-i18n="snippets.about"></span>
+                </button>
+              </div>
+              <div class="module" data-platform="windows" data-for="widgets" data-tone="widgets">
+                <button type="button" class="card-open" data-module="widgets">
+                  <svg class="color-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
+                  <strong data-i18n="widgets.title"></strong>
+                  <span data-i18n="widgets.about"></span>
+                </button>
+              </div>
+            </div>
+
+            <h2 class="cards-title" data-i18n="group.keyboard"></h2>
+            <div class="cards">
               <div class="module" data-for="keytest" data-tone="keytest">
                 <button type="button" class="card-open" data-module="keytest">
                   <svg class="color-icon" data-tone="keytest" aria-hidden="true"><use href="#c-keytest" /></svg>
@@ -166,31 +203,6 @@
                   <svg class="color-icon" data-tone="keydisplay" aria-hidden="true"><use href="#c-keydisplay" /></svg>
                   <strong data-i18n="keydisplay.title"></strong>
                   <span data-i18n="keydisplay.about"></span>
-                </button>
-              </div>
-            </div>
-
-            <h2 class="cards-title" data-i18n="group.tools"></h2>
-            <div class="cards">
-              <div class="module" data-for="snippets" data-tone="snippets">
-                <button type="button" class="card-open" data-module="snippets">
-                  <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
-                  <strong data-i18n="snippets.title"></strong>
-                  <span data-i18n="snippets.about"></span>
-                </button>
-              </div>
-              <div class="module" data-for="clipboard" data-tone="clipboard">
-                <button type="button" class="card-open" data-module="clipboard">
-                  <svg class="color-icon" data-tone="clipboard" aria-hidden="true"><use href="#c-clipboard" /></svg>
-                  <strong data-i18n="clipboard.title"></strong>
-                  <span data-i18n="clipboard.about"></span>
-                </button>
-              </div>
-              <div class="module" data-for="launcher" data-tone="launcher">
-                <button type="button" class="card-open" data-module="launcher">
-                  <svg class="color-icon" data-tone="launcher" aria-hidden="true"><use href="#c-launcher" /></svg>
-                  <strong data-i18n="launcher.title"></strong>
-                  <span data-i18n="launcher.about"></span>
                 </button>
               </div>
             </div>
@@ -758,6 +770,15 @@
                 </details>
 
                 <details class="panel" open>
+                  <summary><h2 data-i18n="launcher.sec.shape"></h2></summary>
+                  <div class="icon-looks">
+                    <button type="button" class="icon-look shape" data-unfolded="false"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect x="24" y="36" width="112" height="20" rx="10" class="shape-box"/><circle cx="36" cy="46" r="3" class="shape-mark"/><path d="M45 46h34" class="shape-line"/></svg><span data-i18n="launcher.folded"></span></button>
+                    <button type="button" class="icon-look shape" data-unfolded="true"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect x="24" y="8" width="112" height="80" rx="10" class="shape-box"/><circle cx="36" cy="18" r="3" class="shape-mark"/><path d="M45 18h34" class="shape-line"/><path d="M24 28h112" class="shape-rule"/><rect x="31" y="34" width="98" height="14" rx="5" class="shape-soft"/><rect x="34" y="37" width="8" height="8" rx="2.5" class="shape-mark"/><path d="M47 41h26" class="shape-line"/><rect x="31" y="52" width="22" height="10" rx="5" class="shape-soft"/><rect x="56" y="52" width="22" height="10" rx="5" class="shape-soft"/><rect x="81" y="52" width="48" height="10" rx="5" class="shape-soft"/><g class="shape-mark"><rect x="31" y="67" width="14" height="14" rx="4.5"/><rect x="52" y="67" width="14" height="14" rx="4.5"/><rect x="73" y="67" width="14" height="14" rx="4.5"/><rect x="94" y="67" width="14" height="14" rx="4.5"/><rect x="115" y="67" width="14" height="14" rx="4.5"/></g></svg><span data-i18n="launcher.unfolded"></span></button>
+                  </div>
+                  <p class="hint" data-i18n="launcher.foldedHint"></p>
+                </details>
+
+                <details class="panel" open>
                   <summary><h2 data-i18n="launcher.sec.start"></h2></summary>
                   <label class="line">
                     <span data-i18n="launcher.minimized"></span>
@@ -1024,6 +1045,56 @@
             </div>
           </section>
 
+          <section class="view" id="view-widgets" hidden>
+            <header class="view-header" data-tone="widgets">
+              <div class="view-title">
+                <svg class="color-icon title-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
+                <h1 data-i18n="widgets.title"></h1>
+                <input id="widgets-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="widgets.enabled" />
+              </div>
+              <p data-i18n="widgets.about"></p>
+              <p class="hint" id="widgets-owned" data-i18n="widgets.owned" hidden></p>
+            </header>
+
+            <section class="panel" id="widgets-shop" hidden>
+              <h2 data-i18n="widgets.shop"></h2>
+              <p class="hint" data-i18n="widgets.shopHint"></p>
+              <p class="actions"><button type="button" id="widgets-buy" class="lb-btn lb-btn-solid"></button></p>
+              <p class="error" id="widgets-shop-status" role="status"></p>
+            </section>
+
+            <div class="columns">
+              <div class="column">
+                <section class="panel">
+                  <h2 data-i18n="widgets.which"></h2>
+                  <p class="hint" data-i18n="widgets.whichHint"></p>
+                  <div id="widgets-list" class="widget-choices"></div>
+                </section>
+              </div>
+              <div class="column">
+                <section class="panel">
+                  <h2 data-i18n="widgets.side"></h2>
+                  <div class="icon-looks">
+                    <button type="button" class="icon-look shape" data-widgets-side="left"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect y="86" width="160" height="10" class="shape-rail"/><g class="shape-mark"><rect x="10" y="12" width="20" height="20" rx="5"/><rect x="34" y="12" width="20" height="20" rx="5"/><rect x="10" y="36" width="44" height="20" rx="5"/><rect x="10" y="60" width="20" height="20" rx="5"/><rect x="34" y="60" width="20" height="20" rx="5"/></g></svg><span data-i18n="widgets.left"></span></button>
+                    <button type="button" class="icon-look shape" data-widgets-side="right"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect y="86" width="160" height="10" class="shape-rail"/><g class="shape-mark"><rect x="106" y="12" width="20" height="20" rx="5"/><rect x="130" y="12" width="20" height="20" rx="5"/><rect x="106" y="36" width="44" height="20" rx="5"/><rect x="106" y="60" width="20" height="20" rx="5"/><rect x="130" y="60" width="20" height="20" rx="5"/></g></svg><span data-i18n="widgets.right"></span></button>
+                  </div>
+                </section>
+                <section class="panel">
+                  <h2 data-i18n="widgets.weather"></h2>
+                  <p id="widgets-place" dir="auto"></p>
+                  <form class="actions" id="widgets-city-form">
+                    <input id="widgets-city" class="lb-input" type="search" maxlength="100" autocomplete="off" data-i18n-label="widgets.city" data-i18n-placeholder="widgets.city" />
+                    <button type="submit" class="lb-btn" data-i18n="widgets.citySearch"></button>
+                  </form>
+                  <div class="actions" id="widgets-cities"></div>
+                  <p class="hint" id="widgets-city-status" role="status"></p>
+                  <button type="button" class="lb-btn" id="widgets-city-forget" data-i18n="widgets.cityForget" hidden></button>
+                  <p class="hint" data-i18n="widgets.cityHint"></p>
+                </section>
+              </div>
+            </div>
+          </section>
+
           <section class="view" id="view-general" hidden>
             <header class="view-header" data-tone="general">
               <div class="view-title">
@@ -1079,8 +1150,8 @@
                   </div>
                   <p class="field" data-i18n="general.icons"></p>
                   <div class="icon-looks" id="icon-looks" role="group" data-i18n-label="general.icons">
-                    <button type="button" class="icon-look" data-icon-look="vivid"><span data-i18n="general.icons.vivid"></span></button>
                     <button type="button" class="icon-look" data-icon-look="duo"><span data-i18n="general.icons.duo"></span></button>
+                    <button type="button" class="icon-look" data-icon-look="vivid"><span data-i18n="general.icons.vivid"></span></button>
                     <button type="button" class="icon-look" data-icon-look="soft"><span data-i18n="general.icons.soft"></span></button>
                   </div>
                   <label class="field" for="ui-scale" data-i18n="general.scale"></label>

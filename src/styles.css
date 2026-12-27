@@ -2749,6 +2749,45 @@ kbd {
   border-color: var(--lb-accent);
 }
 
+/* The two ways to open the launcher. */
+.shape svg {
+  width: 100%;
+  max-width: 190px;
+}
+
+.shape-screen {
+  fill: var(--lb-bg-surface);
+}
+
+.shape-box {
+  fill: var(--lb-bg-canvas);
+  stroke: var(--lb-border-strong);
+}
+
+.shape-soft {
+  fill: var(--lb-bg-surface);
+}
+
+.shape-line {
+  fill: none;
+  stroke: var(--lb-ink-secondary);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.shape-rail {
+  fill: var(--lb-line-strong, var(--lb-line));
+}
+
+.shape-rule {
+  stroke: var(--lb-border-strong);
+}
+
+.shape-mark {
+  fill: var(--lb-accent);
+}
+
 .icon-look-row {
   display: flex;
   gap: 7px;

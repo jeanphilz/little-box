@@ -12,13 +12,13 @@ mod platform {
 
     pub use lb_win::{
         Content, Desktop, DesktopEvent, DesktopSettings, FoundFile, Picture, Shortcut,
-        animations_enabled, busy_pids, clipboard_text, close_windows, computer_sound,
-        control_services, cursor_area, dismiss_shell_panel, drives, everything_runs,
-        everything_search, file_description, focus_window, local_time, lower, media_command,
-        media_cover, media_seek, media_volume, memory_status, now_playing, open_target,
-        open_windows, own_mark, paste_into, pick_folder, places, priority, radios, recycle,
-        restore_priority, resume, reveal, running_services, session_command, set_radio, store_apps,
-        suspend, user_folders, wait_for_exit,
+        animations_enabled, batteries, busy_pids, buy, clipboard_text, close_windows,
+        computer_sound, control_services, cursor_area, dismiss_shell_panel, drives,
+        everything_runs, everything_search, fahrenheit, file_description, focus_window, local_time,
+        lower, media_command, media_cover, media_seek, media_volume, memory_status, now_playing,
+        open_target, open_windows, own_mark, owns, paste_into, pick_folder, pin_to_desktop, places,
+        price, priority, radios, recycle, restore_priority, resume, reveal, running_services,
+        session_command, set_radio, store_apps, suspend, user_folders, wait_for_exit, week_start,
     };
 
     /// Services that the memory profile can stop.
@@ -74,6 +74,39 @@ mod platform {
     };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;
+
+    /// The widgets are only on Windows for now.
+    pub fn batteries() -> Vec<lb_core::widgets::Battery> {
+        Vec::new()
+    }
+
+    pub fn week_start() -> u32 {
+        1
+    }
+
+    pub fn fahrenheit() -> bool {
+        false
+    }
+
+    pub fn pin_to_desktop(_window: isize, _moved: Box<dyn Fn() + Send + Sync>) -> bool {
+        false
+    }
+
+    pub fn store_apps() -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    pub fn owns(_offer: &'static str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    pub fn price(_offer: &'static str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    pub fn buy(_offer: &'static str, _window: isize) -> Result<bool, String> {
+        Ok(false)
+    }
 
     pub fn recycle(path: &std::path::Path, _owner: isize) -> Result<(), String> {
         lb_linux::recycle(path)

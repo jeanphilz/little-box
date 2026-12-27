@@ -1,0 +1,413 @@
+//! Widgets of the desktop: one window, as large as their group, that stays under
+//! all the others. The page draws them and arranges them.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use lb_core::config::Config;
+use lb_core::widgets::{self, Battery, Place, Side, Tile, Weather};
+use serde::Serialize;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
+};
+
+use crate::settings::{self, AppState};
+use crate::{desktop, gate, status};
+
+pub const WINDOW: &str = "widgets";
+
+/// The ready-made versions sell the widgets; whoever compiles little-box has
+/// them. Set by the release workflow (`LITTLE_BOX_SELLS_WIDGETS`).
+const SOLD: bool = match option_env!("LITTLE_BOX_SELLS_WIDGETS") {
+    Some(value) => !value.is_empty(),
+    None => false,
+};
+/// Product identifier of the add-on in Partner Center.
+const OFFER: &str = "widgets";
+/// little-box in the Microsoft Store.
+const STORE_PAGE: &str = "ms-windows-store://pdp/?productid=9MV7L3HQMCFV";
+
+/// Bought, as Windows said last.
+static OWNED: AtomicBool = AtomicBool::new(false);
+/// Held while the window is looked for then created.
+static OPENING: Mutex<()> = Mutex::new(());
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn allowed() -> bool {
+    !SOLD || OWNED.load(Ordering::Acquire)
+}
+
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if SOLD && status::is_store_package() {
+            match desktop::owns(OFFER) {
+                Ok(owned) => OWNED.store(owned, Ordering::Release),
+                Err(error) => eprintln!("Store: {error}"),
+            }
+        }
+        configure(&app);
+    });
+}
+
+/// Shows, updates or closes the window, as the settings say.
+pub fn configure(app: &AppHandle) {
+    let app = app.clone();
+    // Creating a window from an event handler can freeze Windows.
+    std::thread::spawn(move || {
+        let _opening = lock(&OPENING);
+        let config = gate::effective(&app.state::<AppState>().config()).widgets;
+        let wanted = cfg!(windows) && allowed() && config.enabled && !config.tiles.is_empty();
+        match app.get_webview_window(WINDOW) {
+            Some(window) if !wanted => {
+                let _ = window.destroy();
+            }
+            Some(window) => {
+                let _ = window.emit_to(WINDOW, "widgets-changed", ());
+            }
+            None if wanted => {
+                if let Err(error) = open(&app) {
+                    eprintln!("Widgets: {error}");
+                }
+            }
+            None => {}
+        }
+    });
+}
+
+fn open(app: &AppHandle) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("widgets.html".into()))
+        .title("little-box widgets")
+        .decorations(false)
+        .skip_taskbar(true)
+        .always_on_bottom(true)
+        .focused(false)
+        .focusable(false)
+        .resizable(false)
+        .shadow(false)
+        .transparent(true)
+        .inner_size(1.0, 1.0)
+        // Shown by the page once it is drawn.
+        .visible(false)
+        .build()?;
+    #[cfg(windows)]
+    {
+        let pinned = window.clone();
+        window.run_on_main_thread(move || {
+            let Ok(handle) = pinned.hwnd() else { return };
+            let app = pinned.app_handle().clone();
+            let moved = Box::new(move || {
+                let _ = app.emit_to(WINDOW, "widgets-changed", ());
+            });
+            if !desktop::pin_to_desktop(handle.0 as isize, moved) {
+                eprintln!("Widgets: not pinned to the desktop");
+            }
+        })?;
+    }
+    let app = app.clone();
+    window.on_window_event(move |event| {
+        // The desktop owns the window: it goes when Explorer restarts. Once the
+        // new desktop is there, it is opened again, if it is still wanted.
+        if matches!(event, WindowEvent::Destroyed) {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(4));
+                let _opening = lock(&OPENING);
+                if app.get_webview_window(WINDOW).is_none() {
+                    configure(&app);
+                }
+            });
+        }
+    });
+    Ok(())
+}
+
+/// Main screen without its taskbar: left, top, width and height in pixels, then
+/// its scale.
+fn area(window: &WebviewWindow) -> Option<(i32, i32, u32, u32, f64)> {
+    let screen = window.primary_monitor().ok().flatten()?;
+    let free = screen.work_area();
+    Some((
+        free.position.x,
+        free.position.y,
+        free.size.width,
+        free.size.height,
+        screen.scale_factor(),
+    ))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetsState {
+    config: Config,
+    language: &'static str,
+    /// Room on the screen, in pixels of the page.
+    width: f64,
+    height: f64,
+    /// First day of the week, from 1 (Monday) to 7.
+    week_start: u32,
+    fahrenheit: bool,
+}
+
+#[tauri::command]
+pub fn widgets_state(window: WebviewWindow) -> WidgetsState {
+    let config = window.state::<AppState>().config();
+    let (.., width, height, scale) = area(&window).unwrap_or((0, 0, 1280, 720, 1.0));
+    WidgetsState {
+        language: crate::i18n::language(&config),
+        config,
+        width: f64::from(width) / scale,
+        height: f64::from(height) / scale,
+        week_start: desktop::week_start(),
+        fahrenheit: desktop::fahrenheit(),
+    }
+}
+
+/// Gives the window the size of the group, on its side of the screen, and shows
+/// it.
+#[tauri::command]
+pub fn widgets_place(window: WebviewWindow, width: f64, height: f64) {
+    if window.label() != WINDOW || !width.is_finite() || !height.is_finite() {
+        return;
+    }
+    let Some((left, top, room, tall, scale)) = area(&window) else {
+        return;
+    };
+    let width = ((width * scale).ceil().max(1.0) as u32).min(room);
+    let height = ((height * scale).ceil().max(1.0) as u32).min(tall);
+    let side = window.state::<AppState>().config().widgets.side;
+    let x = match side {
+        Side::Left => left,
+        Side::Right => left + (room - width) as i32,
+    };
+    let _ = window.set_size(PhysicalSize::new(width, height));
+    let _ = window.set_position(PhysicalPosition::new(x, top));
+    if !window.is_visible().unwrap_or(true) {
+        let _ = window.show();
+    }
+}
+
+/// Order and sizes chosen by hand. The page already shows them.
+#[tauri::command]
+pub async fn widgets_save(app: AppHandle, tiles: Vec<Tile>) {
+    settings::change(&app, |config| config.widgets.tiles = tiles);
+}
+
+/// Applications of Windows, the first one that is installed.
+const CALENDARS: &[&str] = &[
+    "microsoft.windowscommunicationsapps_",
+    "Microsoft.OutlookForWindows_",
+];
+const CLOCKS: &[&str] = &["Microsoft.WindowsAlarms_"];
+const WEATHERS: &[&str] = &["Microsoft.BingWeather_"];
+
+/// Opens what the widget is about: the calendar, the clock, the weather or the
+/// devices of the computer.
+#[tauri::command]
+pub async fn widgets_open(app: AppHandle, kind: widgets::Kind) -> bool {
+    use widgets::Kind;
+    if kind == Kind::Weather && app.state::<AppState>().config().widgets.place.is_none() {
+        settings::open_page(&app, "widgets");
+        return true;
+    }
+    let (packages, page) = match kind {
+        Kind::Clock => (CLOCKS, "ms-settings:dateandtime"),
+        Kind::Date | Kind::Month => (CALENDARS, "ms-settings:dateandtime"),
+        Kind::Weather => (WEATHERS, ""),
+        Kind::Battery => (&[][..], "ms-settings:bluetooth"),
+        Kind::Music => return false,
+    };
+    let open = move || {
+        let known = if packages.is_empty() {
+            Vec::new()
+        } else {
+            desktop::store_apps()
+        };
+        let found = packages.iter().find_map(|package| {
+            known.iter().find_map(|(_, address)| {
+                let id = address.rsplit('\\').next().unwrap_or_default();
+                id.starts_with(package).then_some(address.as_str())
+            })
+        });
+        let target = found.unwrap_or(page);
+        !target.is_empty() && desktop::open_target(target)
+    };
+    tauri::async_runtime::spawn_blocking(open)
+        .await
+        .unwrap_or(false)
+}
+
+/// This computer first, then the connected devices that tell their battery.
+#[tauri::command]
+pub async fn computer_batteries() -> Vec<Battery> {
+    tauri::async_runtime::spawn_blocking(desktop::batteries)
+        .await
+        .unwrap_or_default()
+}
+
+/// The services ask for the address of the program.
+fn ask(address: &str) -> Result<String, String> {
+    let read = || {
+        status::client()?
+            .get(address)
+            .header(
+                reqwest::header::USER_AGENT,
+                concat!(
+                    "little-box/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (https://little-box.site)"
+                ),
+            )
+            .send()?
+            .error_for_status()?
+            .text()
+    };
+    read().map_err(|error| error.without_url().to_string())
+}
+
+struct Forecast {
+    place: Place,
+    asked: Instant,
+    answer: Option<String>,
+}
+
+static FORECAST: Mutex<Option<Forecast>> = Mutex::new(None);
+/// The forecast is renewed about every hour.
+const FRESH: Duration = Duration::from_secs(40 * 60);
+/// Without an answer, the service is left alone for a while.
+const AGAIN: Duration = Duration::from_secs(5 * 60);
+
+/// Weather of the city chosen in the settings, from MET Norway. `now`: hour of
+/// universal time, "2026-12-27T13". Without a city, nothing leaves the computer.
+#[tauri::command]
+pub async fn widgets_weather(app: AppHandle, now: String) -> Option<Weather> {
+    let place = gate::effective(&app.state::<AppState>().config())
+        .widgets
+        .place?;
+    let read = move || {
+        let mut known = lock(&FORECAST);
+        let last = known.take().filter(|last| last.place == place);
+        let wait = match &last {
+            Some(last) if last.answer.is_some() => FRESH,
+            _ => AGAIN,
+        };
+        let forecast = match last {
+            Some(last) if last.asked.elapsed() < wait => last,
+            last => {
+                let answer = ask(&widgets::weather_address(&place))
+                    .inspect_err(|error| eprintln!("Weather: {error}"))
+                    .ok();
+                Forecast {
+                    asked: Instant::now(),
+                    // The previous hours are still good to know.
+                    answer: answer.or(last.and_then(|last| last.answer)),
+                    place,
+                }
+            }
+        };
+        let weather = forecast
+            .answer
+            .as_deref()
+            .and_then(|answer| widgets::parse_weather(answer, &now));
+        *known = Some(forecast);
+        weather
+    };
+    tauri::async_runtime::spawn_blocking(read)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Cities with this name, when the user asks for them in the settings. From
+/// OpenStreetMap, which wants one question a second at most.
+#[tauri::command]
+pub async fn widgets_cities(app: AppHandle, name: String) -> Result<Vec<Place>, String> {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let name: String = name.trim().chars().take(100).collect();
+    if name.is_empty() {
+        return Ok(Vec::new());
+    }
+    let language = crate::i18n::language(&app.state::<AppState>().config());
+    let read = move || {
+        let mut last = lock(&LAST);
+        if let Some(last) = *last {
+            std::thread::sleep(Duration::from_secs(1).saturating_sub(last.elapsed()));
+        }
+        let address = format!(
+            "https://nominatim.openstreetmap.org/search?format=jsonv2&featureType=city&limit=5&accept-language={language}&q={}",
+            lb_core::websearch::encode(&name)
+        );
+        let answer = ask(&address);
+        *last = Some(Instant::now());
+        Ok(widgets::parse_places(&answer?))
+    };
+    tauri::async_runtime::spawn_blocking(read)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[derive(Serialize)]
+pub struct Offer {
+    /// The widgets can be used.
+    allowed: bool,
+    /// They were bought: said with thanks.
+    owned: bool,
+    /// As Windows writes it; nothing outside the Store, or when it cannot tell.
+    price: Option<String>,
+}
+
+#[tauri::command]
+pub async fn widgets_offer() -> Offer {
+    let ask = || {
+        let allowed = allowed();
+        Offer {
+            allowed,
+            owned: SOLD && allowed,
+            price: if allowed || !status::is_store_package() {
+                None
+            } else {
+                desktop::price(OFFER).ok().flatten()
+            },
+        }
+    };
+    tauri::async_runtime::spawn_blocking(ask)
+        .await
+        .unwrap_or(Offer {
+            allowed: false,
+            owned: false,
+            price: None,
+        })
+}
+
+/// In the copy of the Store, its purchase window; elsewhere, the page of
+/// little-box in the Store. Returns whether the widgets can be used.
+#[tauri::command]
+pub async fn widgets_buy(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    if allowed() {
+        return Ok(true);
+    }
+    if !status::is_store_package() {
+        desktop::open_target(STORE_PAGE);
+        return Ok(false);
+    }
+    #[cfg(windows)]
+    let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    #[cfg(not(windows))]
+    let owner = {
+        let _ = window;
+        0
+    };
+    let bought = tauri::async_runtime::spawn_blocking(move || desktop::buy(OFFER, owner))
+        .await
+        .map_err(|error| error.to_string())??;
+    if bought {
+        OWNED.store(true, Ordering::Release);
+        settings::change(&app, |config| config.widgets.enabled = true);
+    }
+    Ok(bought)
+}

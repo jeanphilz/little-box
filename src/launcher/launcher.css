@@ -317,21 +317,6 @@
   list-style: none;
 }
 
-/* What was there fades in place while the next thing comes. */
-#launcher > :is(.was-home, .was-found) {
-  position: absolute;
-  inset: 64px 0 0;
-  height: auto;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.found-row.is-gone {
-  position: absolute;
-  inset-inline: 10px;
-  pointer-events: none;
-}
-
 .is-moving :is(#found, #home) {
   overflow: hidden;
 }
@@ -503,14 +488,6 @@
   outline-offset: -2px;
 }
 
-.powers {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  gap: 8px;
-  padding: 2px 0 6px;
-}
-
 :is(#home, .was-home) .power {
   display: flex;
   flex-direction: column;
@@ -518,14 +495,27 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  height: 56px;
+  height: 52px;
   padding: 0 4px;
   font-size: 0.8rem;
   background: var(--lb-bg-surface);
   border-radius: 18px;
 }
 
-.power .line-icon {
+:is(#home, .was-home) .quick .power {
+  flex: 1;
+}
+
+:is(#home, .was-home) .quick :is(.quick-power, .quick-back) {
+  flex: none;
+  min-width: 52px;
+}
+
+.quick.is-new > * {
+  animation: lb-appear 200ms ease-out;
+}
+
+:is(.quick-power, .quick-back, .power) .line-icon {
   flex: none;
   width: 17px;
   height: 17px;
@@ -541,6 +531,113 @@
 :is(#home, .was-home) .power.is-armed {
   color: #ffffff;
   background: #c42b1c;
+}
+
+.quick {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+
+:is(#home, .was-home) .quick-item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 52px;
+  padding: 0 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  background: var(--lb-bg-surface);
+  border-radius: 18px;
+}
+
+.quick-item .color-icon {
+  transition: filter 200ms ease-out, opacity 200ms ease-out;
+}
+
+/* Switched off: the icon loses its colours. */
+.quick-item[aria-pressed="false"] {
+  color: var(--lb-ink-secondary);
+}
+
+:is(.quick-item, .quick-item button)[aria-pressed="false"] .color-icon {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+
+.quick-item[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+:is(#home, .was-home) .quick-volume {
+  flex: 1.8;
+  padding-inline-start: 6px;
+}
+
+:is(#home, .was-home) .quick-volume button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
+}
+
+.quick-volume input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  background: none;
+}
+
+.quick-volume input::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(90deg, var(--lb-accent) var(--at), var(--lb-line-strong, var(--lb-line)) var(--at));
+  border-radius: 6px;
+}
+
+.quick-volume input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  appearance: none;
+  background: var(--lb-ink-primary);
+  border-radius: 50%;
+}
+
+:is(#home, .was-home) .quick-battery {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.quick-battery i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 14px;
+  background: linear-gradient(90deg, var(--lb-success) var(--level), transparent var(--level)) content-box;
+  border: 1.5px solid var(--lb-ink-secondary);
+  border-radius: 4.5px;
+  padding: 1.5px;
+  box-sizing: border-box;
+}
+
+.quick-battery.is-low i {
+  background-image: linear-gradient(90deg, var(--lb-danger) var(--level), transparent var(--level));
+}
+
+.quick-battery .line-icon {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  color: var(--lb-ink-primary);
 }
 
 :is(#home, .was-home) h2 {
@@ -904,7 +1001,7 @@
 }
 
 :is(#home, .was-home) .media .media-control[hidden],
-:is(#home, .was-home) .media:not(.is-large) :is(.media-rest, .media-volume, .media-lyrics, .is-back, .is-forward, .is-words),
+:is(#home, .was-home) .media:not(.is-large) :is(.media-rest, .media-volume, .media-lyrics, .media-note, .is-words),
 .media-volume[hidden] {
   display: none;
 }
@@ -1073,7 +1170,7 @@
   order: 1;
 }
 
-.is-large :is(.is-shuffle, .is-back, .is-words, .is-forward, .is-repeat) {
+.is-large :is(.is-shuffle, .is-words, .is-repeat) {
   order: 3;
 }
 
@@ -1081,7 +1178,7 @@
   order: 4;
 }
 
-.is-large :is(.is-forward, .is-repeat) {
+.is-large .is-repeat {
   order: 5;
 }
 
@@ -1240,6 +1337,47 @@
   border-radius: var(--lb-radius-pill);
 }
 
+/* Looking for the lyrics. */
+.is-words[aria-busy="true"]::before {
+  position: absolute;
+  inset: 3px;
+  content: "";
+  border: 2px solid var(--ink);
+  border-block-color: transparent;
+  border-radius: 50%;
+  animation: lb-turn 800ms linear infinite;
+}
+
+@keyframes lb-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.media-note {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  z-index: 2;
+  padding: 8px 16px;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  pointer-events: none;
+  background: rgb(0 0 0 / 62%);
+  border-radius: var(--lb-radius-pill);
+  opacity: 0;
+  translate: 0 12px;
+  transition:
+    opacity 200ms ease-out,
+    translate 520ms var(--spring);
+}
+
+.media-note.is-shown {
+  opacity: 1;
+  translate: none;
+}
+
 /* On its way back to the bar, the cover crosses what is around. */
 #home:has(> .is-returning) {
   overflow: visible;
@@ -1277,11 +1415,6 @@
 /* ---------- Motion ----------
    The page is usable from the first frame: nothing waits for an animation. The
    springs are in motion.css and motion.ts. */
-
-.found-row.is-new {
-  animation: lb-row 520ms var(--spring) backwards;
-  animation-delay: calc(min(var(--i), 8) * 18ms);
-}
 
 /* The rows of the home screen follow the bar that unfolds. */
 .is-folding #home > * {
@@ -1325,11 +1458,11 @@
   animation: lb-appear 180ms 120ms ease-out backwards;
 }
 
-:is(.power, .app-tile, .chip) {
+:is(.power, .app-tile, .chip, button.quick-item) {
   transition: transform 420ms var(--spring-bouncy);
 }
 
-:is(.power, .app-tile, .chip):active {
+:is(.power, .app-tile, .chip, button.quick-item):active {
   transform: scale(0.94);
 }
 

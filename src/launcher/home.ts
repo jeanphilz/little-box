@@ -10,6 +10,7 @@ import { slide } from "../motion";
 import { showAppIcon } from "./app-icons";
 import { mediaBar } from "./media";
 import type { Context } from "./plugins";
+import { quickLine, quickRow } from "./quick";
 
 interface AppEntry {
   name: string;
@@ -126,6 +127,8 @@ export function home(
   let view: "home" | "apps" | null = null;
   /** Power button waiting for its second click. */
   let armed: HTMLElement | null = null;
+  /** Brings back the line that the power buttons replace. */
+  let closePower: (() => void) | null = null;
   /** A slower answer of a view that was left is ignored. */
   let turn = 0;
 
@@ -207,7 +210,38 @@ export function home(
     return node;
   }
 
+  /** One button for all that stops the computer: its choices take the place of
+   * the line, until the arrow brings it back. */
+  function withPower(line: HTMLElement) {
+    const open = button("quick-item quick-power", iconElement("power"));
+    open.title = t("power.title");
+    open.setAttribute("aria-label", open.title);
+    open.setAttribute("aria-expanded", "false");
+    if (!line.childElementCount) open.append(label(open.title));
+    line.append(open);
+    const choices = quickLine();
+    const back = button("quick-item quick-back", iconElement("back"));
+    back.title = t("launcher.back");
+    back.setAttribute("aria-label", back.title);
+    choices.append(back, ...POWER.map(power));
+    open.addEventListener("click", () => {
+      line.replaceWith(choices);
+      choices.classList.add("is-new");
+      back.focus();
+      closePower = () => {
+        closePower = null;
+        disarm();
+        choices.replaceWith(line);
+        line.classList.add("is-new");
+        open.focus();
+      };
+    });
+    back.addEventListener("click", () => closePower?.());
+    return line;
+  }
+
   function show(next: "home" | "apps", ...children: Node[]) {
+    closePower = null;
     leaving(view);
     view = next;
     box.classList.remove("is-playing");
@@ -219,15 +253,15 @@ export function home(
 
   async function open(context: Context) {
     const current = ++turn;
-    const [{ folders, apps }, bar] = await Promise.all([invoke<HomeData>("launcher_home"), context.config.launcher.media ? media.start(context.config.launcher.lyrics) : null]);
+    const { media: playing, lyrics, disabledPlugins } = context.config.launcher;
+    const [{ folders, apps }, bar, quick] = await Promise.all([
+      invoke<HomeData>("launcher_home"),
+      playing ? media.start(lyrics) : null,
+      disabledPlugins.includes("controls") ? null : quickRow(say),
+    ]);
     if (current !== turn) return;
-    const parts: Node[] = bar ? [bar] : [];
-    if (!context.config.launcher.disabledPlugins.includes("commands")) {
-      const row = document.createElement("div");
-      row.className = "powers";
-      row.append(...POWER.map(power));
-      parts.push(row);
-    }
+    const line = disabledPlugins.includes("commands") ? quick : withPower(quick ?? quickLine());
+    const parts: Node[] = [bar, line].filter((node) => node !== null);
     if (folders.length && context.config.launcher.foldersShown) {
       const tiles = folders.map(({ id, path }) => {
         return opens(tile(FOLDER_ICONS[id] ?? "folder", t(`folder.${id}` as Key)), path);
@@ -274,6 +308,7 @@ export function home(
     media.stop();
     view = null;
     armed = null;
+    closePower = null;
     seen.disconnect();
     box.classList.remove("is-playing");
     box.replaceChildren();
@@ -313,7 +348,11 @@ export function home(
     },
     /** Play or pause, from the large cover. */
     toggleMedia: () => media.toggle(),
-    /** Leaves the large cover; `false` if it was not shown. */
-    reduce: () => media.reduce(),
+    /** Leaves the large cover, or the power buttons; `false` without them. */
+    reduce() {
+      if (!closePower) return media.reduce();
+      closePower();
+      return true;
+    },
   };
 }

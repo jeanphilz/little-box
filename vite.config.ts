@@ -5,10 +5,10 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  // Settings, floating windows, and the required-update window.
+  // Settings, floating windows, widgets, and the required-update window.
   build: {
     rollupOptions: {
-      input: { main: "index.html", popup: "popup.html", update: "update.html" },
+      input: { main: "index.html", popup: "popup.html", update: "update.html", widgets: "widgets.html" },
     },
   },
 

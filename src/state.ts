@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { joinColon, setPlatform, t, translate, type Key } from "./i18n";
+import type { Tile } from "./widgets/layout";
 
 export type Theme = "auto" | "light" | "dark";
 
@@ -14,7 +15,7 @@ export interface Config {
     /** Colour theme: `default`, `absolutely`, `ayu`, `catppuccin` or `everforest`. */
     palette: string;
     accent: string;
-    /** Style of the coloured icons: `vivid`, `duo` or `soft`. */
+    /** Style of the coloured icons: `duo`, `vivid` or `soft`. */
     icons: string;
     uiScale: number;
     /** Springs, in every window. */
@@ -69,6 +70,8 @@ export interface Config {
     /** Drives switched on or off by hand, on Windows; the others follow the default. */
     drives: Record<string, boolean>;
     minimized: boolean;
+    /** Open with the home screen, not with the bar alone. */
+    unfolded: boolean;
     /** Id of a preset engine, or `custom`. */
     searchEngine: string;
     /** Address of the `custom` engine, with `{query}` in it. */
@@ -102,6 +105,14 @@ export interface Config {
   hotCoffee: {
     enabled: boolean;
     keepDisplay: boolean;
+  };
+  widgets: {
+    enabled: boolean;
+    /** In their order in the grid. */
+    tiles: Tile[];
+    side: "left" | "right";
+    /** City of the weather. */
+    place: { name: string; region: string; latitude: number; longitude: number } | null;
   };
 }
 

@@ -1,0 +1,779 @@
+/* Widgets of the desktop. Their page is transparent: the wallpaper is behind the
+   tiles. Measures in pixels: the cells have one size (layout.ts). */
+
+.desk {
+  --hot: #d93a22;
+  --good: #1f9d55;
+  --low: #d97700;
+  --tile-line: rgb(10 16 30 / 7%);
+  --tile-shadow: 0 1px 2px rgb(10 16 30 / 14%), 0 8px 20px -6px rgb(10 16 30 / 34%);
+}
+
+:root.dark .desk {
+  --hot: #ff7259;
+  --good: #3ecf7a;
+  --low: #ffb13d;
+  --tile-line: rgb(255 255 255 / 9%);
+}
+
+:root[data-style="flat"] body.desk,
+html:has(body.desk) {
+  overflow: hidden;
+  background: transparent;
+}
+
+#group {
+  position: absolute;
+  inset: 26px;
+  user-select: none;
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+/* Under `.desk`: the settings show the same tiles (modules/widgets.ts). */
+.desk {
+/* Where a tile goes, it goes like a spring, from wherever it is. */
+.tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 158px;
+  height: 158px;
+  overflow: hidden;
+  color: var(--lb-ink-primary);
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  touch-action: none;
+  background: var(--lb-bg-canvas);
+  border-radius: 26px;
+  box-shadow: 0 0 0 1px var(--tile-line), var(--tile-shadow);
+  transition:
+    translate 520ms var(--spring),
+    width 520ms var(--spring),
+    height 520ms var(--spring),
+    scale 420ms var(--spring);
+}
+
+@supports (corner-shape: squircle) {
+  .tile {
+    border-radius: 42px;
+    corner-shape: squircle;
+  }
+}
+
+[data-side="right"] .tile {
+  right: 0;
+  left: auto;
+}
+
+/* The group appears once it knows its place. */
+.is-still .tile {
+  transition: none;
+}
+
+/* The squares of the disk map have the same class. */
+  .tile:hover {
+    outline: none;
+  }
+
+  .tile.is-new {
+  animation: tile-in 520ms var(--spring) backwards;
+}
+
+.tile.is-gone {
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.94;
+  transition:
+    opacity 140ms ease-out,
+    scale 140ms ease-out;
+}
+
+.tile.is-held {
+  z-index: 5;
+  cursor: grabbing;
+  scale: 1.02;
+  transition: scale 420ms var(--spring);
+}
+
+.tile :is(button, input) {
+  color: inherit;
+  font: inherit;
+}
+
+.tile button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  transition: scale 420ms var(--spring);
+}
+
+.tile button:active {
+  scale: 0.92;
+}
+
+.tile button:disabled {
+  opacity: 0.4;
+}
+
+.tile :focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.tile svg {
+  display: block;
+}
+
+.tile strong {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 15px 16px;
+}
+
+/* The corner that changes the size. */
+.tile .corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 32px;
+  height: 32px;
+  cursor: nwse-resize;
+  border-radius: 0;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 180ms ease-out,
+    scale 420ms var(--spring);
+}
+
+.corner::before {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 13px;
+  height: 13px;
+  content: "";
+  border: solid var(--lb-ink-secondary);
+  border-width: 0 4px 4px 0;
+  border-bottom-right-radius: 14px;
+}
+
+:is([data-kind="music"].has-media, [data-kind="weather"].has-sky) .corner::before {
+  border-color: #ffffff;
+}
+
+.tile:hover .corner,
+.corner:focus-visible {
+  opacity: 1;
+  scale: 1;
+}
+
+/* ---------- Clock ---------- */
+
+[data-kind="clock"] .face {
+  padding: 8px;
+}
+
+[data-kind="clock"] svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Date and month ---------- */
+
+.date {
+  display: flex;
+  flex-direction: column;
+}
+
+.date b,
+.month b {
+  overflow: hidden;
+  color: var(--hot);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.date b::first-letter,
+.date small::first-letter,
+.month b::first-letter {
+  text-transform: uppercase;
+}
+
+.date strong {
+  margin-inline-start: -3px;
+  font-size: 80px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+
+.date small {
+  margin-top: auto;
+  color: var(--lb-ink-secondary);
+  font-size: 13px;
+}
+
+.month {
+  display: flex;
+  flex-direction: column;
+  padding: 13px 11px 9px;
+}
+
+.month b {
+  padding-inline: 5px;
+  font-size: 12.5px;
+}
+
+.month div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(7, 1fr);
+  place-items: center;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.month i {
+  color: var(--lb-ink-secondary);
+  font-style: normal;
+}
+
+.month span {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.month .is-today {
+  color: var(--lb-bg-canvas);
+  font-weight: 700;
+  background: var(--hot);
+}
+
+[data-size="large"] .month {
+  padding: 22px 20px 16px;
+}
+
+[data-size="large"] .month b {
+  font-size: 21px;
+}
+
+[data-size="large"] .month div {
+  margin-top: 6px;
+  font-size: 15px;
+}
+
+[data-size="large"] .month span {
+  width: 34px;
+  height: 34px;
+}
+
+/* ---------- Batteries ---------- */
+
+.batteries {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  place-items: center;
+  align-content: center;
+}
+
+.device {
+  position: relative;
+  width: 58px;
+}
+
+.device svg {
+  width: 100%;
+}
+
+.device .level {
+  position: absolute;
+  inset: 46px 0 auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.device .device-name {
+  display: none;
+}
+
+/* One device alone takes the whole tile. */
+.batteries[data-count="1"] {
+  grid-template-columns: 1fr;
+}
+
+[data-size="small"] [data-count="1"] .device {
+  width: 122px;
+}
+
+[data-size="small"] [data-count="1"] .level {
+  inset-block-start: 96px;
+  font-size: 22px;
+}
+
+[data-size="medium"] .batteries {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+[data-size="medium"] .batteries[data-count="1"] {
+  grid-template-columns: 1fr;
+}
+
+[data-size="medium"] .batteries[data-count="2"] {
+  grid-template-columns: 1fr 1fr;
+}
+
+[data-size="medium"] .batteries[data-count="3"] {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+[data-size="medium"] .device {
+  width: 66px;
+}
+
+[data-size="medium"] .device .level {
+  inset-block-start: 53px;
+  font-size: 12.5px;
+}
+
+[data-size="medium"] .device .device-name {
+  display: block;
+  margin: 12px -7px 0;
+  overflow: hidden;
+  color: var(--lb-ink-secondary);
+  font-size: 11.5px;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--lb-line-strong);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.ring.is-level {
+  stroke: var(--good);
+  transition: stroke-dasharray 900ms ease-out;
+}
+
+.is-low .ring.is-level {
+  stroke: var(--low);
+}
+
+/* ---------- Weather ---------- */
+
+[data-kind="weather"].has-sky {
+  color: #ffffff;
+  background: linear-gradient(#1f5fae, #3676bb);
+}
+
+[data-kind="weather"].is-grey {
+  background: linear-gradient(#46576e, #5f7188);
+}
+
+[data-kind="weather"].is-night {
+  background: linear-gradient(#141d3c, #3f4f8a);
+}
+
+.sky b {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sky strong {
+  display: block;
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+
+.sky small {
+  font-size: 12px;
+}
+
+[data-size="small"] .sky {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-size="small"] .sky > svg {
+  width: 30px;
+  height: 30px;
+  margin-top: auto;
+}
+
+.sky-top {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sky-now {
+  flex: none;
+  text-align: end;
+}
+
+.sky-now svg {
+  width: 36px;
+  height: 36px;
+  margin-inline-start: auto;
+}
+
+[data-size="medium"] .sky {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.sky-hours {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  align-items: end;
+  font-size: 11.5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sky-hours svg {
+  width: 21px;
+  height: 21px;
+  margin: 2px auto;
+}
+
+/* ---------- Nothing to show ---------- */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: flex-end;
+  color: var(--lb-ink-secondary);
+  font-size: 13px;
+}
+
+.empty .color-icon {
+  width: 34px;
+  height: 34px;
+}
+
+/* ---------- Music ---------- */
+
+[data-kind="music"].has-media {
+  color: #ffffff;
+  background: #22262f;
+}
+
+.tile .cover,
+.tile .melt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tile .cover.is-icon {
+  inset: 0;
+  width: 56px;
+  height: 56px;
+  margin: 51px auto auto;
+  object-fit: contain;
+}
+
+/* On the medium tile the cover melts into its own blur (launcher/art.ts). */
+[data-size="medium"] .cover {
+  width: 158px;
+  height: 158px;
+  mask-image: linear-gradient(90deg, #000 62%, transparent);
+}
+
+[data-size="medium"] .cover.is-icon {
+  width: 56px;
+  height: 56px;
+  margin: 51px;
+  mask-image: none;
+}
+
+/* On the others, the blur comes from below, as high as what it carries. */
+:is([data-size="small"], [data-size="large"]) .melt {
+  mask-image: linear-gradient(transparent calc(100% - var(--tall, 60px) - 46px), #000 calc(100% - var(--tall, 60px) + 8px));
+}
+
+.song {
+  position: absolute;
+  z-index: 2;
+}
+
+.song b,
+.song small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.song b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.song small {
+  color: rgb(255 255 255 / 88%);
+  font-size: 12.5px;
+}
+
+[data-size="small"] .song {
+  inset: auto 14px 10px;
+}
+
+[data-size="medium"] .song {
+  inset: auto 16px 12px 164px;
+}
+
+[data-size="large"] .song {
+  inset: auto 20px 14px;
+}
+
+[data-size="large"] .song b {
+  font-size: 20px;
+}
+
+[data-size="large"] .song small {
+  font-size: 14px;
+}
+
+.song-buttons {
+  display: flex;
+  justify-content: space-between;
+}
+
+.song-buttons button {
+  width: 34px;
+  height: 34px;
+}
+
+.song-buttons .line-icon {
+  width: 21px;
+  height: 21px;
+}
+
+.song-buttons .is-main .line-icon {
+  width: 25px;
+  height: 25px;
+}
+
+[data-size="small"] .song-buttons {
+  gap: 14px;
+  justify-content: flex-start;
+  margin: 2px 0 0 -7px;
+}
+
+[data-size="large"] .song-buttons {
+  justify-content: space-evenly;
+}
+
+[data-size="large"] .song-buttons button {
+  width: 46px;
+  height: 46px;
+}
+
+[data-size="large"] .song-buttons .line-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.song input {
+  display: block;
+  width: 100%;
+  height: 18px;
+  margin: 3px 0 0;
+  appearance: none;
+  cursor: pointer;
+  background: none;
+}
+
+.song input::-webkit-slider-runnable-track {
+  height: 5px;
+  background: linear-gradient(90deg, #ffffff var(--at, 0%), rgb(255 255 255 / 32%) var(--at, 0%));
+  border-radius: 5px;
+}
+
+.song input::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -4px;
+  appearance: none;
+  background: #ffffff;
+  border-radius: 50%;
+}
+
+.song input:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+
+.tile .source {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+}
+
+.source:hover {
+  scale: 1.08;
+}
+
+.source img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The small tile is the cover alone; its buttons come with the pointer. */
+[data-size="small"] :is(.melt, .source, .song) {
+  transition:
+    opacity 260ms ease-out,
+    translate 520ms var(--spring),
+    scale 420ms var(--spring);
+}
+
+[data-size="small"].has-cover:not(:hover, :focus-within) :is(.melt, .source, .song) {
+  opacity: 0;
+}
+
+[data-size="small"].has-cover:not(:hover, :focus-within) .song {
+  translate: 0 18px;
+}
+}
+
+/* ---------- In the settings: the tiles to choose from, in small ---------- */
+
+.widget-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.widget-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 12px 9px;
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--lb-bg-canvas);
+  border: 2px solid var(--lb-line, var(--lb-border));
+  border-radius: 20px;
+  transition: scale 420ms var(--spring);
+}
+
+.widget-choice:hover {
+  border-color: var(--lb-border-strong);
+}
+
+.widget-choice:active {
+  scale: 0.97;
+}
+
+.widget-choice:has(:checked) {
+  border-color: var(--lb-accent);
+}
+
+.widget-choice:has(:focus-visible) {
+  outline: 2px solid var(--lb-accent);
+  outline-offset: 2px;
+}
+
+.widget-choices .widget-choice > input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+}
+
+/* Out of the desktop: seen, without its colours. */
+.widget-choice .desk {
+  opacity: 0.45;
+  zoom: 0.72;
+  filter: grayscale(1);
+  transition:
+    opacity 200ms ease-out,
+    filter 200ms ease-out;
+}
+
+.widget-choice:has(:checked) .desk {
+  opacity: 1;
+  filter: none;
+}
+
+.widget-choice .tile {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--tile-line);
+}
+
+.widget-choice .mark {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--lb-bg-canvas);
+  background: var(--lb-accent);
+  border-radius: 50%;
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity 140ms ease-out,
+    scale 420ms var(--spring);
+}
+
+.widget-choice .mark .line-icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+
+.widget-choice:has(:checked) .mark {
+  opacity: 1;
+  scale: 1;
+}

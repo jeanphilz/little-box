@@ -22,6 +22,7 @@ function context(disabledPlugins: string[] = [], os = "windows"): Context {
     keyDisplay: enabled,
     snippets: enabled,
     hotCoffee: { enabled: true },
+    widgets: { enabled: false, tiles: [], side: "right", place: null },
     launcher: { disabledPlugins, links },
   } as unknown as Config;
   return { config, language: "en", os };
@@ -219,6 +220,17 @@ describe("quick controls", () => {
       radio: "wifi",
       on: true,
     });
+  });
+
+  it("comes before the files that have the same name", () => {
+    // What a file opened often can reach (`score_file` in lb_core::search).
+    const FILE = 1600;
+    for (const typed of ["wif", "wifi", "wi-fi", "le wifi", "Wi-Fi", "activer le wifi"]) {
+      const first = best(typed, { ...context(), radios });
+      expect(first?.key, typed).toBe("radio:wifi");
+      expect(first?.score, typed).toBeGreaterThan(FILE);
+    }
+    expect(best("volume", context())?.score).toBeGreaterThan(FILE);
   });
 
   it("does not offer a radio that the computer cannot switch", () => {

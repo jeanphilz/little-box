@@ -35,7 +35,8 @@ const EVERY = 1000;
 /** A browser tells the title before the picture, which is then the previous one
  * or none: it is read again a few times. */
 const PICTURE_TRIES = 4;
-const JUMP = 10_000;
+/** Time to read that a title has no lyrics. */
+const NOTE = 2600;
 /** One notch of the wheel on the position. */
 const NOTCH = 5_000;
 /** A player takes a moment to tell its new position: until then, the old one is
@@ -109,7 +110,10 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
   let aimed: { at: number; since: number } | null = null;
   /** The user agreed to send the titles to find the lyrics. */
   let allowed = false;
+  /** The lyrics are on screen, and whether the user wants them: they are looked
+   * for first, and a title without lyrics leaves the whole place to its cover. */
   let singing = false;
+  let wanting = false;
   /** Track whose lyrics are asked for or shown. */
   let sung = "";
 
@@ -140,14 +144,15 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
 
   const control = (kind: string, icon: IconName, run: () => void) => button(`media-control is-${kind}`, icon, run);
   const shuffle = control("shuffle", "shuffle", () => send("shuffle"));
-  const back = control("back", "rewind", () => jump(-JUMP));
   const previous = control("previous", "previous", () => send("previous"));
   const toggle = control("main", "play", () => send("toggle"));
   const next = control("next", "skip", () => send("next"));
-  const forward = control("forward", "forward", () => jump(JUMP));
   const repeat = control("repeat", "repeat", () => send("repeat"));
-  const words = control("words", "lyrics", () => sing(!singing));
-  const controls = part("div", "media-controls", shuffle, back, previous, toggle, next, forward, repeat, words);
+  const words = control("words", "lyrics", () => {
+    wanting = !wanting;
+    readLyrics();
+  });
+  const controls = part("div", "media-controls", shuffle, previous, toggle, next, repeat, words);
   controls.dir = "ltr";
 
   const level = slider("media-level", 100, 1);
@@ -159,7 +164,10 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
 
   const info = part("div", "media-info", title, artist, range, time, origin, rest, controls, volume);
   const pane = lyricsPane((ms) => goTo(ms));
-  const bar = part("div", "media", art, picture, info, pane.node);
+  const note = part("span", "media-note");
+  note.setAttribute("role", "status");
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  const bar = part("div", "media", art, picture, info, pane.node, note);
   bar.setAttribute("role", "group");
 
   const isLarge = () => bar.classList.contains("is-large");
@@ -218,26 +226,44 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
 
   function resize(large: boolean) {
     if (large === isLarge()) return;
-    singing = large && allowed;
+    wanting = singing = false;
     reshape(() => {
       bar.classList.toggle("is-large", large);
-      bar.classList.toggle("is-singing", singing);
+      bar.classList.remove("is-singing");
     });
     if (large) readVolume();
     readLyrics();
   }
 
-  function sing(on: boolean) {
+  /** Gives the lyrics their place, or gives it back to the cover. */
+  function stage(on: boolean) {
+    if (on === singing) return;
     singing = on;
     reshape(() => bar.classList.toggle("is-singing", on));
-    readLyrics();
   }
 
-  /** Asks once per track, and only when the lyrics are shown. */
-  async function readLyrics(again = false) {
-    words.setAttribute("aria-pressed", String(singing));
-    if (!now || !singing) {
+  /** A few words over the cover, that go away by themselves. */
+  function tell(text: string) {
+    clearTimeout(telling);
+    note.textContent = text;
+    note.classList.add("is-shown");
+    telling = setTimeout(() => note.classList.remove("is-shown"), NOTE);
+  }
+
+  /** The button turns while the lyrics are looked for: the cover only leaves its
+   * place once there are some. */
+  function searching(on: boolean) {
+    words.toggleAttribute("aria-busy", on);
+    if (on) words.setAttribute("aria-busy", "true");
+    words.setAttribute("aria-pressed", String(wanting));
+  }
+
+  /** Asks once per track, and only when the lyrics are wanted. */
+  async function readLyrics() {
+    searching(false);
+    if (!now || !wanting) {
       sung = "";
+      stage(false);
       return pane.stop();
     }
     if (!allowed) {
@@ -250,28 +276,31 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
         allowed = true;
         readLyrics();
       });
+      stage(true);
       return pane.say(t("media.lyricsAsk"), agree);
     }
-    if (sung === track && !again) return;
+    if (sung === track) return;
     const wanted = track;
     sung = track;
-    pane.say(t("media.lyricsWait"));
+    searching(true);
     const { title, artist, duration } = now;
+    let found: Lyrics | null = null;
+    let missing: Key = "media.lyricsNone";
     try {
-      const found = await invoke<Lyrics | null>("media_lyrics", { title, artist, duration });
-      if (sung !== wanted) return;
-      if (!found) return pane.say(t("media.lyricsNone"));
-      pane.show(found);
-      if (now) pane.follow(Number(range.value), now.playing);
+      found = await invoke<Lyrics | null>("media_lyrics", { title, artist, duration });
     } catch {
-      if (sung !== wanted) return;
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "media-agree";
-      retry.textContent = t("media.lyricsRetry");
-      retry.addEventListener("click", () => readLyrics(true));
-      pane.say(t("media.lyricsFailed"), retry);
+      missing = "media.lyricsFailed";
     }
+    if (sung !== wanted) return;
+    if (!found) {
+      wanting = false;
+      readLyrics();
+      return tell(t(missing));
+    }
+    searching(false);
+    stage(true);
+    pane.show(found);
+    if (now) pane.follow(Number(range.value), now.playing);
   }
 
   function showLevel() {
@@ -340,7 +369,6 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     }
     return expected;
   }
-  const jump = (by: number) => goTo(Math.max(0, Math.min(Number(range.max), Number(range.value) + by)));
 
   const showTime = () => {
     const at = Number(range.value);
@@ -434,8 +462,6 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     name(toggle, media.playing ? "media.pause" : "media.play");
     name(previous, "media.previous");
     name(next, "media.next");
-    name(back, "media.back");
-    name(forward, "media.forward");
     name(shuffle, "media.shuffle");
     name(repeat, media.repeat === "one" ? "media.repeatOne" : "media.repeat");
     name(words, "media.lyrics");
@@ -451,7 +477,6 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     next.disabled = !media.next;
     shuffle.hidden = media.shuffle === null;
     repeat.hidden = media.repeat === null;
-    back.hidden = forward.hidden = !media.seek;
     bar.classList.toggle("is-endless", !media.duration);
     range.disabled = !media.seek;
     if (!held) {
@@ -515,9 +540,10 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     aimed = null;
     now = null;
     track = sung = shown = "";
-    singing = false;
+    singing = wanting = false;
     pane.stop();
     volume.hidden = true;
+    note.classList.remove("is-shown");
     bar.classList.remove("is-large", "is-singing", "is-returning");
   }
 

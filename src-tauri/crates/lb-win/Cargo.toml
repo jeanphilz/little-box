@@ -13,7 +13,10 @@ windows ={ version = "0.62", features = [
     "Foundation_Collections",
     "Media",
     "Media_Control",
+    "Services_Store",
     "Storage_Streams",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Direct2D",
@@ -51,6 +54,7 @@ windows ={ version = "0.62", features = [
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
+windows-collections = "0.3"
 windows-numerics = "0.3"
 
 [target.'cfg(windows)'.dev-dependencies]

@@ -34,7 +34,7 @@ pub struct Sound {
 }
 
 /// What to do with the volume: `up`, `down`, `mute` (or the opposite), or `set`
-/// with its level. Returns the level and whether it is muted.
+/// with its level; nothing for anything else, which only reads it. Returns the level and whether it is muted.
 pub fn change(sound: Sound, command: &str, level: Option<f32>) -> Option<Sound> {
     const STEP: f32 = 0.1;
     let level = match command {

@@ -1145,8 +1145,12 @@ async fn with_players<T: Send + 'static>(
 
 /// Music or video being played, for the home screen of the launcher.
 #[tauri::command]
-pub async fn media_now(app: AppHandle, last: Option<String>) -> Result<Option<Playing>, String> {
-    if !app.state::<AppState>().config().launcher.media {
+pub async fn media_now(
+    window: WebviewWindow,
+    last: Option<String>,
+) -> Result<Option<Playing>, String> {
+    // The option is that of the launcher, not of the widget.
+    if window.label() == LAUNCHER && !window.state::<AppState>().config().launcher.media {
         return Ok(None);
     }
     with_players(move || desktop::now_playing(last.as_deref())).await
@@ -1394,6 +1398,11 @@ pub fn launcher_page(app: AppHandle, page: String) {
 /// Switches a module on or off. The launcher stays: it says what has changed.
 #[tauri::command]
 pub async fn launcher_module(app: AppHandle, module: String) -> Result<(), String> {
+    if module == "widgets" && !crate::widgets::allowed() {
+        // To be bought: its page says it.
+        launcher_page(app, module);
+        return Ok(());
+    }
     let flip = |value: &mut bool| *value = !*value;
     crate::settings::change(&app, |config| match module.as_str() {
         "accents" => flip(&mut config.accents.enabled),
@@ -1401,6 +1410,7 @@ pub async fn launcher_module(app: AppHandle, module: String) -> Result<(), Strin
         "keydisplay" => flip(&mut config.key_display.enabled),
         "snippets" => flip(&mut config.snippets.enabled),
         "hotcoffee" => flip(&mut config.hot_coffee.enabled),
+        "widgets" => flip(&mut config.widgets.enabled),
         _ => {}
     });
     match app.state::<AppState>().awake.last_error() {

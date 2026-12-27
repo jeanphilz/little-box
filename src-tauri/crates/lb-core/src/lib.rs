@@ -23,4 +23,5 @@ pub mod shortcut;
 pub mod snippets;
 pub mod sounds;
 pub mod websearch;
+pub mod widgets;
 pub mod xdg;

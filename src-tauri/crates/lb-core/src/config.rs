@@ -3,10 +3,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::snippets::{Snippet, Trigger};
+use crate::widgets::WidgetsConfig;
 
 /// 2: the accents work in the search of the Start menu, which was excluded.
 /// 3: the launcher is kept ready unless it is asked not to be.
-pub const CONFIG_VERSION: u32 = 3;
+/// 4: the icons have two tones; the ones on a tile were the default before.
+pub const CONFIG_VERSION: u32 = 4;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
 pub const DEFAULT_HOLD_MS: u32 = 400;
@@ -21,7 +23,7 @@ pub const DEFAULT_VOLUME: u32 = 50;
 pub const PALETTES: [&str; 5] = ["default", "absolutely", "ayu", "catppuccin", "everforest"];
 pub const ACCENT_COLORS: [&str; 7] = ["ink", "blue", "green", "red", "violet", "orange", "amber"];
 /// Looks of the coloured icons (`src/color-icons.css`); the first one is the default.
-pub const ICON_STYLES: [&str; 3] = ["vivid", "duo", "soft"];
+pub const ICON_STYLES: [&str; 3] = ["duo", "vivid", "soft"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
@@ -56,6 +58,7 @@ pub struct Config {
     pub key_display: KeyDisplayConfig,
     pub hot_coffee: HotCoffeeConfig,
     pub snippets: SnippetsConfig,
+    pub widgets: WidgetsConfig,
 }
 
 /// Text expander: an abbreviation typed anywhere becomes a longer text.
@@ -230,6 +233,9 @@ pub struct LauncherConfig {
     pub drives: BTreeMap<String, bool>,
     /// At startup, stay among the hidden icons; otherwise, show the search bar.
     pub minimized: bool,
+    /// Open with the home screen; otherwise, the bar alone, which unfolds when
+    /// the mouse moves.
+    pub unfolded: bool,
     /// Engine of the web search row: an id of `websearch::ENGINES`, or `custom`.
     pub search_engine: String,
     /// Address template of the `custom` engine, with `{query}` in it.
@@ -318,6 +324,7 @@ impl Default for LauncherConfig {
             folders: Vec::new(),
             drives: BTreeMap::new(),
             minimized: true,
+            unfolded: false,
             search_engine: crate::websearch::DEFAULT.into(),
             search_url: String::new(),
             disabled_plugins: Vec::new(),
@@ -664,6 +671,7 @@ impl Config {
         config.clipboard.enabled = false;
         config.launcher.enabled = false;
         config.hot_coffee.enabled = false;
+        config.widgets.enabled = false;
         config
     }
 
@@ -677,6 +685,9 @@ impl Config {
         }
         if self.version < 3 {
             self.launcher.keep_ready = true;
+        }
+        if self.version < 4 && self.general.icons == "vivid" {
+            self.general.icons = ICON_STYLES[0].into();
         }
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
@@ -780,6 +791,8 @@ impl Config {
             .duration_secs
             .clamp(MIN_DISPLAY_SECS, MAX_DISPLAY_SECS);
         display.excluded_apps = clean_excluded_apps(&display.excluded_apps);
+
+        self.widgets.sanitize();
 
         self.memory.apps = clean_apps(&self.memory.apps);
         let chosen = std::mem::take(&mut self.memory.services);

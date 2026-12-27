@@ -102,6 +102,7 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     }
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
+    crate::widgets::configure(app);
     app.set_theme(window_theme(config.general.theme));
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.set_title(i18n::strings(&config).title);
@@ -125,6 +126,7 @@ pub fn follow(app: &AppHandle) {
     }
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
+    crate::widgets::configure(app);
 }
 
 pub fn persist(app: &AppHandle) {
