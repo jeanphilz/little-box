@@ -27,6 +27,7 @@ export function initGeneral(): { show(): void; hide(): void } {
   const palette = element<HTMLSelectElement>("palette");
   const swatches = document.querySelectorAll<HTMLButtonElement>("[data-accent-choice]");
   const scale = element<HTMLInputElement>("ui-scale");
+  const animations = element<HTMLInputElement>("animations");
   const scaleValue = element<HTMLOutputElement>("ui-scale-value");
 
   // The three styles of icons, each shown in its own style.
@@ -102,6 +103,7 @@ export function initGeneral(): { show(): void; hide(): void } {
     for (const button of looks) {
       button.setAttribute("aria-pressed", String(button.dataset.iconLook === state.config.general.icons));
     }
+    animations.checked = state.config.general.animations;
     scale.value = String(state.config.general.uiScale);
     scaleValue.textContent = `${scale.value} %`;
     autostart.checked = state.autostart;
@@ -149,6 +151,10 @@ export function initGeneral(): { show(): void; hide(): void } {
       save();
     });
   }
+  animations.addEventListener("change", () => {
+    state.config.general.animations = animations.checked;
+    save();
+  });
   scale.addEventListener("input", () => {
     scaleValue.textContent = `${scale.value} %`;
   });

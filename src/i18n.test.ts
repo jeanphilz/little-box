@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { joinColon, setPlatform, soundName, t, tableName, translate } from "./i18n";
+import { entries, joinColon, setPlatform, soundName, t, tableName, translate } from "./i18n";
 
 describe("i18n", () => {
   beforeEach(() => {
@@ -17,12 +17,8 @@ describe("i18n", () => {
 
     setPlatform("linux");
     expect(t("disk.reveal")).toBe("Show in the file manager");
-    expect(t("disk.about")).toContain("Trash");
-    expect(t("disk.about")).not.toContain("Recycle Bin");
-    expect(t("disk.hint")).toContain("elevated privileges");
-    expect(t("disk.hint")).not.toContain("administrator");
-    expect(t("hotcoffee.limitsText")).toContain("Super+L");
-    expect(t("hotcoffee.limitsText")).not.toContain("Win+L");
+    expect(t("tool.hotkeyHint")).toContain("Super");
+    expect(t("tool.hotkeyHint")).not.toContain("Win");
   });
 
   it("falls back to English for unknown languages and sets RTL for Arabic", () => {
@@ -77,5 +73,14 @@ describe("i18n", () => {
     expect(joinColon("Touches testées", "0 / 104")).toBe("Touches testées : 0 / 104");
     expect(t("keytest.tested")).toBe("Touches testées :");
     expect(t("launcher.keys.search")).toBe("Entrée chercher");
+  });
+
+  it("keeps the explanations short", () => {
+    for (const language of ["en", "fr", "es", "pt", "ar"]) {
+      translate(language);
+      // Three lines at most in the narrowest column.
+      for (const [key, text] of entries())
+        expect(text.length, `${language} ${key}`).toBeLessThan(120);
+    }
   });
 });

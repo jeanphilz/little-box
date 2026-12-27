@@ -15,6 +15,7 @@ mod settings;
 mod status;
 mod tools;
 mod tray;
+mod widgets;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -224,17 +225,34 @@ pub fn run() {
             tools::media_picture,
             tools::media_command,
             tools::media_seek,
+            tools::media_volume,
+            tools::media_lyrics,
+            tools::media_lyrics_on,
             tools::media_open,
             tools::launcher_forget,
             tools::launcher_window,
             tools::launcher_session,
             tools::launcher_page,
             tools::launcher_module,
+            tools::launcher_radio,
+            tools::launcher_radios,
+            tools::launcher_sound,
             tools::launcher_paste,
             tools::launcher_snippet,
             tools::launcher_address,
             tools::launcher_link,
             tools::snippet_preview,
+            widgets::widgets_state,
+            widgets::widgets_place,
+            widgets::widgets_hits,
+            widgets::widgets_hold,
+            widgets::widgets_save,
+            widgets::widgets_open,
+            widgets::widgets_weather,
+            widgets::widgets_cities,
+            widgets::widgets_offer,
+            widgets::widgets_buy,
+            widgets::computer_batteries,
             tools::snippet_trying,
             tools::clear_history,
             disk::disk_drives,
@@ -311,6 +329,7 @@ pub fn run() {
             app.manage(memory::MemoryState::load(memory::journal_path(&folder)));
             tray::build(app.handle())?;
             tools::start(app.handle());
+            widgets::start(app.handle());
             #[cfg(target_os = "linux")]
             if let Some(guard) = linux_instance.take() {
                 let handle = app.handle().clone();

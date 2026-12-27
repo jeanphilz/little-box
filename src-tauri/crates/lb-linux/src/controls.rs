@@ -1,0 +1,51 @@
+//! Wi-Fi, Bluetooth and sound of the computer, through the programs of the
+//! desktops: NetworkManager, BlueZ, and PulseAudio or PipeWire.
+
+use std::process::Command;
+
+use lb_core::controls::{Radio, Radios, Sound, parse_pactl};
+
+/// What it writes, in English; `None` if it is missing or fails.
+fn ask(program: &str, arguments: &[&str]) -> Option<String> {
+    let output = Command::new(program)
+        .args(arguments)
+        .env("LC_ALL", "C")
+        .output()
+        .ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    output.status.success().then_some(text)
+}
+
+pub fn radios() -> Radios {
+    let wifi = ask("nmcli", &["radio", "wifi"]).map(|text| text.trim() == "enabled");
+    // Without a controller, `show` fails.
+    let bluetooth =
+        ask("bluetoothctl", &["show"]).map(|text| text.lines().any(|l| l.trim() == "Powered: yes"));
+    Radios { wifi, bluetooth }
+}
+
+pub fn set_radio(radio: Radio, on: bool) -> bool {
+    let state = if on { "on" } else { "off" };
+    match radio {
+        Radio::Wifi => ask("nmcli", &["radio", "wifi", state]),
+        Radio::Bluetooth => ask("bluetoothctl", &["power", state]),
+    }
+    .is_some()
+}
+
+pub fn computer_sound(change: impl FnOnce(Sound) -> Option<Sound>) -> Option<Sound> {
+    const OUTPUT: &str = "@DEFAULT_SINK@";
+    let volume = ask("pactl", &["get-sink-volume", OUTPUT])?;
+    let mute = ask("pactl", &["get-sink-mute", OUTPUT])?;
+    let now = parse_pactl(&volume, &mute)?;
+    let Some(next) = change(now) else {
+        return Some(now);
+    };
+    let level = format!("{}%", (next.level * 100.0).round());
+    ask("pactl", &["set-sink-volume", OUTPUT, &level])?;
+    ask(
+        "pactl",
+        &["set-sink-mute", OUTPUT, if next.muted { "1" } else { "0" }],
+    )?;
+    Some(next)
+}

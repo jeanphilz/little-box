@@ -4,12 +4,13 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lb_core::media::{Command, Playing, position_now};
+use lb_core::media::{Command, Playing, Repeat, position_now};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
+use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
 use windows::Storage::Streams::DataReader;
 use windows::core::Result;
 
@@ -45,6 +46,25 @@ fn best(last: Option<&str>) -> Result<Option<Session>> {
     Ok(current.filter(paused))
 }
 
+/// This program, or without a name the one shown first.
+fn chosen(source: Option<&str>) -> Result<Option<Session>> {
+    source.map_or_else(|| best(None), find)
+}
+
+fn shuffle(session: &Session) -> bool {
+    let read = || session.GetPlaybackInfo()?.IsShuffleActive()?.Value();
+    read().unwrap_or(false)
+}
+
+fn repeat(session: &Session) -> Repeat {
+    let read = || session.GetPlaybackInfo()?.AutoRepeatMode()?.Value();
+    match read() {
+        Ok(Mode::Track) => Repeat::One,
+        Ok(Mode::List) => Repeat::All,
+        _ => Repeat::Off,
+    }
+}
+
 fn find(source: &str) -> Result<Option<Session>> {
     let manager = Manager::RequestAsync()?.join()?;
     Ok(manager
@@ -77,6 +97,10 @@ fn describe(session: &Session) -> Result<Playing> {
         app,
         title: about.Title()?.to_string(),
         artist: about.Artist()?.to_string(),
+        album: about
+            .AlbumTitle()
+            .map(|album| album.to_string())
+            .unwrap_or_default(),
         playing,
         previous: controls.IsPreviousEnabled()?,
         next: controls.IsNextEnabled()?,
@@ -84,6 +108,8 @@ fn describe(session: &Session) -> Result<Playing> {
             || controls.IsPlayEnabled()?
             || controls.IsPauseEnabled()?,
         seek: duration > 0 && controls.IsPlaybackPositionEnabled()?,
+        shuffle: controls.IsShuffleEnabled()?.then(|| shuffle(session)),
+        repeat: controls.IsRepeatEnabled()?.then(|| repeat(session)),
         position,
         duration,
         source,
@@ -135,9 +161,10 @@ pub fn media_cover(source: &str) -> Option<Vec<u8>> {
     read().ok().filter(|bytes| !bytes.is_empty())
 }
 
-pub fn media_command(source: &str, command: Command) -> bool {
+/// `source`: the program, or `None` for the one that plays.
+pub fn media_command(source: Option<&str>, command: Command) -> bool {
     let send = || -> Result<bool> {
-        let Some(session) = find(source)? else {
+        let Some(session) = chosen(source)? else {
             return Ok(false);
         };
         match command {
@@ -145,7 +172,16 @@ pub fn media_command(source: &str, command: Command) -> bool {
             Command::Next => session.TrySkipNextAsync()?,
             // Some programs have play and pause, but not the toggle.
             Command::Toggle if status(&session)? == Status::Playing => session.TryPauseAsync()?,
-            Command::Toggle => session.TryPlayAsync()?,
+            Command::Toggle | Command::Play => session.TryPlayAsync()?,
+            Command::Pause => session.TryPauseAsync()?,
+            Command::Shuffle => session.TryChangeShuffleActiveAsync(!shuffle(&session))?,
+            Command::Repeat => {
+                session.TryChangeAutoRepeatModeAsync(match repeat(&session).next() {
+                    Repeat::Off => Mode::None,
+                    Repeat::All => Mode::List,
+                    Repeat::One => Mode::Track,
+                })?
+            }
         }
         .join()
     };
@@ -184,6 +220,8 @@ mod tests {
             let cover = media_cover(&playing.source);
             println!("cover: {:?} bytes", cover.map(|bytes| bytes.len()));
             let icon = playing.icon.and_then(|entry| crate::icon_png(&entry));
+            let volume = crate::media_volume(&playing.source, &playing.app, None);
+            println!("volume: {volume:?}");
             println!("icon: {:?} bytes", icon.map(|bytes| bytes.len()));
         }
     }

@@ -4,6 +4,7 @@
 import { joinColon, soundName, t, type Key } from "../i18n";
 import { keyLabel, loadChars } from "../keyboard-layout";
 import { renderers, save, showError, state } from "../state";
+import { widgetsAllowed } from "./widgets";
 
 interface Card {
   title: Key;
@@ -67,6 +68,11 @@ const cards: Record<string, Card> = {
     toggle: () => state.config.launcher,
     detail: () => shortcut(state.config.launcher.hotkey),
   },
+  widgets: {
+    title: "widgets.title",
+    toggle: () => state.config.widgets,
+    detail: () => t("dashboard.widgets", String(state.config.widgets.tiles.length)),
+  },
   disk: {
     title: "disk.title",
     detail: () => t("dashboard.onDemand"),
@@ -96,6 +102,12 @@ export function initDashboard() {
       toggle.className = "switch";
       toggle.setAttribute("role", "switch");
       toggle.addEventListener("change", () => {
+        if (name === "widgets" && !widgetsAllowed()) {
+          // To be bought: its page says it.
+          toggle.checked = false;
+          box.querySelector<HTMLElement>(".card-open")?.click();
+          return;
+        }
         card.toggle!().enabled = toggle.checked;
         save();
       });

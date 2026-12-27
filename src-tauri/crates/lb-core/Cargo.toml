@@ -1,12 +1,14 @@
 [package]
 name = "lb-core"
-version = "1.0.3"
+version = "1.1.0"
 edition = "2024"
 license = "MIT"
 description = "little-box logic, independent of the operating system"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+# Weather and cities (Tauri already uses this crate).
+serde_json = "1"
 # Clipboard images (Tauri already uses this crate).
 png = "0.18"
 
@@ -16,7 +18,6 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_Fil
 
 [dev-dependencies]
 proptest = "1"
-serde_json = "1"
 
 [target.'cfg(windows)'.dev-dependencies]
 windows = { version = "0.62", features = ["Win32_System_IO", "Win32_System_Ioctl"] }

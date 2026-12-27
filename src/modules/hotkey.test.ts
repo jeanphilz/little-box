@@ -57,6 +57,7 @@ describe("hotkeyField", () => {
         accent: "ink",
         icons: "vivid",
         uiScale: 100,
+        animations: true,
         openWindowOnStart: false,
         quitOnClose: false,
         showTour: false,
@@ -90,15 +91,16 @@ describe("hotkeyField", () => {
         folders: [],
         drives: {},
         minimized: true,
+        unfolded: false,
         searchEngine: "google",
         searchUrl: "",
         disabledPlugins: [],
         links: [],
-        animations: true,
-        keepReady: false,
+        keepReady: true,
         learn: true,
         everything: true,
         media: true,
+        lyrics: false,
         foldersShown: true,
       },
       snippets: {
@@ -111,6 +113,7 @@ describe("hotkeyField", () => {
       },
       memory: { apps: [], services: [] },
       hotCoffee: { enabled: false, keepDisplay: true },
+      widgets: { enabled: false, tiles: [], side: "right", place: null },
     };
   });
 

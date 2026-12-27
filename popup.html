@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/src/flat.css" />
     <link rel="stylesheet" href="/src/palettes.css" />
     <link rel="stylesheet" href="/src/color-icons.css" />
+    <link rel="stylesheet" href="/src/motion.css" />
     <link rel="stylesheet" href="/src/popup.css" />
     <link rel="stylesheet" href="/src/launcher/launcher.css" />
     <title>little-box</title>
@@ -41,8 +42,11 @@
           autocomplete="off"
           data-i18n-placeholder="launcher.placeholder"
         />
+        <button type="button" id="wipe" class="bar-button" data-i18n-label="launcher.wipe" hidden></button>
         <button type="button" id="close" class="icon" data-i18n-label="tool.close" hidden></button>
       </div>
+      <button type="button" id="return" class="bar-button" data-i18n-label="launcher.back" hidden></button>
+      <div id="notice" role="status"></div>
       <ul id="found" role="listbox" data-i18n-label="launcher.title">
         <li id="pill" role="presentation" aria-hidden="true" hidden></li>
       </ul>

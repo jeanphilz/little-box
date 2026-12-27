@@ -3,9 +3,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::snippets::{Snippet, Trigger};
+use crate::widgets::WidgetsConfig;
 
 /// 2: the accents work in the search of the Start menu, which was excluded.
-pub const CONFIG_VERSION: u32 = 2;
+/// 3: the launcher is kept ready unless it is asked not to be.
+/// 4: the icons have two tones; the ones on a tile were the default before.
+pub const CONFIG_VERSION: u32 = 4;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
 pub const DEFAULT_HOLD_MS: u32 = 400;
@@ -20,7 +23,7 @@ pub const DEFAULT_VOLUME: u32 = 50;
 pub const PALETTES: [&str; 5] = ["default", "absolutely", "ayu", "catppuccin", "everforest"];
 pub const ACCENT_COLORS: [&str; 7] = ["ink", "blue", "green", "red", "violet", "orange", "amber"];
 /// Looks of the coloured icons (`src/color-icons.css`); the first one is the default.
-pub const ICON_STYLES: [&str; 3] = ["vivid", "duo", "soft"];
+pub const ICON_STYLES: [&str; 3] = ["duo", "vivid", "soft"];
 pub const MIN_UI_SCALE: u32 = 80;
 pub const MAX_UI_SCALE: u32 = 140;
 pub const MAX_REMAP_KEYS: usize = 4;
@@ -55,6 +58,7 @@ pub struct Config {
     pub key_display: KeyDisplayConfig,
     pub hot_coffee: HotCoffeeConfig,
     pub snippets: SnippetsConfig,
+    pub widgets: WidgetsConfig,
 }
 
 /// Text expander: an abbreviation typed anywhere becomes a longer text.
@@ -229,6 +233,9 @@ pub struct LauncherConfig {
     pub drives: BTreeMap<String, bool>,
     /// At startup, stay among the hidden icons; otherwise, show the search bar.
     pub minimized: bool,
+    /// Open with the home screen; otherwise, the bar alone, which unfolds when
+    /// the mouse moves.
+    pub unfolded: bool,
     /// Engine of the web search row: an id of `websearch::ENGINES`, or `custom`.
     pub search_engine: String,
     /// Address template of the `custom` engine, with `{query}` in it.
@@ -237,8 +244,10 @@ pub struct LauncherConfig {
     pub disabled_plugins: Vec<String>,
     /// Sites opened with a keyword: "yt cats".
     pub links: Vec<QuickLink>,
-    /// Drop and bounce of the bar, spring of the results.
-    pub animations: bool,
+    /// Until 1.0.3, the animations of the launcher alone. Read once, then
+    /// `GeneralConfig::animations`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animations: Option<bool>,
     /// Keep the hidden window loaded: opens at once, at the cost of memory.
     pub keep_ready: bool,
     /// Rank first what is opened often. The counts stay on the computer.
@@ -248,6 +257,9 @@ pub struct LauncherConfig {
     pub everything: bool,
     /// Show what is being played on the home screen, with its controls.
     pub media: bool,
+    /// Look for the lyrics of what is played: its title and its artist are then
+    /// sent to lrclib.net. Only once asked for.
+    pub lyrics: bool,
     /// Show the usual folders on the home screen.
     pub folders_shown: bool,
 }
@@ -312,6 +324,7 @@ impl Default for LauncherConfig {
             folders: Vec::new(),
             drives: BTreeMap::new(),
             minimized: true,
+            unfolded: false,
             search_engine: crate::websearch::DEFAULT.into(),
             search_url: String::new(),
             disabled_plugins: Vec::new(),
@@ -323,11 +336,12 @@ impl Default for LauncherConfig {
                     url: (*url).into(),
                 })
                 .collect(),
-            animations: true,
-            keep_ready: false,
+            animations: None,
+            keep_ready: true,
             learn: true,
             everything: true,
             media: true,
+            lyrics: false,
             folders_shown: true,
         }
     }
@@ -408,6 +422,9 @@ pub struct GeneralConfig {
     pub icons: String,
     /// Size of the settings content, as a percentage.
     pub ui_scale: u32,
+    /// Springs of the windows, of the launcher and of the native drawings. The
+    /// system can turn them off too.
+    pub animations: bool,
     /// Show the window at launch; otherwise, only the icon appears.
     pub open_window_on_start: bool,
     /// Closing the settings window quits the application; otherwise, it stays
@@ -558,6 +575,7 @@ impl Default for GeneralConfig {
             accent: ACCENT_COLORS[0].into(),
             icons: ICON_STYLES[0].into(),
             ui_scale: 100,
+            animations: true,
             open_window_on_start: false,
             quit_on_close: false,
             show_tour: false,
@@ -653,6 +671,7 @@ impl Config {
         config.clipboard.enabled = false;
         config.launcher.enabled = false;
         config.hot_coffee.enabled = false;
+        config.widgets.enabled = false;
         config
     }
 
@@ -664,6 +683,12 @@ impl Config {
                 !LEGACY_WINDOWS_ONLY_EXCLUDED.contains(&app.trim().to_lowercase().as_str())
             });
         }
+        if self.version < 3 {
+            self.launcher.keep_ready = true;
+        }
+        if self.version < 4 && self.general.icons == "vivid" {
+            self.general.icons = ICON_STYLES[0].into();
+        }
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
         if !crate::locale::SUPPORTED.contains(&language.as_str()) {
@@ -671,6 +696,9 @@ impl Config {
         }
 
         let general = &mut self.general;
+        if let Some(animations) = self.launcher.animations.take() {
+            general.animations = animations;
+        }
         if !PALETTES.contains(&general.palette.as_str()) {
             general.palette = PALETTES[0].into();
         }
@@ -763,6 +791,8 @@ impl Config {
             .duration_secs
             .clamp(MIN_DISPLAY_SECS, MAX_DISPLAY_SECS);
         display.excluded_apps = clean_excluded_apps(&display.excluded_apps);
+
+        self.widgets.sanitize();
 
         self.memory.apps = clean_apps(&self.memory.apps);
         let chosen = std::mem::take(&mut self.memory.services);
@@ -1213,6 +1243,22 @@ mod tests {
     }
 
     #[test]
+    fn the_launcher_is_kept_ready_unless_asked_not_to() {
+        let read = |version: u32| {
+            let json = format!(r#"{{"version": {version}, "launcher": {{"keepReady": false}}}}"#);
+            serde_json::from_str::<Config>(&json)
+                .unwrap()
+                .sanitized()
+                .launcher
+                .keep_ready
+        };
+        assert!(Config::default().launcher.keep_ready);
+        // It was off for everyone.
+        assert!(read(2));
+        assert!(!read(3));
+    }
+
+    #[test]
     fn internal_drives_are_searched_unless_switched_off() {
         let mut launcher = LauncherConfig::default();
         assert!(launcher.searches_drive(r"D:\", true, false));
@@ -1230,6 +1276,19 @@ mod tests {
         let json = r#"{"launcher": {"drives": {"d:\\": false, "D:\\Work": true, "nas": true}}}"#;
         let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
         assert_eq!(config.launcher.drives, [("D:\\".into(), false)].into());
+    }
+
+    #[test]
+    fn the_animations_of_the_launcher_become_those_of_the_application() {
+        let read = |text: &str| serde_json::from_str::<Config>(text).unwrap().sanitized();
+        let old = read(r#"{"launcher": {"animations": false}}"#);
+        assert!(!old.general.animations);
+        // Written once in its new place, and no longer in the old one.
+        let written = serde_json::to_string(&old).unwrap();
+        assert_eq!(written.matches("\"animations\"").count(), 1);
+        assert_eq!(read(&written), old);
+        assert!(read("{}").general.animations);
+        assert!(!read("{}").launcher.lyrics);
     }
 
     #[test]

@@ -7,6 +7,7 @@
 
 mod audio;
 mod awake;
+mod batteries;
 mod caret;
 mod desktop;
 mod everything;
@@ -21,12 +22,18 @@ mod media;
 mod memory;
 mod overlay;
 mod package;
+mod pinned;
 mod popup;
 mod process;
+mod radios;
+mod region;
 mod session;
+mod shop;
+mod volume;
 mod winsettings;
 
 pub use awake::Awake;
+pub use batteries::batteries;
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
     clipboard_text, cursor_area, open_target, paste_into, reveal, store_apps,
@@ -45,6 +52,12 @@ pub use memory::{
     wait_for_exit,
 };
 pub use package::{is_packaged, set_startup, startup_enabled};
+pub use pinned::pin_to_desktop;
+pub use popup::animations_enabled;
 pub use process::is_running;
+pub use radios::{radios, set_radio};
+pub use region::{fahrenheit, week_start};
 pub use session::{focus_window, local_time, session_command};
+pub use shop::{buy, owns, price};
+pub use volume::{computer_sound, media_volume};
 pub use winsettings::{SettingState, WindowsSetting};

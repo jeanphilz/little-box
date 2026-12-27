@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { joinColon, setPlatform, t, translate, type Key } from "./i18n";
+import type { Tile } from "./widgets/layout";
 
 export type Theme = "auto" | "light" | "dark";
 
@@ -14,9 +15,11 @@ export interface Config {
     /** Colour theme: `default`, `absolutely`, `ayu`, `catppuccin` or `everforest`. */
     palette: string;
     accent: string;
-    /** Style of the coloured icons: `vivid`, `duo` or `soft`. */
+    /** Style of the coloured icons: `duo`, `vivid` or `soft`. */
     icons: string;
     uiScale: number;
+    /** Springs, in every window. */
+    animations: boolean;
     openWindowOnStart: boolean;
     quitOnClose: boolean;
     /** The getting started tour is still to be shown. */
@@ -67,6 +70,8 @@ export interface Config {
     /** Drives switched on or off by hand, on Windows; the others follow the default. */
     drives: Record<string, boolean>;
     minimized: boolean;
+    /** Open with the home screen, not with the bar alone. */
+    unfolded: boolean;
     /** Id of a preset engine, or `custom`. */
     searchEngine: string;
     /** Address of the `custom` engine, with `{query}` in it. */
@@ -74,13 +79,14 @@ export interface Config {
     /** Ids of `PLUGINS` (src/launcher/plugins.ts). */
     disabledPlugins: string[];
     links: { keyword: string; name: string; url: string }[];
-    animations: boolean;
     keepReady: boolean;
     learn: boolean;
     /** Search the whole computer with Everything (Windows). */
     everything: boolean;
     /** Show what is being played on the home screen. */
     media: boolean;
+    /** Look for the lyrics of what is played on lrclib.net. */
+    lyrics: boolean;
     /** Show the usual folders on the home screen. */
     foldersShown: boolean;
   };
@@ -99,6 +105,14 @@ export interface Config {
   hotCoffee: {
     enabled: boolean;
     keepDisplay: boolean;
+  };
+  widgets: {
+    enabled: boolean;
+    /** In their order in the grid. */
+    tiles: Tile[];
+    side: "left" | "right";
+    /** City of the weather. */
+    place: { name: string; region: string; latitude: number; longitude: number } | null;
   };
 }
 
@@ -161,12 +175,13 @@ export function clearPageError() {
 const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
 
 export function applyAppearance(config: Config) {
-  const { theme, palette, accent, icons, uiScale } = config.general;
+  const { theme, palette, accent, icons, uiScale, animations } = config.general;
   const root = document.documentElement;
   root.dataset.style = "flat";
   root.dataset.palette = palette;
   root.dataset.accent = accent;
   root.dataset.icons = icons;
+  root.dataset.motion = animations ? "on" : "off";
   const content = document.querySelector<HTMLElement>("[data-scaled]");
   if (content) content.style.zoom = String(uiScale / 100);
   const dark = theme === "dark" || (theme === "auto" && darkSystem.matches);

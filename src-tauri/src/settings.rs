@@ -15,7 +15,7 @@ use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
-const VERSION_LABEL: &str = "1.0.3.26122616";
+const VERSION_LABEL: &str = "1.1.0.26122713";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -30,7 +30,7 @@ pub struct AppState {
     path: PathBuf,
     config: Mutex<Config>,
     keyboard: Result<Keyboard, String>,
-    awake: engine::Awake,
+    pub(crate) awake: engine::Awake,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -102,6 +102,7 @@ pub fn update(app: &AppHandle, config: Config) -> Result<Config, String> {
     }
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
+    crate::widgets::configure(app);
     app.set_theme(window_theme(config.general.theme));
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.set_title(i18n::strings(&config).title);
@@ -125,6 +126,7 @@ pub fn follow(app: &AppHandle) {
     }
     tray::refresh(app, &config);
     crate::tools::configure(app, &config);
+    crate::widgets::configure(app);
 }
 
 pub fn persist(app: &AppHandle) {

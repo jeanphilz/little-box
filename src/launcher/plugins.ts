@@ -8,7 +8,7 @@ import { t, type Key } from "../i18n";
 import type { Config } from "../state";
 import { colorTexts, parseColor } from "./colors";
 import { emoji } from "./emoji";
-import { match } from "./match";
+import { fold, match } from "./match";
 import { useTool } from "./text-tools";
 import { isoDate, readTime, week } from "./time";
 import { convert, numberText } from "./units";
@@ -23,6 +23,11 @@ export type Action =
   | { do: "session"; id: string; confirm: boolean }
   | { do: "page"; page: string }
   | { do: "module"; module: string }
+  /** To what plays: a command of `media_command`. */
+  | { do: "music"; command: string }
+  /** Volume of the computer, `level` in percent. */
+  | { do: "sound"; command: "up" | "down" | "mute" | "set"; level?: number }
+  | { do: "radio"; radio: Radio; on: boolean }
   /** Replaces what is typed. */
   | { do: "fill"; text: string }
   | { do: "web"; query: string }
@@ -58,6 +63,8 @@ export const PLUGINS = [
   { id: "snippets", icon: "snippets", prefix: ";" },
   { id: "emoji", icon: "emoji", prefix: ":" },
   { id: "commands", icon: "system", prefix: ">" },
+  { id: "controls", icon: "controls", prefix: "" },
+  { id: "media", icon: "music", prefix: "" },
   { id: "modules", icon: "general", prefix: "" },
   { id: "system", icon: "general", prefix: "" },
   { id: "links", icon: "link", prefix: "" },
@@ -74,10 +81,14 @@ export function plugins(os: string) {
   return PLUGINS.filter(({ id }) => id !== "system" || os === "windows");
 }
 
+export type Radio = "wifi" | "bluetooth";
+
 export interface Context {
   config: Config;
   language: string;
   os: string;
+  /** Radios of the computer; `null`: it cannot switch this one. */
+  radios?: Record<Radio, boolean | null>;
 }
 
 /** An answer to exactly what is typed comes before any search result. */
@@ -92,19 +103,48 @@ const SESSION: { id: string; confirm: boolean; words: string }[] = [
   { id: "trash", confirm: true, words: "trash recycle bin vider corbeille papelera lixeira empty" },
 ];
 
+const MUSIC: { id: string; words: string }[] = [
+  { id: "pause", words: "pause stop musique music pausa pausar إيقاف" },
+  { id: "play", words: "play resume lecture lire musique music reprendre reproducir tocar تشغيل" },
+  { id: "next", words: "next skip suivant suivante musique music siguiente proxima التالي" },
+  { id: "previous", words: "previous precedent precedente musique music anterior السابق" },
+  { id: "shuffle", words: "shuffle random aleatoire melanger musique music aleatorio عشوائي" },
+  { id: "repeat", words: "repeat loop repeter boucle musique music repetir تكرار" },
+];
+
+const RADIOS: { id: Radio; words: string }[] = [
+  { id: "wifi", words: "wifi wi-fi wireless sans fil internet reseau red rede activer desactiver on off واي فاي" },
+  { id: "bluetooth", words: "bluetooth casque headphones activer desactiver on off بلوتوث" },
+];
+
+const SOUND: { id: "up" | "down" | "mute"; words: string }[] = [
+  { id: "up", words: "volume up louder sound son plus fort augmenter monter subir aumentar صوت" },
+  { id: "down", words: "volume down quieter sound son moins fort diminuer baisser bajar diminuir صوت" },
+  { id: "mute", words: "mute unmute silence muet couper volume sound son silenciar mudo كتم" },
+];
+/** "le wifi": what is not said by the names. */
+const ARTICLES = /(?<![\p{L}\p{N}])(?:l[ea]s?|the|el|los|os?)(?![\p{L}\p{N}])/giu;
+/** "activer le wifi": it switches anyway. */
+const VERBS = /(?<!\p{L})(?:des)?(?:activ[ae]r|connecter|allumer|couper|ligar|desligar|enable|disable|turn|on|off)(?!\p{L})/gu;
+/** "volume 40", "vol 40 %". */
+const VOLUME = /^(?:volume|vol|volumen|صوت)\s*(\d{1,3})\s*%?$/i;
+
 const PAGES: { page: ColorIconName; title: Key; toggle?: (config: Config) => boolean }[] = [
+  { page: "launcher", title: "launcher.title" },
   { page: "accents", title: "accents.title", toggle: (config) => config.accents.enabled },
+  { page: "clipboard", title: "clipboard.title" },
+  { page: "snippets", title: "snippets.title", toggle: (config) => config.snippets.enabled },
+  { page: "widgets", title: "widgets.title", toggle: (config) => config.widgets.enabled },
   { page: "keytest", title: "keytest.title" },
   { page: "remap", title: "remap.title", toggle: (config) => config.remap.enabled },
   { page: "keydisplay", title: "keydisplay.title", toggle: (config) => config.keyDisplay.enabled },
-  { page: "snippets", title: "snippets.title", toggle: (config) => config.snippets.enabled },
-  { page: "clipboard", title: "clipboard.title" },
-  { page: "launcher", title: "launcher.title" },
   { page: "disk", title: "disk.title" },
   { page: "memory", title: "memory.title" },
   { page: "hotcoffee", title: "hotcoffee.title", toggle: (config) => config.hotCoffee.enabled },
   { page: "general", title: "general.title" },
 ];
+
+export const moduleOf = (module: string) => PAGES.find(({ page }) => page === module);
 
 /** Pages of the Windows settings (`ms-settings:` addresses). */
 const SYSTEM_PAGES: { page: string; title: Key; words: string }[] = [
@@ -267,6 +307,48 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
     });
   },
 
+  controls(typed, { radios }) {
+    const detail = "little-box";
+    const query = typed.replace(ARTICLES, " ");
+    // Its own name comes before the files that have the same one.
+    const letters = (text: string) => fold(text).replace(/[^\p{L}]/gu, "");
+    const asked = letters(fold(query).replace(VERBS, " "));
+    const first = (...names: string[]) => (asked.length >= 3 && names.some((name) => letters(name).startsWith(asked)) ? ANSWER : 0);
+    const wanted = VOLUME.exec(query.trim());
+    if (wanted) {
+      const level = Math.min(100, Number(wanted[1]));
+      return [{ key: "sound:set", icon: "volume", title: t("sound.set", String(level)), detail, score: ANSWER, action: { do: "sound", command: "set", level } }];
+    }
+    const switches = RADIOS.flatMap(({ id, words }): Omit<Suggestion, "plugin">[] => {
+      const on = radios?.[id];
+      if (on === null || on === undefined) return [];
+      const name = t(`radio.${id}`);
+      const score = match(query, name, words);
+      if (score === undefined) return [];
+      const title = t(on ? "modules.off" : "modules.on", name);
+      // Before the page of the settings that has the same name.
+      return [{ key: `radio:${id}`, icon: id, title, detail: t(on ? "notice.on" : "notice.off"), score: score + 20 + first(id, name), action: { do: "radio", radio: id, on: !on } }];
+    });
+    const sound = SOUND.flatMap(({ id, words }, index): Omit<Suggestion, "plugin">[] => {
+      const title = t(`sound.${id}`);
+      const score = match(query, title, words);
+      if (score === undefined) return [];
+      return [{ key: `sound:${id}`, icon: "volume", title, detail, score: score + 20 - index + first("volume", t("notice.volume")), action: { do: "sound", command: id } }];
+    });
+    return [...switches, ...sound];
+  },
+
+  media(query, { config }) {
+    if (!config.launcher.media) return [];
+    const detail = t("plugin.media");
+    return MUSIC.flatMap(({ id, words }) => {
+      const title = t(`music.${id}` as Key);
+      const score = match(query, title, words);
+      if (score === undefined) return [];
+      return [{ key: `music:${id}`, icon: "music", title, detail, score, action: { do: "music", command: id } }];
+    });
+  },
+
   modules(query, { config }) {
     return PAGES.flatMap(({ page, title, toggle }) => {
       const name = t(title);
@@ -281,7 +363,8 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
           icon: page,
           title: t(toggle(config) ? "modules.off" : "modules.on", name),
           detail: "little-box",
-          score: score - 1,
+          // Before its page: the settings are one row lower.
+          score: score + 20,
           action: { do: "module", module: page },
         });
       }
@@ -332,8 +415,8 @@ export function suggest(scope: Scope, text: string, context: Context): Suggestio
         action: { do: "fill", text: prefix },
       }));
   }
-  // The commands scope also shows the modules and the system settings.
-  const wanted: PluginId[] = scope === "commands" ? ["commands", "modules", "system"] : scope ? [scope] : PLUGINS.map(({ id }) => id);
+  // The commands scope also shows the controls, the music, the modules and the system settings.
+  const wanted: PluginId[] = scope === "commands" ? ["commands", "controls", "media", "modules", "system"] : scope ? [scope] : PLUGINS.map(({ id }) => id);
   if (!text && !scope) return [];
   const available = plugins(os);
   const found = wanted

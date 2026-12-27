@@ -48,6 +48,18 @@ body.popup:not(.is-glass)::after {
   margin: 0;
 }
 
+/* On Windows the window is transparent and larger than its content: room for the
+   shadow and for the springs. As `GLASS_MARGIN` in src-tauri/src/tools.rs. */
+.is-glass #clipboard {
+  height: calc(100% - 80px);
+  margin: 40px;
+  background: var(--lb-bg-canvas);
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lb-ink-primary) 12%, transparent),
+    0 6px 28px rgb(10 12 20 / 30%);
+}
+
 /* The header moves the window. */
 .popup header[data-tauri-drag-region] {
   cursor: grab;
@@ -59,6 +71,7 @@ body.popup:not(.is-glass)::after {
 }
 
 .results {
+  position: relative;
   flex: 1;
   min-height: 0;
   margin: 0 -8px;
@@ -70,6 +83,7 @@ body.popup:not(.is-glass)::after {
 
 /* One line for each item; `is-full` shows all of it. */
 .result {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -81,12 +95,27 @@ body.popup:not(.is-glass)::after {
   border-radius: 10px;
 }
 
-/* The pointer moves the selection: one tint for both. */
+/* The pointer moves the selection: one shape for both, which slides. */
+.results > .pill {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  background: var(--lb-bg-hover);
+  border-radius: 10px;
+}
+
 .lb-app .result.is-selected {
   color: var(--lb-ink-primary);
-  background: var(--lb-bg-hover);
+  background: none;
   border: 0;
   box-shadow: none;
+}
+
+/* Removed: it fades where it was, out of the way of the others. */
+.result.is-gone {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
 }
 
 .result.is-full {
@@ -157,7 +186,6 @@ body.popup:not(.is-glass)::after {
   border: 0;
   border-radius: var(--lb-radius-sm);
   color: var(--lb-ink-secondary);
-  transition: background-color var(--lb-fast) var(--lb-ease);
 }
 
 .icon:hover,
@@ -207,7 +235,7 @@ body.popup:not(.is-glass)::after {
 }
 
 .result .icon:first-child .line-icon {
-  transition: rotate var(--lb-fast) var(--lb-ease);
+  transition: rotate 420ms var(--spring-bouncy);
 }
 
 .is-full .icon:first-child .line-icon {

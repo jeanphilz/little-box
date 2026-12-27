@@ -98,6 +98,9 @@ struct Store {
     /// The user asked for an update: the window comes back after it.
     #[serde(default)]
     reopen: bool,
+    /// What the ready-made versions sell, as the service said last.
+    #[serde(default)]
+    premium: Vec<String>,
 }
 
 /// Compares this run with the last one. Returns whether the window has to come
@@ -158,6 +161,16 @@ impl StatusState {
         self.reopen
     }
 
+    /// What has to be bought, by its name in the administration. Nothing until
+    /// the service has answered once.
+    pub fn premium(&self) -> Vec<String> {
+        if active() {
+            lock(&self.inner).premium.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
     /// An update is required: known before the service is asked again.
     pub fn blocks(&self) -> bool {
         active() && blocks(&lock(&self.inner))
@@ -193,7 +206,7 @@ fn channel() -> &'static str {
     if is_store_package() { "store" } else { "site" }
 }
 
-fn is_store_package() -> bool {
+pub fn is_store_package() -> bool {
     engine::is_packaged()
 }
 
@@ -412,6 +425,8 @@ struct RemoteStatus {
     fixes: Vec<String>,
     #[serde(default)]
     beta: bool,
+    #[serde(default)]
+    premium: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -421,7 +436,7 @@ struct RemoteTerms {
     en: String,
 }
 
-fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
+pub fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
     // Same provider as the updater, so the process does not pull a second TLS stack.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // The updater installs this same provider. It is deprecated because it
@@ -514,7 +529,7 @@ fn tick(app: &AppHandle, extras: bool) {
             .and_then(|response| response.error_for_status()?.json::<RemoteTerms>())
     });
 
-    let (required, changed) = {
+    let (required, changed, sold) = {
         let state = app.state::<StatusState>();
         let mut store = lock(&state.inner);
         let before = store.clone();
@@ -534,6 +549,12 @@ fn tick(app: &AppHandle, extras: bool) {
                 store.features = clip_lines(remote.features);
                 store.fixes = clip_lines(remote.fixes);
                 store.beta = remote.beta;
+                store.premium = remote
+                    .premium
+                    .into_iter()
+                    .filter(|name| name.len() <= 40)
+                    .take(40)
+                    .collect();
                 store.offline_while_required = false;
             }
             Err(error) => {
@@ -550,9 +571,12 @@ fn tick(app: &AppHandle, extras: bool) {
         if changed {
             save(&state.path, &store);
         }
-        (blocks(&store), changed)
+        (blocks(&store), changed, store.premium != before.premium)
     };
     gate::apply(app, active() && required);
+    if sold {
+        crate::widgets::configure(app);
+    }
     // Only news: the pages redraw, and a dismissed notice comes back.
     if changed {
         let _ = app.emit("status-changed", ());

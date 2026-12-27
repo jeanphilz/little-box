@@ -10,6 +10,7 @@ function makeConfig() {
       accent: "ink",
       icons: "vivid",
       uiScale: 110,
+      animations: true,
       openWindowOnStart: false,
       quitOnClose: false,
       showTour: false,
@@ -43,15 +44,16 @@ function makeConfig() {
       folders: [],
       drives: {},
       minimized: true,
+      unfolded: false,
       searchEngine: "google",
       searchUrl: "",
       disabledPlugins: [],
       links: [],
-      animations: true,
-      keepReady: false,
+      keepReady: true,
       learn: true,
       everything: true,
       media: true,
+      lyrics: false,
       foldersShown: true,
     },
     snippets: {
@@ -64,6 +66,7 @@ function makeConfig() {
     },
     memory: { apps: [], services: [] },
     hotCoffee: { enabled: false, keepDisplay: true },
+    widgets: { enabled: false, tiles: [], side: "right" as const, place: null },
   };
 }
 

@@ -22,6 +22,7 @@ function context(disabledPlugins: string[] = [], os = "windows"): Context {
     keyDisplay: enabled,
     snippets: enabled,
     hotCoffee: { enabled: true },
+    widgets: { enabled: false, tiles: [], side: "right", place: null },
     launcher: { disabledPlugins, links },
   } as unknown as Config;
   return { config, language: "en", os };
@@ -184,5 +185,75 @@ describe("plugins", () => {
     expect(HINTS.web).toBe("launcher.keys.search");
     expect(HINTS.link).toBe("launcher.keys.search");
     expect(HINTS.session).toBe("launcher.keys.run");
+  });
+});
+
+describe("music", () => {
+  const playing = () => {
+    const about = context();
+    about.config.launcher.media = true;
+    return about;
+  };
+
+  it("controls what plays, from the keyboard", () => {
+    expect(best("pause", playing())?.action).toEqual({ do: "music", command: "pause" });
+    expect(best("next title", playing())?.action).toEqual({ do: "music", command: "next" });
+    expect(best("suivant", playing())?.action).toEqual({ do: "music", command: "next" });
+  });
+
+  it("offers nothing when the launcher does not follow the music", () => {
+    expect(best("suivant", context())?.plugin).not.toBe("media");
+  });
+});
+
+describe("quick controls", () => {
+  const radios = { wifi: true, bluetooth: null };
+
+  it("offers the opposite of the present state", () => {
+    expect(best("wifi", { ...context(), radios })?.action).toEqual({
+      do: "radio",
+      radio: "wifi",
+      on: false,
+    });
+    expect(best("wi-fi", { ...context(), radios: { ...radios, wifi: false } })?.action).toEqual({
+      do: "radio",
+      radio: "wifi",
+      on: true,
+    });
+  });
+
+  it("comes before the files that have the same name", () => {
+    // What a file opened often can reach (`score_file` in lb_core::search).
+    const FILE = 1600;
+    for (const typed of ["wif", "wifi", "wi-fi", "le wifi", "Wi-Fi", "activer le wifi"]) {
+      const first = best(typed, { ...context(), radios });
+      expect(first?.key, typed).toBe("radio:wifi");
+      expect(first?.score, typed).toBeGreaterThan(FILE);
+    }
+    expect(best("volume", context())?.score).toBeGreaterThan(FILE);
+  });
+
+  it("does not offer a radio that the computer cannot switch", () => {
+    expect(
+      suggest(null, "bluetooth", { ...context(), radios }).some(
+        ({ key }) => key === "radio:bluetooth",
+      ),
+    ).toBe(false);
+    expect(suggest(null, "wifi", context()).some(({ key }) => key === "radio:wifi")).toBe(false);
+  });
+
+  it("sets the volume of the computer", () => {
+    expect(best("volume 40", context())?.action).toEqual({
+      do: "sound",
+      command: "set",
+      level: 40,
+    });
+    expect(best("vol 250 %", context())?.action).toEqual({
+      do: "sound",
+      command: "set",
+      level: 100,
+    });
+    expect(best("volume up", context())?.action).toEqual({ do: "sound", command: "up" });
+    expect(best("volume", context())?.action).toEqual({ do: "sound", command: "up" });
   });
 });

@@ -47,6 +47,7 @@ function setupState() {
       accent: "ink",
       icons: "vivid",
       uiScale: 100,
+      animations: true,
       openWindowOnStart: false,
       quitOnClose: false,
       showTour: false,
@@ -80,15 +81,16 @@ function setupState() {
       folders: [],
       drives: {},
       minimized: true,
+      unfolded: false,
       searchEngine: "google",
       searchUrl: "",
       disabledPlugins: [],
       links: [],
-      animations: true,
-      keepReady: false,
+      keepReady: true,
       learn: true,
       everything: true,
       media: true,
+      lyrics: false,
       foldersShown: true,
     },
     snippets: {
@@ -101,6 +103,7 @@ function setupState() {
     },
     memory: { apps: [], services: [] },
     hotCoffee: { enabled: false, keepDisplay: true },
+    widgets: { enabled: false, tiles: [], side: "right", place: null },
   };
 }
 
