@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::snippets::{Snippet, Trigger};
 
 /// 2: the accents work in the search of the Start menu, which was excluded.
-pub const CONFIG_VERSION: u32 = 2;
+/// 3: the launcher is kept ready unless it is asked not to be.
+pub const CONFIG_VERSION: u32 = 3;
 pub const MIN_HOLD_MS: u32 = 200;
 pub const MAX_HOLD_MS: u32 = 1000;
 pub const DEFAULT_HOLD_MS: u32 = 400;
@@ -329,7 +330,7 @@ impl Default for LauncherConfig {
                 })
                 .collect(),
             animations: None,
-            keep_ready: false,
+            keep_ready: true,
             learn: true,
             everything: true,
             media: true,
@@ -673,6 +674,9 @@ impl Config {
             self.accents.excluded_apps.retain(|app| {
                 !LEGACY_WINDOWS_ONLY_EXCLUDED.contains(&app.trim().to_lowercase().as_str())
             });
+        }
+        if self.version < 3 {
+            self.launcher.keep_ready = true;
         }
         self.version = CONFIG_VERSION;
         let language = &mut self.general.language;
@@ -1223,6 +1227,22 @@ mod tests {
             assert_eq!(read(2).len(), 3);
         }
         assert!(Config::default().accents.excluded_apps.is_empty());
+    }
+
+    #[test]
+    fn the_launcher_is_kept_ready_unless_asked_not_to() {
+        let read = |version: u32| {
+            let json = format!(r#"{{"version": {version}, "launcher": {{"keepReady": false}}}}"#);
+            serde_json::from_str::<Config>(&json)
+                .unwrap()
+                .sanitized()
+                .launcher
+                .keep_ready
+        };
+        assert!(Config::default().launcher.keep_ready);
+        // It was off for everyone.
+        assert!(read(2));
+        assert!(!read(3));
     }
 
     #[test]

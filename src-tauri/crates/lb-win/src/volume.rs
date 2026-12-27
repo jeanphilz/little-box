@@ -1,7 +1,9 @@
-//! Volume of the program that plays: the one of the volume mixer of Windows, not
-//! the volume of the computer.
+//! Volume of the program that plays, the one of the volume mixer of Windows, and
+//! volume of the computer.
 
+use lb_core::controls::Sound;
 use lb_core::media::same_program;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
     MMDeviceEnumerator, eMultimedia, eRender,
@@ -40,7 +42,6 @@ fn outputs(source: &str, app: &str) -> Result<Vec<ISimpleAudioVolume>> {
 /// Volume of this program, from 0 to 1, after having changed it to `level`.
 /// `None` if it has no sound output. Blocks for a moment.
 pub fn media_volume(source: &str, app: &str, level: Option<f32>) -> Option<f32> {
-    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let run = || -> Result<Option<f32>> {
         let outputs = outputs(source, app)?;
         let mut now = None;
@@ -60,9 +61,35 @@ pub fn media_volume(source: &str, app: &str, level: Option<f32>) -> Option<f32> 
         }
         Ok(now)
     };
-    let volume = run().ok().flatten();
+    with_com(run).flatten()
+}
+
+fn with_com<T>(run: impl FnOnce() -> Result<T>) -> Option<T> {
+    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let answer = run().ok();
     if com.is_ok() {
         unsafe { CoUninitialize() };
     }
-    volume
+    answer
+}
+
+/// Volume of the computer, after `change` if it gives another one. `None`
+/// without a sound output. Blocks for a moment.
+pub fn computer_sound(change: impl FnOnce(Sound) -> Option<Sound>) -> Option<Sound> {
+    with_com(|| unsafe {
+        let devices: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
+        let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+        let output: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+        let now = Sound {
+            level: output.GetMasterVolumeLevelScalar()?,
+            muted: output.GetMute()?.as_bool(),
+        };
+        let Some(next) = change(now) else {
+            return Ok(now);
+        };
+        output.SetMasterVolumeLevelScalar(next.level, std::ptr::null())?;
+        output.SetMute(next.muted, std::ptr::null())?;
+        Ok(next)
+    })
 }

@@ -7,6 +7,7 @@ pub mod apps;
 pub mod calc;
 pub mod clipboard;
 pub mod config;
+pub mod controls;
 pub mod disk;
 pub mod everything;
 pub mod keydisplay;

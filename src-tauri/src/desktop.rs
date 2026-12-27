@@ -12,12 +12,13 @@ mod platform {
 
     pub use lb_win::{
         Content, Desktop, DesktopEvent, DesktopSettings, FoundFile, Picture, Shortcut,
-        animations_enabled, busy_pids, clipboard_text, close_windows, control_services,
-        cursor_area, dismiss_shell_panel, drives, everything_runs, everything_search,
-        file_description, focus_window, local_time, lower, media_command, media_cover, media_seek,
-        media_volume, memory_status, now_playing, open_target, open_windows, own_mark, paste_into,
-        pick_folder, places, priority, recycle, restore_priority, resume, reveal, running_services,
-        session_command, store_apps, suspend, user_folders, wait_for_exit,
+        animations_enabled, busy_pids, clipboard_text, close_windows, computer_sound,
+        control_services, cursor_area, dismiss_shell_panel, drives, everything_runs,
+        everything_search, file_description, focus_window, local_time, lower, media_command,
+        media_cover, media_seek, media_volume, memory_status, now_playing, open_target,
+        open_windows, own_mark, paste_into, pick_folder, places, priority, radios, recycle,
+        restore_priority, resume, reveal, running_services, session_command, set_radio, store_apps,
+        suspend, user_folders, wait_for_exit,
     };
 
     /// Services that the memory profile can stop.
@@ -60,10 +61,11 @@ mod platform {
 
     pub use lb_linux::{
         Content, Desktop, DesktopEvent, DesktopSettings, Picture, Shortcut, busy_pids,
-        close_windows, control_services, cursor_area, drives, file_description, knows_foreground,
-        listing, lower, media_command, media_cover, media_raise, media_seek, media_volume,
-        memory_status, now_playing, open_target, own_command, own_mark, paste_into, priority,
-        restore_priority, resume, reveal, running_services, suspend, wait_for_exit,
+        close_windows, computer_sound, control_services, cursor_area, drives, file_description,
+        knows_foreground, listing, lower, media_command, media_cover, media_raise, media_seek,
+        media_volume, memory_status, now_playing, open_target, own_command, own_mark, paste_into,
+        priority, radios, restore_priority, resume, reveal, running_services, set_radio, suspend,
+        wait_for_exit,
     };
     pub use lb_linux::{
         activate_window, active_window, application_icon, applications, clipboard_text,

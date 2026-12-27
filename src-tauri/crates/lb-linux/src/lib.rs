@@ -7,6 +7,7 @@
 
 mod apps;
 mod awake;
+mod controls;
 mod desktop;
 mod files;
 mod foreground;
@@ -23,6 +24,7 @@ mod x11;
 
 pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
+pub use controls::{computer_sound, radios, set_radio};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, OpenWindow, Picture,
     Shortcut, activate_window, active_window, clipboard_text, configure_wayland_popup, cursor_area,

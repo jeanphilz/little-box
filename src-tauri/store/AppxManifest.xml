@@ -45,5 +45,7 @@
     <Capability Name="internetClient" />
     <!-- A classic Windows program: keyboard shortcuts, other programs' memory. -->
     <rescap:Capability Name="runFullTrust" />
+    <!-- Wi-Fi and Bluetooth, switched from the launcher. -->
+    <DeviceCapability Name="radios" />
   </Capabilities>
 </Package>

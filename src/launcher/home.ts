@@ -247,10 +247,6 @@ export function home(
     const groups = byGroup(await invoke<AppEntry[]>("launcher_apps"));
     if (current !== turn) return;
     media.stop();
-    const back = button("icon", iconElement("back"));
-    back.setAttribute("aria-label", t("launcher.back"));
-    back.title = t("launcher.back");
-    back.addEventListener("click", () => box.dispatchEvent(new Event("back")));
     const sections = groups.map(({ group: id, apps }) => {
       const section = group(t(`apps.${id}` as Key), ...apps.map(appTile));
       section.dataset.group = id;
@@ -268,7 +264,7 @@ export function home(
     });
     const bar = document.createElement("div");
     bar.className = "chips";
-    bar.append(back, ...chips);
+    bar.append(...chips);
     show("apps", bar, ...sections);
     chips[0].focus({ preventScroll: true });
   }

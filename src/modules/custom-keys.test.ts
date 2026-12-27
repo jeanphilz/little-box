@@ -85,7 +85,7 @@ function setupState() {
       searchUrl: "",
       disabledPlugins: [],
       links: [],
-      keepReady: false,
+      keepReady: true,
       learn: true,
       everything: true,
       media: true,

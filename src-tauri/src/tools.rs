@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use lb_core::clipboard::{History, Item};
 use lb_core::config::Config;
+use lb_core::controls::{Radio, Radios, Sound};
 use lb_core::lyrics::{self, Lyrics};
 use lb_core::media::Playing;
 use lb_core::picture;
@@ -1248,6 +1249,36 @@ pub async fn media_volume(
         .flatten()
 }
 
+/// Wi-Fi and Bluetooth: whether they are on.
+#[tauri::command]
+pub async fn launcher_radios() -> Radios {
+    tauri::async_runtime::spawn_blocking(desktop::radios)
+        .await
+        .unwrap_or_default()
+}
+
+/// `false` if the system refused.
+#[tauri::command]
+pub async fn launcher_radio(radio: String, on: bool) -> bool {
+    let Some(radio) = Radio::parse(&radio) else {
+        return false;
+    };
+    tauri::async_runtime::spawn_blocking(move || desktop::set_radio(radio, on))
+        .await
+        .unwrap_or(false)
+}
+
+/// Volume of the computer, after `command` (see `lb_core::controls::change`).
+#[tauri::command]
+pub async fn launcher_sound(command: String, level: Option<f32>) -> Option<Sound> {
+    let ask =
+        move || desktop::computer_sound(|sound| lb_core::controls::change(sound, &command, level));
+    tauri::async_runtime::spawn_blocking(ask)
+        .await
+        .ok()
+        .flatten()
+}
+
 /// The user agrees, or no longer does, to send the titles to find the lyrics.
 #[tauri::command]
 pub async fn media_lyrics_on(app: AppHandle, on: bool) {
@@ -1360,10 +1391,9 @@ pub fn launcher_page(app: AppHandle, page: String) {
     crate::settings::open_page(&app, &page);
 }
 
-/// Switches a module on or off.
+/// Switches a module on or off. The launcher stays: it says what has changed.
 #[tauri::command]
 pub async fn launcher_module(app: AppHandle, module: String) -> Result<(), String> {
-    close(&app, LAUNCHER);
     let flip = |value: &mut bool| *value = !*value;
     crate::settings::change(&app, |config| match module.as_str() {
         "accents" => flip(&mut config.accents.enabled),
@@ -1373,7 +1403,10 @@ pub async fn launcher_module(app: AppHandle, module: String) -> Result<(), Strin
         "hotcoffee" => flip(&mut config.hot_coffee.enabled),
         _ => {}
     });
-    Ok(())
+    match app.state::<AppState>().awake.last_error() {
+        Some(error) if module == "hotcoffee" => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Pastes a text into the previous window.

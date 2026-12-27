@@ -36,6 +36,11 @@ const EVERY = 1000;
  * or none: it is read again a few times. */
 const PICTURE_TRIES = 4;
 const JUMP = 10_000;
+/** One notch of the wheel on the position. */
+const NOTCH = 5_000;
+/** A player takes a moment to tell its new position: until then, the old one is
+ * not shown again. */
+const SETTLE = 2_500;
 /** Height of the large view, without and with the lyrics, and side of its cover:
  * the same values as in launcher.css. */
 const LARGE = { height: 380, cover: 392 };
@@ -100,6 +105,8 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
   let shown = "";
   /** The hand holds the position: the media does not move it. */
   let held = false;
+  /** Where the user went, and when. */
+  let aimed: { at: number; since: number } | null = null;
   /** The user agreed to send the titles to find the lyrics. */
   let allowed = false;
   let singing = false;
@@ -313,13 +320,25 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
 
   async function goTo(ms: number) {
     if (!now?.seek) return;
-    held = true;
     range.value = String(ms);
     showTime();
     pane.follow(ms, now.playing);
-    await invoke("media_seek", { source: now.source, position: ms }).catch(() => {});
     held = false;
+    aimed = { at: ms, since: performance.now() };
+    await invoke("media_seek", { source: now.source, position: ms }).catch(() => (aimed = null));
     plan(300);
+  }
+
+  /** Position to show: the one the user went to, until the player is there. */
+  function position(media: Playing) {
+    if (!aimed) return media.position;
+    const gone = performance.now() - aimed.since;
+    const expected = Math.min(media.duration, aimed.at + (media.playing ? gone : 0));
+    if (gone > SETTLE || Math.abs(media.position - expected) < 1500) {
+      aimed = null;
+      return media.position;
+    }
+    return expected;
   }
   const jump = (by: number) => goTo(Math.max(0, Math.min(Number(range.max), Number(range.value) + by)));
 
@@ -336,6 +355,24 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     showTime();
   });
   range.addEventListener("change", () => goTo(Number(range.value)));
+  // Let go where it was taken: there is no change.
+  range.addEventListener("pointerup", () => setTimeout(() => (held = false)));
+  range.addEventListener("pointercancel", () => (held = false));
+  let turning: ReturnType<typeof setTimeout> | undefined;
+  range.addEventListener(
+    "wheel",
+    (event) => {
+      if (!now?.seek || !event.deltaY) return;
+      event.preventDefault();
+      held = true;
+      range.value = String(Number(range.value) - Math.sign(event.deltaY) * NOTCH);
+      showTime();
+      // One question for the whole turn of the wheel.
+      clearTimeout(turning);
+      turning = setTimeout(() => goTo(Number(range.value)), 180);
+    },
+    { passive: false },
+  );
 
   /** Loaded picture. Its address is freed once it is drawn. */
   function image(bytes: ArrayBuffer, className: string) {
@@ -419,9 +456,10 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     range.disabled = !media.seek;
     if (!held) {
       range.max = String(media.duration);
-      range.value = String(media.position);
+      const at = position(media);
+      range.value = String(at);
       showTime();
-      pane.follow(media.position, media.playing);
+      pane.follow(at, media.playing);
     }
   }
 
@@ -441,6 +479,7 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
       const key = [media.source, media.title, media.artist].join("\n");
       if (key !== track) {
         track = key;
+        aimed = null;
         tries = 0;
         if (!shown) showPicture(colorIcon("music"));
         if (isLarge()) {
@@ -473,6 +512,7 @@ export function mediaBar(changed: (bar: HTMLElement | null) => void, sized: (lar
     turn++;
     clearTimeout(timer);
     held = false;
+    aimed = null;
     now = null;
     track = sung = shown = "";
     singing = false;

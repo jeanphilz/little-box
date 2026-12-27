@@ -9,6 +9,8 @@ description = "Windows integration for little-box"
 lb-core = { path = "../lb-core" }
 windows ={ version = "0.62", features = [
     "ApplicationModel",
+    "Devices_Radios",
+    "Foundation_Collections",
     "Media",
     "Media_Control",
     "Storage_Streams",
@@ -21,6 +23,7 @@ windows ={ version = "0.62", features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
     "Win32_Media_Audio_XAudio2",
     "Win32_Security",
     "Win32_Storage_FileSystem",

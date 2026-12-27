@@ -13,7 +13,8 @@ import { engineInfo } from "../search-engines";
 import { applyAppearance, element } from "../state";
 import { showAppIcon } from "./app-icons";
 import { home as homeScreen } from "./home";
-import { NATIVE, parse, suggest, type Action, type Context, type Scope, type Suggestion } from "./plugins";
+import { drawNotice, type Notice } from "./notice";
+import { moduleOf, NATIVE, parse, suggest, type Action, type Context, type Scope, type Suggestion } from "./plugins";
 
 interface Entry {
   kind: "app" | "folder" | "file";
@@ -54,6 +55,8 @@ const FOLDING = 700;
 const MOVE = 24;
 /** Rest after the last letter before the whole computer is searched. */
 const PAUSE = 120;
+/** Time that the bar takes to say what has changed. */
+const SAID = 1500;
 
 /** Row shown when nothing is found. */
 const NOWHERE = "nowhere";
@@ -103,6 +106,8 @@ export const HINTS: Record<Action["do"], Key> = {
   page: "launcher.keys.run",
   module: "launcher.keys.run",
   music: "launcher.keys.run",
+  sound: "launcher.keys.run",
+  radio: "launcher.keys.run",
   web: "launcher.keys.search",
 };
 
@@ -159,6 +164,9 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   const pill = element("pill");
   const scopeTag = element("scope");
   const hint = element("launcher-hint");
+  const notice = element("notice");
+  const wipe = element<HTMLButtonElement>("wipe");
+  const back = element<HTMLButtonElement>("return");
   const options = new URLSearchParams(location.search);
   /** Transparent margin around the bar: Windows only. */
   const glass = options.has("glass");
@@ -176,6 +184,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   let chosen = false;
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let watching: ReturnType<typeof setInterval> | undefined;
+  let saying: ReturnType<typeof setTimeout> | undefined;
 
   // Results that change while typing pull the bar along, without a stop: the
   // springs keep their speed.
@@ -219,10 +228,88 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     folding = setTimeout(() => section.classList.remove("is-folding"), FOLDING);
   }
 
+  /** The buttons of the bar, only when they have something to do. */
+  function buttons() {
+    wipe.hidden = !query.value;
+    back.hidden = home.view !== "apps" && !home.immersed;
+  }
+
+  /** The bar folds to say what it has just done, then shows again what it showed.
+   * `wait`: until the next call. */
+  function say(content: Notice, wait = false) {
+    drawNotice(notice, content);
+    section.classList.add("is-saying");
+    resize();
+    clearTimeout(saying);
+    if (!wait) saying = setTimeout(unsay, SAID);
+  }
+
+  function silence() {
+    clearTimeout(saying);
+    const was = section.classList.contains("is-saying");
+    section.classList.remove("is-saying");
+    return was;
+  }
+
+  async function unsay() {
+    if (!silence()) return;
+    resize();
+    if (!query.value.trim()) return;
+    // The same row stays chosen, to do it again.
+    const key = rows[selected]?.key;
+    await search();
+    const again = rows.findIndex((row) => row.key === key);
+    if (again < 1) return;
+    selected = again;
+    mark(true, true);
+  }
+
+  async function readRadios() {
+    const radios = await invoke<Context["radios"]>("launcher_radios").catch(() => undefined);
+    if (JSON.stringify(radios) === JSON.stringify(context.radios)) return;
+    context.radios = radios;
+    if (query.value.trim() && !section.classList.contains("is-saying")) search();
+  }
+
+  /** Changes something on the computer, and says it. */
+  async function change({ action, icon }: Suggestion) {
+    if (action.do === "radio") {
+      const { radio, on } = action;
+      const name = t(`radio.${radio}`);
+      say({ icon, name, state: t("notice.wait"), tone: "wait" }, true);
+      const done = await invoke<boolean>("launcher_radio", { radio, on }).catch(() => false);
+      if (done && context.radios) context.radios = { ...context.radios, [radio]: on };
+      return say(done ? { icon, name, state: t(on ? "notice.on" : "notice.off"), tone: on ? "on" : "off" } : { icon, name, state: t("notice.failed"), tone: "failed" });
+    }
+    if (action.do === "sound") {
+      const { command, level } = action;
+      const sound = await invoke<{ level: number; muted: boolean } | null>("launcher_sound", { command, level: level === undefined ? null : level / 100 }).catch(() => null);
+      if (!sound) return say({ icon, name: t("notice.volume"), state: t("notice.failed"), tone: "failed" });
+      const percent = Math.round(sound.level * 100);
+      if (sound.muted) return say({ icon, name: t("notice.volume"), state: t("notice.muted"), tone: "off" });
+      return say({ icon, name: t("notice.volume"), level: percent, state: `${percent} %`, tone: "off" });
+    }
+    if (action.do === "music") {
+      const done = await invoke<boolean>("media_command", { source: null, command: action.command }).catch(() => false);
+      return say({ icon, name: t(done ? (`music.${action.command}` as Key) : "notice.nothing") });
+    }
+    if (action.do !== "module") return;
+    const page = moduleOf(action.module);
+    const done = await invoke("launcher_module", { module: action.module }).then(
+      () => true,
+      () => false,
+    );
+    context = { ...(await load()), radios: context.radios };
+    const on = !!page?.toggle?.(context.config);
+    say({ icon, name: page ? t(page.title) : "little-box", state: t(!done ? "notice.failed" : on ? "notice.on" : "notice.off"), tone: !done ? "failed" : on ? "on" : "off" });
+  }
+
   function resize() {
+    buttons();
     const shown = Math.min(rows.length, MAX_ROWS);
     let height = rows.length ? BAR + shown * ROW + 8 + FOOT : BAR;
-    if (home.immersed) height = home.immersed;
+    if (section.classList.contains("is-saying")) height = BAR;
+    else if (home.immersed) height = home.immersed;
     else if (home.view === "apps") height = TALLEST;
     else if (home.view) {
       // Its own height, whatever the one it has now.
@@ -439,6 +526,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     const row = rows[selected];
     if (!row) return;
     const { action } = row;
+    // Its row still says the opposite: only what can be repeated is.
+    if (section.classList.contains("is-saying") && action.do !== "sound" && action.do !== "music") return;
     if (action.do === "session" && action.confirm && armed !== row.key) {
       armed = row.key;
       mark();
@@ -468,13 +557,10 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       case "page":
         return call("launcher_page", { page: action.page });
       case "module":
-        return call("launcher_module", { module: action.module });
-      case "music": {
-        const { command, level } = action;
-        if (level === undefined) call("media_command", { source: null, command });
-        else call("media_volume", { source: null, program: null, level: level / 100 });
-        return call("popup_close", {});
-      }
+      case "music":
+      case "sound":
+      case "radio":
+        return change(row);
       case "web":
         return call("launcher_web", { query: action.query });
       case "window":
@@ -489,6 +575,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
 
   function reset() {
     query.value = "";
+    silence();
     clearInterval(watching);
     sequence++;
     scopeTag.hidden = true;
@@ -501,9 +588,21 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   query.addEventListener("input", () => {
     // Whoever types at once does not wait for the end of the animation.
     section.classList.remove("is-entering");
+    silence();
+    buttons();
     search();
   });
-  box.addEventListener("back", openHomeAgain);
+  wipe.addEventListener("click", () => {
+    query.value = "";
+    silence();
+    query.focus();
+    search();
+  });
+  back.addEventListener("click", () => {
+    if (home.view === "apps") openHomeAgain();
+    else home.reduce();
+    query.focus();
+  });
   function openHomeAgain() {
     home.close();
     home.open(context).then(() => query.focus());
@@ -579,15 +678,24 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
 
   /** The launcher kept ready is shown again. */
   async function open() {
-    context = await load();
+    context = { ...(await load()), radios: context.radios };
     applyAppearance(context.config);
+    names();
     reset();
     if (glass) await invoke("launcher_resize", { height: TALLEST + 2 * MARGIN });
     enter(section);
     await invoke("popup_ready");
     query.focus();
     watch();
+    readRadios();
   }
+  /** Icon, then its name when the pointer is on it. */
+  function names() {
+    for (const [button, icon, key] of [[wipe, "close", "launcher.wipe"], [back, "back", "launcher.back"]] as const) {
+      button.replaceChildren(iconElement(icon), span("bar-label", t(key)));
+    }
+  }
+  names();
   await listen("popup-open", open);
   await listen("launcher-closed", reset);
 
@@ -606,4 +714,5 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   await invoke("popup_ready");
   query.focus();
   watch();
+  readRadios();
 }

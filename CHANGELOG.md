@@ -16,8 +16,17 @@ version. It can be changed later on the status service.
 
 - Animations with a light bounce everywhere: windows, lists, menus, switches, accents and visible keys, when they appear and when they leave. One option turns them off, in the general settings.
 - Launcher: the music player takes the colours of the cover. In large, the cover melts into its own blur.
-- Launcher: shuffle, repeat, 10 seconds back and forward, and the volume of the player. Type "pause", "next" or "volume 40" to control the music from the search bar.
+- Launcher: shuffle, repeat, 10 seconds back and forward, and the volume of the player. Type "pause" or "next" to control the music from the search bar.
+- Launcher: the position in the song can be dragged back and forth, or moved with the wheel.
+- Launcher: Wi-Fi, Bluetooth and the volume of the computer, from the search bar: "wifi", "bluetooth", "volume 40".
+- Launcher: the bar says what has just changed ("Wi-Fi, On"), then goes back to what it showed.
+- Launcher: a button clears the search, another one goes back from the large cover or from all the applications.
 - Launcher: lyrics that follow the song. Off by default: the title and the artist are sent to lrclib.net to find them.
+
+### Changes
+
+- Launcher: kept ready by default, to open at once. It uses more memory at rest; the option is in the launcher settings.
+- Settings: far fewer explanations, and shorter ones.
 
 ## 1.0.3
 

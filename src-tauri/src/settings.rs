@@ -30,7 +30,7 @@ pub struct AppState {
     path: PathBuf,
     config: Mutex<Config>,
     keyboard: Result<Keyboard, String>,
-    awake: engine::Awake,
+    pub(crate) awake: engine::Awake,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

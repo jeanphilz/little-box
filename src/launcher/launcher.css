@@ -92,6 +92,188 @@
   height: 22px;
 }
 
+/* A button that shows its name when the pointer is on it. */
+.bar-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  padding: 0 7px;
+  color: var(--lb-ink-secondary);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--lb-bg-surface);
+  border: 0;
+  border-radius: var(--lb-radius-pill);
+  animation: lb-appear 160ms ease-out;
+  interpolate-size: allow-keywords;
+}
+
+.bar-button[hidden] {
+  display: none;
+}
+
+.bar-button:is(:hover, :focus-visible) {
+  color: var(--lb-ink-primary);
+  background: var(--lb-bg-hover);
+}
+
+.bar-button:focus-visible {
+  outline: 2px solid var(--lb-accent);
+  outline-offset: 1px;
+}
+
+.bar-button .line-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.bar-label {
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    width 420ms var(--spring),
+    margin 420ms var(--spring),
+    opacity 160ms ease-out;
+}
+
+.bar-button:is(:hover, :focus-visible) .bar-label {
+  width: auto;
+  margin-inline: 5px 3px;
+  opacity: 1;
+}
+
+/* Over everything: the large cover hides the field. */
+#return {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 18px;
+  z-index: 3;
+}
+
+.search-row:has(#close:not([hidden])) ~ #return {
+  inset-inline-end: 62px;
+}
+
+.is-immersed #return {
+  color: #ffffff;
+  background: rgb(0 0 0 / 34%);
+}
+
+.is-immersed #return:is(:hover, :focus-visible) {
+  background: rgb(0 0 0 / 55%);
+}
+
+/* ---------- What the bar has just changed ---------- */
+
+#notice {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 20px 0 16px;
+  font-size: 1.1rem;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition:
+    opacity 140ms ease-out,
+    transform 420ms var(--spring);
+}
+
+.is-saying #notice {
+  opacity: 1;
+  transform: none;
+}
+
+.is-saying :is(#found, #home, .launcher-foot, #return) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Not hidden: the keyboard stays in the field, to do it again or to type. */
+.is-saying .search-row {
+  opacity: 0;
+}
+
+:is(.search-row, #found, #home, .launcher-foot, #return) {
+  transition:
+    opacity 110ms ease-out,
+    visibility 110ms;
+}
+
+#notice .color-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+}
+
+#notice strong {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.notice-state {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 4px 12px;
+  color: var(--lb-ink-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--lb-bg-hover);
+  border-radius: var(--lb-radius-pill);
+}
+
+.is-saying .notice-state[data-tone="on"] {
+  color: #ffffff;
+  background: #157f3c;
+}
+
+.notice-state[data-tone="wait"] {
+  color: var(--lb-ink-secondary);
+}
+
+.notice-state[data-tone="failed"] {
+  color: #ffffff;
+  background: #c42b1c;
+}
+
+.notice-level {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  background: var(--lb-bg-hover);
+  border-radius: 8px;
+}
+
+.notice-level::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: var(--lb-ink-primary);
+  border-radius: inherit;
+  transform: scaleX(var(--level));
+  transform-origin: 0 50%;
+  transition: transform 420ms var(--spring);
+}
+
+.notice-level:dir(rtl)::after {
+  transform-origin: 100% 50%;
+}
+
 /* ---------- Results: every row has the same height ---------- */
 
 #found,
@@ -508,7 +690,7 @@
   width: 52px;
   height: 52px;
   padding: 0;
-  cursor: zoom-in;
+  cursor: pointer;
   background: none;
   border-radius: 10px;
 }
@@ -605,8 +787,8 @@
   --at: 0%;
   width: 100%;
   min-width: 0;
-  height: 12px;
-  margin: 0;
+  height: 18px;
+  margin: -3px 0;
   appearance: none;
   cursor: pointer;
   background: none;
@@ -766,7 +948,7 @@
   left: 0;
   width: var(--cover);
   height: var(--cover);
-  cursor: zoom-out;
+  cursor: pointer;
   background: none;
   border-radius: 0;
 }
