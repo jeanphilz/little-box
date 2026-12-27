@@ -72,7 +72,7 @@ function clock(tile: HTMLElement): Face {
     const seconds = now.getSeconds();
     const minutes = now.getMinutes() + seconds / 60;
     const turns = [(now.getHours() % 12) * 30 + minutes / 2, minutes * 6, seconds * 6];
-    hands.forEach((hand, at) => hand.setAttribute("transform", `rotate(${turns[at]} 100 100)`));
+    for (const [at, hand] of hands.entries()) hand.setAttribute("transform", `rotate(${turns[at]} 100 100)`);
     hands[0]?.parentElement?.setAttribute("aria-label", format({ hour: "2-digit", minute: "2-digit" }));
     // On the second, without drifting.
     return 1000 - now.getMilliseconds() + 5;

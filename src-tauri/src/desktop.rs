@@ -88,10 +88,6 @@ mod platform {
         false
     }
 
-    pub fn pin_to_desktop(_window: isize, _moved: Box<dyn Fn() + Send + Sync>) -> bool {
-        false
-    }
-
     pub fn store_apps() -> Vec<(String, String)> {
         Vec::new()
     }
