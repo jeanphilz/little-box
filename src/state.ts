@@ -17,6 +17,8 @@ export interface Config {
     /** Style of the coloured icons: `vivid`, `duo` or `soft`. */
     icons: string;
     uiScale: number;
+    /** Springs, in every window. */
+    animations: boolean;
     openWindowOnStart: boolean;
     quitOnClose: boolean;
     /** The getting started tour is still to be shown. */
@@ -74,13 +76,14 @@ export interface Config {
     /** Ids of `PLUGINS` (src/launcher/plugins.ts). */
     disabledPlugins: string[];
     links: { keyword: string; name: string; url: string }[];
-    animations: boolean;
     keepReady: boolean;
     learn: boolean;
     /** Search the whole computer with Everything (Windows). */
     everything: boolean;
     /** Show what is being played on the home screen. */
     media: boolean;
+    /** Look for the lyrics of what is played on lrclib.net. */
+    lyrics: boolean;
     /** Show the usual folders on the home screen. */
     foldersShown: boolean;
   };
@@ -161,12 +164,13 @@ export function clearPageError() {
 const darkSystem = window.matchMedia("(prefers-color-scheme: dark)");
 
 export function applyAppearance(config: Config) {
-  const { theme, palette, accent, icons, uiScale } = config.general;
+  const { theme, palette, accent, icons, uiScale, animations } = config.general;
   const root = document.documentElement;
   root.dataset.style = "flat";
   root.dataset.palette = palette;
   root.dataset.accent = accent;
   root.dataset.icons = icons;
+  root.dataset.motion = animations ? "on" : "off";
   const content = document.querySelector<HTMLElement>("[data-scaled]");
   if (content) content.style.zoom = String(uiScale / 100);
   const dark = theme === "dark" || (theme === "auto" && darkSystem.matches);

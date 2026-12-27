@@ -72,13 +72,30 @@ one-colour line icons of `src/icons.ts`.
 
 ## Launcher
 
-`src/launcher/`. The bar opens and grows with springs written as CSS `linear()`; nothing
-waits for them, and typing cuts them short. They stop with the "Bouncing animations"
-option and with the reduced motion setting of the system. No coloured glow or turning
-shape: it must not look like an assistant that is thinking.
+`src/launcher/`. No glow or turning shape: it must not look like an assistant that is
+thinking, and the logo never shows on the screen of the user.
 
 The bar has four states: compact, home (media being played, power, folders, applications), all applications by
-group, and results. Only a change of state is animated, never a letter.
+group, and results. What was on screen fades in place; rows that stay slide to their new place.
+
+What is played takes its colours from its cover: `art.ts` continues it around itself, blurs it
+in a very small image once per cover, and darkens it so that white text keeps a contrast of
+4.5:1. No live `backdrop-filter` or `filter`: the picture is only stretched. In large, the
+sharp cover melts into this background, with the controls and the lyrics on it.
+
+## Motion
+
+`src/motion.css` for what appears, is pressed or unfolds, `src/motion.ts` for what follows the
+hand (heights, selections, rows that change place). One light spring everywhere, 2.6 % too
+far, and a bouncier one for what is small. What leaves is quick: 150 ms, without a bounce.
+
+- Nothing waits for an animation: typing works from the first frame, and a spring that changes
+  its target keeps its speed.
+- Windows also leave with a movement: the page gets `popup-leave`, the window hides `LEAVING`
+  later (`tools.rs`), and the keyboard goes back to the previous window at once.
+- The native windows (accents, visible keys) do the same in Rust.
+- "Bouncing animations" in the general settings, or the reduced motion setting of the system,
+  turns all of it off.
 
 ## Demonstrations
 

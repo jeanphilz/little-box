@@ -2,11 +2,13 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use lb_core::clipboard::{History, Item};
 use lb_core::config::Config;
+use lb_core::lyrics::{self, Lyrics};
 use lb_core::media::Playing;
 use lb_core::picture;
 use lb_core::search;
@@ -32,9 +34,12 @@ const LAUNCHER_WIDTH: f64 = 640.0;
 /// Search bar alone, then with its results.
 const LAUNCHER_COMPACT: f64 = 64.0;
 const LAUNCHER_HEIGHT: f64 = 500.0;
-/// Transparent margin around the launcher, where its shadow and its bounce are
-/// drawn (`--margin` in popup.css). Windows only.
-const LAUNCHER_MARGIN: f64 = 40.0;
+/// Transparent margin around the floating windows, where their shadow and their
+/// bounce are drawn (`is-glass` in popup.css). Windows only.
+const GLASS_MARGIN: f64 = 40.0;
+/// Time a floating window has to leave the screen: a little more than `lb-leave`
+/// in popup.css.
+const LEAVING: Duration = Duration::from_millis(190);
 /// Results of each kind.
 const MAX_ENTRIES: usize = 8;
 const MAX_OTHERS: usize = 4;
@@ -54,6 +59,10 @@ pub struct Tools {
     /// Held while a window is looked for then created: two threads would create
     /// it twice.
     opening: Mutex<()>,
+    /// Windows that are leaving the screen, each with its turn: one that is asked
+    /// for again meanwhile stays.
+    leaving: Mutex<HashMap<&'static str, u64>>,
+    turns: AtomicU64,
     /// Shortcuts that could not be taken.
     refused: Mutex<Vec<&'static str>>,
     /// Shortcuts that Windows keeps for itself and that the hook takes from it.
@@ -309,16 +318,26 @@ pub fn toggle(app: &AppHandle, label: &'static str, target: isize) {
         #[cfg(windows)]
         let target = desktop::dismiss_shell_panel().unwrap_or(target);
         if let Some(window) = app.get_webview_window(label) {
-            if !window.is_visible().unwrap_or(true) {
-                // Launcher kept ready: the page shows it once it is reset.
+            let leaving = tools
+                .as_ref()
+                .is_some_and(|tools| lock(&tools.leaving).remove(label).is_some());
+            if leaving || !window.is_visible().unwrap_or(true) {
+                // Kept ready, or still on its way out: the page shows it once it
+                // is reset.
                 if let Some(tools) = app.try_state::<Tools>() {
-                    *lock(&tools.target) = target;
-                    refresh_index(&app, &tools);
+                    // Its own window can still be the active one.
+                    if !window.is_focused().unwrap_or(false) {
+                        *lock(&tools.target) = target;
+                    }
+                    if label == LAUNCHER {
+                        refresh_index(&app, &tools);
+                    }
                 }
+                let _ = window.set_ignore_cursor_events(false);
                 let _ = place(&window, label);
-                let _ = window.emit_to(label, "launcher-open", ());
+                let _ = window.emit_to(label, "popup-open", ());
             } else if window.is_focused().unwrap_or(true) {
-                close(&app, label);
+                leave(&app, label, true);
             } else {
                 focus(&window);
             }
@@ -426,11 +445,12 @@ enum Mode {
     Warm,
 }
 
-/// Margin around the launcher. The startup bar has none: it stays on screen, and
-/// a transparent margin would catch the clicks meant for what is below.
+/// Margin around a floating window. The startup bar has none: it stays on
+/// screen, and a transparent margin would catch the clicks meant for what is
+/// below.
 fn margin(label: &str, bar: bool) -> f64 {
-    if cfg!(windows) && label == LAUNCHER && !bar {
-        LAUNCHER_MARGIN
+    if cfg!(windows) && !(label == LAUNCHER && bar) {
+        GLASS_MARGIN
     } else {
         0.0
     }
@@ -462,7 +482,7 @@ fn open(app: &AppHandle, label: &'static str, mode: Mode) -> tauri::Result<()> {
     }
     let url = WebviewUrl::App(address.into());
     let (init_w, init_h) = if label == CLIPBOARD {
-        (380.0, 480.0)
+        (380.0 + 2.0 * around, 480.0 + 2.0 * around)
     } else {
         (
             LAUNCHER_WIDTH + 2.0 * around,
@@ -558,14 +578,76 @@ fn place(window: &WebviewWindow, label: &str) -> tauri::Result<(i32, i32, u32, u
     Ok((x, y, width, height))
 }
 
-/// Closes a floating window; the launcher is only hidden if it is kept ready.
-fn close(app: &AppHandle, label: &str) {
+/// Both the settings and Windows want animations. Elsewhere the floating windows
+/// are not transparent: the system closes them its own way.
+fn animated(config: &Config) -> bool {
+    #[cfg(windows)]
+    let wanted = desktop::animations_enabled();
+    #[cfg(not(windows))]
+    let wanted = false;
+    wanted && config.general.animations
+}
+
+/// Closes a floating window, because something else was opened or chosen.
+fn close(app: &AppHandle, label: &'static str) {
+    leave(app, label, false);
+}
+
+/// The page plays its way out, then the window goes. `back`: the window used
+/// before takes the keyboard back at once, nothing typed is lost meanwhile.
+fn leave(app: &AppHandle, label: &'static str, back: bool) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Some(tools) = app.try_state::<Tools>() else {
+        return finish(app, label);
+    };
+    if margin(label, is_bar(app)) == 0.0
+        || !window.is_visible().unwrap_or(false)
+        || !animated(&app.state::<AppState>().config())
+    {
+        return finish(app, label);
+    }
+    let turn = tools.turns.fetch_add(1, Ordering::Relaxed);
+    {
+        let mut leaving = lock(&tools.leaving);
+        if leaving.contains_key(label) {
+            return;
+        }
+        leaving.insert(label, turn);
+    }
+    let _ = window.set_ignore_cursor_events(true);
+    let _ = window.emit_to(label, "popup-leave", ());
+    if back && window.is_focused().unwrap_or(false) {
+        let target = *lock(&tools.target);
+        desktop::focus_window(target);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(LEAVING);
+        let Some(tools) = app.try_state::<Tools>() else {
+            return;
+        };
+        let _opening = lock(&tools.opening);
+        let mut leaving = lock(&tools.leaving);
+        if leaving.get(label) != Some(&turn) {
+            return;
+        }
+        leaving.remove(label);
+        drop(leaving);
+        finish(&app, label);
+    });
+}
+
+/// Takes a floating window away; the launcher is only hidden if it is kept ready.
+fn finish(app: &AppHandle, label: &str) {
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
     let launcher = app.state::<AppState>().config().launcher;
     if label == LAUNCHER && launcher.enabled && launcher.keep_ready && !is_bar(app) {
         let _ = window.hide();
+        let _ = window.set_ignore_cursor_events(false);
         let _ = window.emit_to(LAUNCHER, "launcher-closed", ());
     } else {
         let _ = window.destroy();
@@ -624,7 +706,12 @@ pub fn popup_ready(window: WebviewWindow) {
 
 #[tauri::command]
 pub fn popup_close(window: WebviewWindow) {
-    close(window.app_handle(), window.label());
+    let label = if window.label() == CLIPBOARD {
+        CLIPBOARD
+    } else {
+        LAUNCHER
+    };
+    leave(window.app_handle(), label, true);
 }
 
 #[tauri::command]
@@ -1082,13 +1169,14 @@ pub async fn media_picture(
     .await
 }
 
-/// "previous", "toggle" or "next".
+/// `command`: an id of `lb_core::media::Command`. `source`: the program, or
+/// nothing for the one that plays.
 #[tauri::command]
-pub async fn media_command(source: String, command: String) -> bool {
+pub async fn media_command(source: Option<String>, command: String) -> bool {
     let Some(command) = lb_core::media::Command::parse(&command) else {
         return false;
     };
-    let send = move || desktop::media_command(&source, command);
+    let send = move || desktop::media_command(source.as_deref(), command);
     let sent = tauri::async_runtime::spawn_blocking(send).await;
     sent.unwrap_or(false)
 }
@@ -1137,6 +1225,109 @@ pub async fn media_seek(source: String, position: u64) -> bool {
     let send = move || desktop::media_seek(&source, position);
     let sent = tauri::async_runtime::spawn_blocking(send).await;
     sent.unwrap_or(false)
+}
+
+/// Volume of the program that plays, from 0 to 1, after having changed it to
+/// `level`. Nothing if it has no volume of its own.
+#[tauri::command]
+pub async fn media_volume(
+    source: Option<String>,
+    program: Option<String>,
+    level: Option<f32>,
+) -> Option<f32> {
+    let ask = move || {
+        let (source, program) = match (source, program) {
+            (Some(source), Some(program)) => (source, program),
+            _ => desktop::now_playing(None).map(|media| (media.source, media.app))?,
+        };
+        desktop::media_volume(&source, &program, level.filter(|level| level.is_finite()))
+    };
+    tauri::async_runtime::spawn_blocking(ask)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// The user agrees, or no longer does, to send the titles to find the lyrics.
+#[tauri::command]
+pub async fn media_lyrics_on(app: AppHandle, on: bool) {
+    crate::settings::change(&app, |config| config.launcher.lyrics = on);
+}
+
+/// Answers already received: a title is only sent once.
+static LYRICS: Mutex<Vec<(String, Option<Lyrics>)>> = Mutex::new(Vec::new());
+const MAX_LYRICS: usize = 20;
+/// The service asked to wait until then.
+static QUIET: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Lyrics of a title, from lrclib.net. Only once the user has agreed: this is
+/// the only thing of the launcher that leaves the computer.
+#[tauri::command]
+pub async fn media_lyrics(
+    app: AppHandle,
+    title: String,
+    artist: String,
+    duration: u64,
+) -> Result<Option<Lyrics>, String> {
+    if !app.state::<AppState>().config().launcher.lyrics {
+        return Err("off".into());
+    }
+    let read = move || {
+        let (title, artist) = lyrics::tidy(&title, &artist);
+        if title.is_empty() {
+            return Ok(None);
+        }
+        let key = format!("{title}\n{artist}\n{}", duration / 1000);
+        let known = lock(&LYRICS)
+            .iter()
+            .find(|(other, _)| *other == key)
+            .map(|(_, found)| found.clone());
+        if let Some(found) = known {
+            return Ok(found);
+        }
+        if lock(&QUIET).is_some_and(|until| Instant::now() < until) {
+            return Err("busy".to_string());
+        }
+        let answer = crate::status::client()
+            .and_then(|client| {
+                client
+                    .get(lyrics::address(&title, &artist))
+                    // The service asks for the address of the program.
+                    .header(
+                        reqwest::header::USER_AGENT,
+                        concat!(
+                            "little-box/",
+                            env!("CARGO_PKG_VERSION"),
+                            " (https://little-box.site)"
+                        ),
+                    )
+                    .send()
+            })
+            .map_err(|error| error.to_string())?;
+        if matches!(answer.status().as_u16(), 429 | 503) {
+            let wait = answer
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok()?.parse().ok())
+                .unwrap_or(60_u64);
+            *lock(&QUIET) = Some(Instant::now() + Duration::from_secs(wait.clamp(1, 3600) + 5));
+            return Err("busy".to_string());
+        }
+        let records: Vec<lyrics::Record> = answer
+            .error_for_status()
+            .and_then(|answer| answer.json())
+            .map_err(|error| error.to_string())?;
+        let found = lyrics::choose(&records, &artist, duration);
+        let mut known = lock(&LYRICS);
+        known.push((key, found.clone()));
+        if known.len() > MAX_LYRICS {
+            known.remove(0);
+        }
+        Ok(found)
+    };
+    tauri::async_runtime::spawn_blocking(read)
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1311,7 +1502,7 @@ pub fn launcher_copy(app: AppHandle, text: String) {
     if let Some(desktop) = &app.state::<Tools>().desktop {
         desktop.copy(Content::Text(&text));
     }
-    close(&app, LAUNCHER);
+    leave(&app, LAUNCHER, true);
 }
 
 #[tauri::command]
@@ -1335,9 +1526,9 @@ mod tests {
     fn the_margin_does_not_move_the_launcher() {
         let area = (100, 100, 0, 0, 1920, 1080);
         let (x, y, w, h) = popup_geometry(LAUNCHER, area, 1.5, 0.0);
-        let around = (LAUNCHER_MARGIN * 1.5) as i32;
+        let around = (GLASS_MARGIN * 1.5) as i32;
         assert_eq!(
-            popup_geometry(LAUNCHER, area, 1.5, LAUNCHER_MARGIN),
+            popup_geometry(LAUNCHER, area, 1.5, GLASS_MARGIN),
             (
                 x - around,
                 y - around,

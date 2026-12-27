@@ -43,6 +43,14 @@ fn open_process_of(window: HWND) -> Option<Handle> {
     }
 }
 
+/// Name of the file of a process, without its extension.
+pub(crate) fn program_of(pid: u32) -> Option<String> {
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let path = exe_path(&Handle(process))?;
+    let stem = std::path::Path::new(&path).file_stem()?;
+    Some(stem.to_string_lossy().into_owned())
+}
+
 fn exe_path(process: &Handle) -> Option<String> {
     let mut buffer = [0u16; 1024];
     let mut len = buffer.len() as u32;

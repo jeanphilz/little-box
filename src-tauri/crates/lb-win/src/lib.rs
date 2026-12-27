@@ -24,6 +24,7 @@ mod package;
 mod popup;
 mod process;
 mod session;
+mod volume;
 mod winsettings;
 
 pub use awake::Awake;
@@ -45,6 +46,8 @@ pub use memory::{
     wait_for_exit,
 };
 pub use package::{is_packaged, set_startup, startup_enabled};
+pub use popup::animations_enabled;
 pub use process::is_running;
 pub use session::{focus_window, local_time, session_command};
+pub use volume::media_volume;
 pub use winsettings::{SettingState, WindowsSetting};

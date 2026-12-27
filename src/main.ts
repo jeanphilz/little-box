@@ -25,7 +25,8 @@ import { initLauncherPlugins } from "./modules/launcher-plugins";
 import { initSnippets } from "./modules/snippets";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { initTour } from "./modules/tour";
-import { clearPageError, element, load, showError } from "./state";
+import { spring } from "./motion";
+import { clearPageError, element, load, renderers, showError } from "./state";
 import { installTitleBar } from "./titlebar";
 import { blockReload } from "./webview-guard";
 
@@ -74,7 +75,25 @@ function open(module: string) {
     else button.removeAttribute("aria-current");
   }
   element("content").scrollTop = 0;
+  followMenu();
 }
+
+// The mark of the current page is one shape that slides along the menu.
+const menu = document.querySelector<HTMLElement>(".menu")!;
+const pill = document.querySelector<HTMLElement>(".nav-pill")!;
+const place = spring((y) => {
+  pill.style.transform = `translateY(${y}px)`;
+});
+function followMenu(still = false) {
+  const item = menu.querySelector<HTMLElement>(".nav-item.is-active");
+  if (!item) return;
+  const top = item.getBoundingClientRect().top - menu.getBoundingClientRect().top + menu.scrollTop;
+  pill.style.height = `${item.offsetHeight}px`;
+  if (!still) place.to(top);
+  else if (top !== place.target) place.set(top);
+}
+new ResizeObserver(() => followMenu(true)).observe(menu);
+renderers.push(() => followMenu(true));
 
 for (const button of buttons) {
   button.addEventListener("click", () => open(button.dataset.module ?? ""));

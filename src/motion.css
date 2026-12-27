@@ -1,0 +1,252 @@
+/* ==========================================================================
+   Motion
+   Everything moves like a light spring: it goes a little too far, then settles.
+   The numbers that follow the hand (height of the launcher, selections) use the
+   same spring in motion.ts. Nothing waits for an animation.
+   General settings turn all of it off (`data-motion`), and so does the system.
+   ========================================================================== */
+
+:root {
+  /* Damped springs, sampled. The first one is that of motion.ts: 2.6 % too far. */
+  --spring: linear(0, 0.039, 0.135, 0.258, 0.39, 0.518, 0.634, 0.734, 0.817, 0.883, 0.933, 0.969, 0.994, 1.011, 1.02, 1.025, 1.026, 1.025, 1.022, 1.019, 1.015, 1.012, 1.009, 1.007, 1.005, 1.003, 1);
+  /* Damping 0.48, for what is small. */
+  --spring-bouncy: linear(0, 0.091, 0.303, 0.557, 0.795, 0.982, 1.106, 1.167, 1.178, 1.155, 1.114, 1.069, 1.028, 0.997, 0.977, 0.969, 0.969, 0.974, 0.981, 0.99, 0.997, 1.002, 1.005, 1.006, 1.005, 1.004, 1);
+}
+
+:root[data-motion="off"] :is(*, *::before, *::after, *::details-content, *::backdrop) {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+
+@keyframes lb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+@keyframes lb-row {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+}
+
+@keyframes lb-open {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.92);
+  }
+}
+
+@keyframes lb-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+}
+
+@keyframes lb-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Settings window ---------- */
+
+.view {
+  animation: lb-appear 160ms ease-out;
+}
+
+.view :is(.view-header, .panel, .module, .cards-title) {
+  animation: lb-rise 520ms var(--spring) backwards;
+}
+
+.view :is(.panel, .module):nth-child(2) { animation-delay: 30ms; }
+.view :is(.panel, .module):nth-child(3) { animation-delay: 60ms; }
+.view :is(.panel, .module):nth-child(4) { animation-delay: 90ms; }
+.view :is(.panel, .module):nth-child(5) { animation-delay: 120ms; }
+.view :is(.panel, .module):nth-child(n + 6) { animation-delay: 150ms; }
+
+.view-header .title-icon {
+  animation: lb-pop 520ms 60ms var(--spring-bouncy) backwards;
+}
+
+@keyframes lb-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+/* The mark of the current page: main.ts slides it. */
+.menu {
+  position: relative;
+}
+
+.nav-pill {
+  position: absolute;
+  top: 0;
+  inset-inline: 12px;
+  height: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--lb-ink-primary) 9%, transparent);
+  border-radius: var(--lb-radius-field, var(--lb-radius-sm));
+}
+
+:root[data-style="flat"] .nav-pill {
+  inset-inline: 8px;
+}
+
+.menu .nav-item.is-active,
+:root[data-style="flat"] .menu .nav-item.is-active {
+  background: none;
+}
+
+.nav-item :is(.color-icon, .line-icon) {
+  transition: scale 420ms var(--spring-bouncy);
+}
+
+.nav-item:active :is(.color-icon, .line-icon) {
+  scale: 0.84;
+}
+
+/* What is pressed gives way, then springs back. */
+:is(.lb-btn, .icon, .icon-button, .swatch, .tour-tile) {
+  transition:
+    background-color var(--lb-fast) var(--lb-ease),
+    border-color var(--lb-fast) var(--lb-ease),
+    color var(--lb-fast) var(--lb-ease),
+    box-shadow var(--lb-fast) var(--lb-ease),
+    transform 420ms var(--spring-bouncy);
+}
+
+.lb-btn:active:enabled {
+  transform: scale(0.95);
+}
+
+:is(.icon, .icon-button):active:enabled {
+  transform: scale(0.86);
+}
+
+.switch::before {
+  transition:
+    inset-inline-start 420ms var(--spring-bouncy),
+    width 220ms var(--lb-ease),
+    background-color var(--lb-base) var(--lb-ease);
+}
+
+.module {
+  transition:
+    box-shadow var(--lb-base) var(--lb-ease),
+    border-color var(--lb-base) var(--lb-ease),
+    transform 420ms var(--spring-bouncy);
+}
+
+.module:hover {
+  transform: translateY(-3px);
+}
+
+/* A section unfolds to its own height. */
+details.panel {
+  interpolate-size: allow-keywords;
+}
+
+details.panel > summary::after {
+  transition: rotate 420ms var(--spring-bouncy);
+}
+
+details.panel::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 420ms var(--spring),
+    opacity 180ms ease-out,
+    overflow 420ms allow-discrete,
+    content-visibility 420ms allow-discrete;
+}
+
+details.panel[open]::details-content {
+  height: auto;
+  overflow: visible;
+  opacity: 1;
+}
+
+/* The dialogs also leave with a movement. */
+#terms,
+.confirm {
+  opacity: 0;
+  transform: translateY(8px) scale(0.95);
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms ease-in,
+    display 140ms allow-discrete,
+    overlay 140ms allow-discrete;
+}
+
+#terms[open],
+.confirm[open] {
+  opacity: 1;
+  transform: none;
+  animation: none;
+  transition:
+    opacity 160ms ease-out,
+    transform 480ms var(--spring),
+    display 480ms allow-discrete,
+    overlay 480ms allow-discrete;
+}
+
+@starting-style {
+  #terms[open],
+  .confirm[open] {
+    opacity: 0;
+    transform: translateY(18px) scale(0.92);
+  }
+}
+
+:is(#terms, .confirm)::backdrop {
+  opacity: 0;
+  transition:
+    opacity 160ms ease-out,
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+}
+
+:is(#terms, .confirm)[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  :is(#terms, .confirm)[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* ---------- Floating windows ---------- */
+
+.popup section {
+  transform-origin: 50% 0;
+}
+
+.is-glass section.is-entering {
+  animation: lb-open 520ms var(--spring);
+}
+
+.is-glass section.is-leaving {
+  pointer-events: none;
+  animation: lb-leave 150ms ease-in forwards;
+}
+
+.result.is-new {
+  animation: lb-row 520ms var(--spring) backwards;
+}
+
+.result.is-new:nth-child(3) { animation-delay: 20ms; }
+.result.is-new:nth-child(4) { animation-delay: 40ms; }
+.result.is-new:nth-child(5) { animation-delay: 60ms; }
+.result.is-new:nth-child(6) { animation-delay: 80ms; }
+.result.is-new:nth-child(7) { animation-delay: 100ms; }
+.result.is-new:nth-child(8) { animation-delay: 120ms; }
+.result.is-new:nth-child(n + 9) { animation-delay: 140ms; }

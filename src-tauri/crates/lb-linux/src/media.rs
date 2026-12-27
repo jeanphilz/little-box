@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use lb_core::media::{Command, Playing};
+use lb_core::media::{Command, Playing, Repeat};
 use zbus::blocking::Connection;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const ROOT: &str = "org.mpris.MediaPlayer2";
@@ -123,12 +123,17 @@ fn describe(source: String, mut player: Properties, playing: bool) -> Playing {
     let short = short.unwrap_or_default().to_string();
     let duration = micros(&mut about, "mpris:length") / 1000;
     let artists: Vec<String> = take(&mut about, "xesam:artist").unwrap_or_default();
+    let shuffle = take::<bool>(&mut player, "Shuffle");
+    let repeat = take::<String>(&mut player, "LoopStatus").map(|status| repeat_of(&status));
     let flag = |player: &mut Properties, name| take::<bool>(player, name).unwrap_or(false);
     Playing {
         icon: desktop_file(if entry.is_empty() { &short } else { &entry }),
         app: take(&mut root, "Identity").unwrap_or(short),
         title: take(&mut about, "xesam:title").unwrap_or_default(),
         artist: artists.join(", "),
+        album: take(&mut about, "xesam:album").unwrap_or_default(),
+        shuffle,
+        repeat,
         playing,
         previous: flag(&mut player, "CanGoPrevious"),
         next: flag(&mut player, "CanGoNext"),
@@ -208,11 +213,63 @@ fn allowed(source: &str) -> Option<&str> {
     source.starts_with(PREFIX).then_some(source)
 }
 
-pub fn media_command(source: &str, command: Command) -> bool {
+fn repeat_of(status: &str) -> Repeat {
+    match status {
+        "Track" => Repeat::One,
+        "Playlist" => Repeat::All,
+        _ => Repeat::Off,
+    }
+}
+
+fn change(source: &str, name: &str, value: Value<'_>) -> Option<()> {
+    bus()?
+        .call_method(
+            Some(allowed(source)?),
+            PATH,
+            Some("org.freedesktop.DBus.Properties"),
+            "Set",
+            &(PLAYER, name, value),
+        )
+        .ok()
+        .map(drop)
+}
+
+/// `source`: the player, or `None` for the one that plays.
+pub fn media_command(source: Option<&str>, command: Command) -> bool {
+    let current;
+    let source = match source {
+        Some(source) => source,
+        None => {
+            let Some(playing) = now_playing(None) else {
+                return false;
+            };
+            current = playing.source;
+            &current
+        }
+    };
     let method = match command {
         Command::Previous => "Previous",
         Command::Toggle => "PlayPause",
+        Command::Play => "Play",
+        Command::Pause => "Pause",
         Command::Next => "Next",
+        Command::Shuffle | Command::Repeat => {
+            let send = || {
+                let mut player = properties(allowed(source)?, PLAYER)?;
+                if command == Command::Shuffle {
+                    let on = take::<bool>(&mut player, "Shuffle")?;
+                    return change(source, "Shuffle", Value::from(!on));
+                }
+                let status: String = take(&mut player, "LoopStatus")?;
+                let next = match repeat_of(&status).next() {
+                    Repeat::Off => "None",
+                    Repeat::All => "Playlist",
+                    Repeat::One => "Track",
+                };
+                change(source, "LoopStatus", Value::from(next))
+            };
+            return send().is_some();
+        }
     };
     let send = || {
         bus()?
@@ -232,6 +289,17 @@ pub fn media_raise(source: &str) -> bool {
             .ok()
     };
     raise().is_some()
+}
+
+/// Volume of this player, from 0 to 1, after having changed it to `level`.
+pub fn media_volume(source: &str, _app: &str, level: Option<f32>) -> Option<f32> {
+    if let Some(level) = level {
+        let level = level.clamp(0.0, 1.0);
+        change(source, "Volume", Value::from(f64::from(level)))?;
+        return Some(level);
+    }
+    let mut player = properties(allowed(source)?, PLAYER)?;
+    take::<f64>(&mut player, "Volume").map(|volume| volume.clamp(0.0, 1.0) as f32)
 }
 
 /// `position`: milliseconds from the start.

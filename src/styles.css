@@ -269,14 +269,6 @@ code.command {
 
 .view {
   max-width: 1500px;
-  animation: lb-enter 220ms var(--lb-ease);
-}
-
-@keyframes lb-enter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
 }
 
 /* ---------- Page header ---------- */
@@ -561,21 +553,9 @@ input[type="file"] {
   box-shadow: var(--lb-shadow-float);
 }
 
-#terms[open],
-.confirm[open] {
-  animation: lb-pop 200ms var(--lb-ease);
-}
-
 #terms::backdrop,
 .confirm::backdrop {
   background: var(--lb-scrim);
-}
-
-@keyframes lb-pop {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
 }
 
 #terms {
@@ -881,7 +861,7 @@ input[type="file"] {
    up one after the other. */
 @media (prefers-reduced-motion: no-preference) {
   #shell.is-revealed {
-    animation: lb-pop 320ms var(--lb-ease);
+    animation: lb-rise 520ms var(--spring);
   }
 
   #tour[open] .tour-logo {

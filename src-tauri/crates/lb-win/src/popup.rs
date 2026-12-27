@@ -71,7 +71,12 @@ const MARGIN: f32 = 8.0;
 
 /// Bounce of the popup when it opens.
 const BOUNCE: Duration = Duration::from_millis(340);
-const BOUNCE_TIMER: usize = 1;
+/// The popup shrinks and fades when it closes. The keys no longer reach it.
+const FADE: Duration = Duration::from_millis(120);
+/// The selection slides from one variant to the next.
+const SLIDE: Duration = Duration::from_millis(260);
+/// Shared by these three.
+const MOTION_TIMER: usize = 1;
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
 
@@ -92,6 +97,8 @@ pub struct Style {
     pub theme: Theme,
     /// Colours of the chosen theme and accent (light or dark variant, as chosen).
     pub colors: NativeColors,
+    /// The settings want animations; Windows can refuse them.
+    pub animated: bool,
 }
 
 /// Mouse action on the popup.
@@ -205,6 +212,11 @@ struct Popup {
     colors: NativeColors,
     /// Start of the bounce, while it lasts.
     opened: Option<Instant>,
+    /// Start of the fade, while it lasts.
+    closed: Option<Instant>,
+    /// Cell that the selection comes from, and when it left it.
+    slid: Option<(f32, Instant)>,
+    animated: bool,
     /// Below the text cursor: grows from its top edge.
     below: bool,
 }
@@ -235,6 +247,9 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>, on_event: OnEv
                     dark: false,
                     colors: GeneralConfig::default().native_colors(false),
                     opened: None,
+                    closed: None,
+                    slid: None,
+                    animated: false,
                     below: false,
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
@@ -299,16 +314,16 @@ unsafe extern "system" fn window_proc(
             LRESULT(0)
         }
         WM_TIMER => {
-            with_popup(Popup::bounce);
+            with_popup(Popup::next_image);
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
             with_popup(|popup| {
                 if let Some(index) = popup.cell_at(lparam)
                     && popup.selected != Some(index)
+                    && popup.closed.is_none()
                 {
-                    popup.selected = Some(index);
-                    popup.paint();
+                    popup.select(index);
                     (popup.on_event)(PopupEvent::Hover);
                 }
             });
@@ -321,7 +336,9 @@ unsafe extern "system" fn window_proc(
                 } else {
                     popup.cell_at(lparam)
                 };
-                if let Some(index) = cell {
+                if let Some(index) = cell
+                    && popup.closed.is_none()
+                {
                     (popup.on_event)(PopupEvent::Click(index));
                 }
             });
@@ -357,10 +374,7 @@ impl Popup {
                     self.offer = Some((text, width));
                     self.show(style);
                 }
-                Command::Select(index) => {
-                    self.selected = Some(index);
-                    self.paint();
-                }
+                Command::Select(index) => self.select(index),
                 Command::Hide => self.hide(),
                 Command::Quit => unsafe { PostQuitMessage(0) },
             }
@@ -376,7 +390,10 @@ impl Popup {
         };
         self.colors = style.colors;
         self.place(style.zoom);
-        self.opened = animations_enabled().then(Instant::now);
+        self.animated = style.animated && animations_enabled();
+        self.opened = self.animated.then(Instant::now);
+        self.closed = None;
+        self.slid = None;
         self.paint();
         unsafe {
             let _ = SetWindowPos(
@@ -389,36 +406,88 @@ impl Popup {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
             if self.opened.is_some() {
-                SetTimer(Some(self.window), BOUNCE_TIMER, 10, None);
+                SetTimer(Some(self.window), MOTION_TIMER, 10, None);
             }
         }
         VISIBLE_WINDOW.store(self.window.0 as isize, Ordering::Relaxed);
     }
 
-    /// Next image of the bounce. The keys answer from the first one.
-    fn bounce(&mut self) {
+    fn select(&mut self, index: usize) {
+        let from = self.cell();
+        self.selected = Some(index);
+        self.slid = from
+            .filter(|_| self.animated)
+            .map(|from| (from, Instant::now()));
+        self.paint();
+        if self.slid.is_some() {
+            unsafe {
+                SetTimer(Some(self.window), MOTION_TIMER, 10, None);
+            }
+        }
+    }
+
+    /// Where the selection is drawn, in cells.
+    fn cell(&self) -> Option<f32> {
+        let to = self.selected? as f32;
+        Some(self.slid.map_or(to, |(from, at)| {
+            from + (to - from) * settle(at.elapsed(), SLIDE)
+        }))
+    }
+
+    /// Next image of what moves. The keys answer from the first one.
+    fn next_image(&mut self) {
+        if self.closed.is_some_and(|at| at.elapsed() >= FADE) {
+            return self.vanish();
+        }
         if self.opened.is_some_and(|at| at.elapsed() >= BOUNCE) {
             self.opened = None;
         }
-        if self.opened.is_none() {
-            self.stop_bounce();
+        if self.slid.is_some_and(|(_, at)| at.elapsed() >= SLIDE) {
+            self.slid = None;
+        }
+        if self.opened.is_none() && self.slid.is_none() && self.closed.is_none() {
+            self.stop_motion();
         }
         self.paint();
     }
 
-    fn stop_bounce(&mut self) {
+    fn stop_motion(&mut self) {
         self.opened = None;
+        self.slid = None;
+        self.closed = None;
         unsafe {
-            let _ = KillTimer(Some(self.window), BOUNCE_TIMER);
+            let _ = KillTimer(Some(self.window), MOTION_TIMER);
         }
     }
 
     fn hide(&mut self) {
         VISIBLE_WINDOW.store(0, Ordering::Relaxed);
-        self.stop_bounce();
+        let visible = unsafe { IsWindowVisible(self.window) }.as_bool();
+        if !self.animated || !visible {
+            return self.vanish();
+        }
+        if self.closed.is_none() {
+            self.closed = Some(Instant::now());
+            unsafe {
+                SetTimer(Some(self.window), MOTION_TIMER, 10, None);
+            }
+        }
+    }
+
+    fn vanish(&mut self) {
+        self.stop_motion();
         unsafe {
             let _ = ShowWindow(self.window, SW_HIDE);
         }
+    }
+
+    /// Size and opacity of the drawing, from 0 to 1.
+    fn look(&self) -> (f32, f32) {
+        let size = self.opened.map_or(1.0, |at| spring(at.elapsed()));
+        self.closed.map_or((size, 1.0), |at| {
+            let left = 1.0 - (at.elapsed().as_secs_f32() / FADE.as_secs_f32()).min(1.0);
+            (size * (0.9 + 0.1 * left), left)
+        })
     }
 
     fn width(&self) -> f32 {
@@ -520,18 +589,22 @@ impl Popup {
     }
 }
 
-/// Size during the bounce: a damped spring, from 0.72 to 1 with a small
-/// overshoot.
-fn spring(elapsed: Duration) -> f32 {
-    let progress = elapsed.as_secs_f32() / BOUNCE.as_secs_f32();
+/// A damped spring that goes from 0 to 1 in this time, with a small overshoot.
+fn settle(elapsed: Duration, time: Duration) -> f32 {
+    let progress = elapsed.as_secs_f32() / time.as_secs_f32();
     if progress >= 1.0 {
         return 1.0;
     }
-    1.0 - 0.28 * (-4.8 * progress).exp() * (progress * 6.0).cos()
+    1.0 - (-4.8 * progress).exp() * (progress * 6.0).cos()
+}
+
+/// Size during the bounce, from 0.72 to 1.
+fn spring(elapsed: Duration) -> f32 {
+    0.72 + 0.28 * settle(elapsed, BOUNCE)
 }
 
 /// Windows setting "Animation effects".
-fn animations_enabled() -> bool {
+pub fn animations_enabled() -> bool {
     let mut enabled = windows::core::BOOL(1);
     unsafe {
         let _ = SystemParametersInfoW(
@@ -693,7 +766,8 @@ impl Painter {
     fn present(&self, popup: &Popup) -> Result<()> {
         on_bitmap(popup.size, |dc, _| {
             self.draw(dc, popup)?;
-            update_layered(popup.window, popup.position, popup.size, dc)
+            let (_, opacity) = popup.look();
+            update_layered(popup.window, popup.position, popup.size, dc, opacity)
         })
     }
 
@@ -731,7 +805,7 @@ impl Painter {
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             target.Clear(Some(&D2D1_COLOR_F::default()));
             // From the middle of the edge next to the text.
-            let size = popup.opened.map_or(1.0, |at| spring(at.elapsed()));
+            let (size, _) = popup.look();
             let edge = if popup.below { panel.top } else { panel.bottom };
             target.SetTransform(&Matrix3x2 {
                 M11: size,
@@ -790,22 +864,25 @@ impl Painter {
                 }
             }
 
+            let chosen = popup.cell();
+            if let Some(cell) = chosen.filter(|_| !popup.variants.is_empty()) {
+                let left = MARGIN + PADDING + CELL_WIDTH * cell;
+                let shape = self.rounded(
+                    rect(
+                        left + 2.0,
+                        MARGIN + PADDING,
+                        left + CELL_WIDTH - 2.0,
+                        MARGIN + HEIGHT - PADDING,
+                    ),
+                    cell_corners,
+                )?;
+                target.FillGeometry(&shape, &accent, None);
+            }
             for (index, &variant) in popup.variants.iter().enumerate() {
                 let left = MARGIN + PADDING + CELL_WIDTH * index as f32;
                 let right = left + CELL_WIDTH;
-                let selected = popup.selected == Some(index);
-                if selected {
-                    let cell = self.rounded(
-                        rect(
-                            left + 2.0,
-                            MARGIN + PADDING,
-                            right - 2.0,
-                            MARGIN + HEIGHT - PADDING,
-                        ),
-                        cell_corners,
-                    )?;
-                    target.FillGeometry(&cell, &accent, None);
-                }
+                // The letter that the selection covers, even on its way.
+                let selected = chosen.is_some_and(|cell| (cell - index as f32).abs() < 0.5);
                 let (letter_brush, number_brush) = if selected {
                     (&inverse, &inverse)
                 } else {
@@ -897,7 +974,14 @@ pub(crate) fn on_bitmap(size: SIZE, draw: impl FnOnce(HDC, *const u8) -> Result<
 }
 
 /// Shows the image of `dc` as the content of a layered window.
-pub(crate) fn update_layered(window: HWND, position: POINT, size: SIZE, dc: HDC) -> Result<()> {
+/// `opacity`: from 0 to 1.
+pub(crate) fn update_layered(
+    window: HWND,
+    position: POINT,
+    size: SIZE,
+    dc: HDC,
+    opacity: f32,
+) -> Result<()> {
     unsafe {
         UpdateLayeredWindow(
             window,
@@ -910,7 +994,7 @@ pub(crate) fn update_layered(window: HWND, position: POINT, size: SIZE, dc: HDC)
             Some(&BLENDFUNCTION {
                 BlendOp: AC_SRC_OVER as u8,
                 BlendFlags: 0,
-                SourceConstantAlpha: 255,
+                SourceConstantAlpha: (opacity.clamp(0.0, 1.0) * 255.0).round() as u8,
                 AlphaFormat: AC_SRC_ALPHA as u8,
             }),
             ULW_ALPHA,
@@ -1014,6 +1098,14 @@ pub(crate) fn system_uses_dark_theme() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_selection_lands_on_its_cell() {
+        assert_eq!(settle(Duration::ZERO, SLIDE), 0.0);
+        assert_eq!(settle(SLIDE, SLIDE), 1.0);
+        let end = settle(SLIDE - Duration::from_millis(1), SLIDE);
+        assert!((end - 1.0).abs() < 0.02, "no jump at the end: {end}");
+    }
 
     #[test]
     fn the_bounce_starts_small_and_stays_in_the_margin() {

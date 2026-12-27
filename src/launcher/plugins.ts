@@ -23,6 +23,8 @@ export type Action =
   | { do: "session"; id: string; confirm: boolean }
   | { do: "page"; page: string }
   | { do: "module"; module: string }
+  /** To what plays: a command of `media_command`, or a volume in percent. */
+  | { do: "music"; command: string; level?: number }
   /** Replaces what is typed. */
   | { do: "fill"; text: string }
   | { do: "web"; query: string }
@@ -58,6 +60,7 @@ export const PLUGINS = [
   { id: "snippets", icon: "snippets", prefix: ";" },
   { id: "emoji", icon: "emoji", prefix: ":" },
   { id: "commands", icon: "system", prefix: ">" },
+  { id: "media", icon: "music", prefix: "" },
   { id: "modules", icon: "general", prefix: "" },
   { id: "system", icon: "general", prefix: "" },
   { id: "links", icon: "link", prefix: "" },
@@ -91,6 +94,18 @@ const SESSION: { id: string; confirm: boolean; words: string }[] = [
   { id: "signout", confirm: true, words: "logout signout logoff deconnexion session sesion sair" },
   { id: "trash", confirm: true, words: "trash recycle bin vider corbeille papelera lixeira empty" },
 ];
+
+const MUSIC: { id: string; words: string }[] = [
+  { id: "pause", words: "pause stop musique music pausa pausar إيقاف" },
+  { id: "play", words: "play resume lecture lire musique music reprendre reproducir tocar تشغيل" },
+  { id: "next", words: "next skip suivant suivante musique music siguiente proxima التالي" },
+  { id: "previous", words: "previous precedent precedente musique music anterior السابق" },
+  { id: "shuffle", words: "shuffle random aleatoire melanger musique music aleatorio عشوائي" },
+  { id: "repeat", words: "repeat loop repeter boucle musique music repetir تكرار" },
+  { id: "mute", words: "mute silence muet couper son musique music silenciar mudo كتم" },
+];
+/** "volume 40", "vol 40 %". */
+const VOLUME = /^(?:volume|vol|volumen|صوت)\s*(\d{1,3})\s*%?$/i;
 
 const PAGES: { page: ColorIconName; title: Key; toggle?: (config: Config) => boolean }[] = [
   { page: "accents", title: "accents.title", toggle: (config) => config.accents.enabled },
@@ -267,6 +282,23 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
     });
   },
 
+  media(query, { config }) {
+    if (!config.launcher.media) return [];
+    const detail = t("plugin.media");
+    const wanted = VOLUME.exec(query.trim());
+    if (wanted) {
+      const level = Math.min(100, Number(wanted[1]));
+      return [{ key: "music:volume", icon: "music", title: t("music.volume", String(level)), detail, score: ANSWER, action: { do: "music", command: "volume", level } }];
+    }
+    return MUSIC.flatMap(({ id, words }) => {
+      const title = t(`music.${id}` as Key);
+      const score = match(query, title, words);
+      if (score === undefined) return [];
+      const action = id === "mute" ? { do: "music" as const, command: "volume", level: 0 } : { do: "music" as const, command: id };
+      return [{ key: `music:${id}`, icon: "music", title, detail, score, action }];
+    });
+  },
+
   modules(query, { config }) {
     return PAGES.flatMap(({ page, title, toggle }) => {
       const name = t(title);
@@ -332,8 +364,8 @@ export function suggest(scope: Scope, text: string, context: Context): Suggestio
         action: { do: "fill", text: prefix },
       }));
   }
-  // The commands scope also shows the modules and the system settings.
-  const wanted: PluginId[] = scope === "commands" ? ["commands", "modules", "system"] : scope ? [scope] : PLUGINS.map(({ id }) => id);
+  // The commands scope also shows the music, the modules and the system settings.
+  const wanted: PluginId[] = scope === "commands" ? ["commands", "media", "modules", "system"] : scope ? [scope] : PLUGINS.map(({ id }) => id);
   if (!text && !scope) return [];
   const available = plugins(os);
   const found = wanted

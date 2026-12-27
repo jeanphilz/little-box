@@ -186,3 +186,23 @@ describe("plugins", () => {
     expect(HINTS.session).toBe("launcher.keys.run");
   });
 });
+
+describe("music", () => {
+  const playing = () => {
+    const about = context();
+    about.config.launcher.media = true;
+    return about;
+  };
+
+  it("controls what plays, from the keyboard", () => {
+    expect(best("pause", playing())?.action).toEqual({ do: "music", command: "pause" });
+    expect(best("next title", playing())?.action).toEqual({ do: "music", command: "next" });
+    expect(best("suivant", playing())?.action).toEqual({ do: "music", command: "next" });
+    expect(best("volume 40", playing())?.action).toEqual({ do: "music", command: "volume", level: 40 });
+    expect(best("vol 250 %", playing())?.action).toEqual({ do: "music", command: "volume", level: 100 });
+  });
+
+  it("offers nothing when the launcher does not follow the music", () => {
+    expect(best("volume 40", context())?.plugin).not.toBe("media");
+  });
+});

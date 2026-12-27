@@ -165,6 +165,15 @@ of the program), its title and its position, with previous, pause and next. A cl
 name of the program opens it. The bar can be turned off. On Linux, it reads the players
 through MPRIS, and only shows pictures that are on the computer: nothing is downloaded.
 
+A click on the picture shows it in large: it melts into its own blur, with shuffle, repeat,
+10 seconds back and forward, the volume of the program, and the lyrics. `Space` plays or pauses,
+`Esc` goes back. What a player does not offer is hidden.
+
+**The lyrics are off until you ask for them.** They come from [LRCLIB](https://lrclib.net), a
+free service: little-box then sends it the title and the artist of what you play, each time
+the lyrics are shown. When they are timed, the line being sung is lit, and a click on a line
+goes there. They are not saved, and belong to their authors.
+
 Its plugins can be switched off one by one. A sign typed first searches only there:
 
 | Sign | Plugin | Example |
@@ -176,6 +185,7 @@ Its plugins can be switched off one by one. A sign typed first searches only the
 | `;` | Abbreviations of the text expander | `;sig` |
 | `:` | Emoji and symbols | `:heart` |
 | `>` | Commands, modules, Windows settings | `>restart` |
+| | Music being played | `pause`, `next`, `volume 40` |
 | | Units | `5 km in mi` |
 | | Quick links | `yt cats` |
 | | Date and time | `today + 10 days`, `time tokyo` |

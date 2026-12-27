@@ -22,7 +22,8 @@ will then carry the attribution that it asks for.
 little-box asks `little-box.site` whether a new version exists. It sends how often each
 module is used only if you accept, and nothing else: see the
 [terms and privacy](https://little-box.site/conditions). What you type, copy or search
-stays on your computer.
+stays on your computer. If you turn on the lyrics of the launcher, which are off by default,
+the title and the artist of what you play are sent to `lrclib.net`.
 
 ## Changes to the system, and removal
 

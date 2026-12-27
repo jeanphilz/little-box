@@ -9,6 +9,7 @@ import { setPlatform, t, translate } from "./i18n";
 import { fileIcon, iconElement, installIcons, type IconName } from "./icons";
 import type { Context } from "./launcher/plugins";
 import { launcher } from "./launcher/view";
+import { fade, moving, slide, spring } from "./motion";
 import { applyAppearance, element, type Config } from "./state";
 import { blockReload } from "./webview-guard";
 
@@ -25,31 +26,57 @@ interface Item {
 /** Keyboard-navigable list, with one selected row. */
 function chooser(list: HTMLElement) {
   let selected = 0;
+  let nodes: HTMLElement[] = [];
   let actions: ((alternate: boolean) => void)[] = [];
+  // The selection is one shape that slides from row to row, and takes its height.
+  const pill = document.createElement("li");
+  pill.className = "pill";
+  pill.setAttribute("aria-hidden", "true");
+  const place = spring((y) => {
+    pill.style.transform = `translateY(${y}px)`;
+  });
+  const size = spring((height) => {
+    pill.style.height = `${height}px`;
+  });
 
-  function mark() {
-    Array.from(list.children).forEach((row, index) => {
+  function mark(scroll = true) {
+    nodes.forEach((row, index) => {
       row.classList.toggle("is-selected", index === selected);
-      if (index === selected) row.scrollIntoView({ block: "nearest" });
     });
+    const row = nodes[selected];
+    const still = pill.hidden;
+    pill.hidden = !row;
+    if (!row) return;
+    if (scroll) row.scrollIntoView({ block: "nearest" });
+    const [top, height] = [row.offsetTop, row.offsetHeight];
+    if (still) {
+      place.set(top);
+      size.set(height);
+    } else {
+      place.to(top);
+      size.to(height);
+    }
   }
 
   return {
     get index() {
       return selected;
     },
+    mark,
     set(rows: { row: HTMLElement; run: (alternate: boolean) => void }[], keep = false) {
+      if (!keep) pill.hidden = true;
+      nodes = rows.map((r) => r.row);
       actions = rows.map((r) => r.run);
       selected = keep ? Math.max(0, Math.min(selected, rows.length - 1)) : 0;
-      list.replaceChildren(...rows.map((r) => r.row));
+      list.replaceChildren(pill, ...nodes);
       rows.forEach(({ row, run }, index) => {
         row.addEventListener("click", (event) => run(event.shiftKey));
         row.addEventListener("mousemove", () => {
+          if (selected === index) return;
           selected = index;
-          mark();
+          mark(false);
         });
       });
-      mark();
     },
     key(event: KeyboardEvent) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -107,10 +134,12 @@ function fullTime(at: number) {
   return new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "full", timeStyle: "medium" }).format(at);
 }
 
-async function clipboard() {
+async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElement) => void) {
   const list = element("clips");
   const choose = chooser(list);
   let items: Item[] = [];
+  /** Rows on screen, by item. */
+  let lines = new Map<number, HTMLElement>();
   /** Items shown in full; the others keep one line. */
   const expanded = new Set<number>();
   /** Thumbnails already requested: an image never changes. */
@@ -229,16 +258,32 @@ async function clipboard() {
       thumbnails.delete(id);
       url.then(URL.revokeObjectURL, () => {});
     }
+    const before = lines;
+    const from = new Map(Array.from(before, ([id, node]) => [id, node.offsetTop]));
+    const move = slide(before);
+    lines = new Map(items.map((item) => [item.id, line(item)]));
+    const rows = Array.from(lines.values());
     choose.set(
-      items.map((item) => ({ row: line(item), run: () => invoke("clip_paste", { id: item.id }) })),
+      items.map((item, index) => ({ row: rows[index], run: () => invoke("clip_paste", { id: item.id }) })),
       keep,
     );
     // Measured together, once the rows are laid out.
-    const rows = Array.from(list.children) as HTMLElement[];
     const long = rows.map((node, index) => isLong(node, items[index]));
     rows.forEach((node, index) => {
       node.classList.toggle("is-short", !long[index]);
+      node.classList.toggle("is-new", !before.size);
     });
+    choose.mark();
+    if (!before.size || !moving()) return;
+    move(lines);
+    for (const [id, node] of before) {
+      // What is removed leaves by the side, and the others close up.
+      if (lines.has(id) || from.get(id)! > list.scrollTop + list.clientHeight) continue;
+      node.classList.add("is-gone");
+      node.style.top = `${from.get(id)}px`;
+      list.append(node);
+      fade(node, { transform: "translateX(24px)" });
+    }
   }
 
   element("clear").addEventListener("click", () => update("clip_clear"));
@@ -256,7 +301,29 @@ async function clipboard() {
     } else choose.key(event);
   });
   await listen("history-changed", async () => show(await invoke<Item[]>("clip_list")));
-  show(await invoke<Item[]>("clip_list"));
+
+  /** `again`: asked for once more while it was leaving. */
+  async function open(again = false) {
+    if (again) applyAppearance((await load()).config);
+    lines = new Map();
+    expanded.clear();
+    show(await invoke<Item[]>("clip_list"));
+    const section = element("clipboard");
+    enter(section);
+    await invoke("popup_ready");
+    choose.mark();
+  }
+  await listen("popup-open", () => open(true));
+  await open();
+}
+
+/** Opens with a small bounce. The class stays for the time of the animation. */
+function enter(section: HTMLElement) {
+  section.classList.remove("is-leaving", "is-entering");
+  if (!moving()) return;
+  // Read, so that the animation starts again.
+  void section.offsetWidth;
+  section.classList.add("is-entering");
 }
 
 async function start() {
@@ -275,11 +342,20 @@ async function start() {
   };
   const context = await load();
   applyAppearance(context.config);
-  element(view).hidden = false;
+  const section = element(view);
+  section.hidden = false;
   document.body.classList.add(`is-${view}`);
-  if (view === "launcher") return launcher(context, load);
-  await clipboard();
-  await invoke("popup_ready");
+  if (new URLSearchParams(location.search).has("glass")) {
+    document.body.classList.add("is-glass");
+    // A click beside it, on the transparent margin.
+    window.addEventListener("pointerdown", (event) => {
+      if (!section.contains(event.target as Node)) invoke("popup_close");
+    });
+  }
+  // The window goes away a moment later (`LEAVING` in tools.rs).
+  await listen("popup-leave", () => section.classList.add("is-leaving"));
+  if (view === "launcher") return launcher(context, load, enter);
+  await clipboard(load, enter);
 }
 
 start().catch((error) => {

@@ -12,6 +12,7 @@ pub mod everything;
 pub mod keydisplay;
 pub mod keys;
 pub mod locale;
+pub mod lyrics;
 pub mod media;
 pub mod memory;
 pub mod picture;

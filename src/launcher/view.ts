@@ -8,6 +8,7 @@ import { cursorPosition } from "@tauri-apps/api/window";
 import { colorIcon, type ColorIconName } from "../color-icons";
 import { t, type Key } from "../i18n";
 import { engineLogo, fileIcon, iconElement } from "../icons";
+import { fade, moving, slide, spring } from "../motion";
 import { engineInfo } from "../search-engines";
 import { applyAppearance, element } from "../state";
 import { showAppIcon } from "./app-icons";
@@ -46,8 +47,8 @@ const FOOT = 38;
 const MAX_ROWS = 7;
 const MARGIN = 40;
 const TALLEST = 500;
-/** Longest animation of launcher.css, in milliseconds. */
-const FOLDING = 600;
+/** Longest entrance of launcher.css, in milliseconds. */
+const FOLDING = 700;
 /** Move of the pointer that opens the home screen, in pixels of the screen: a
  * hand that only leaves the mouse does less. */
 const MOVE = 24;
@@ -101,6 +102,7 @@ export const HINTS: Record<Action["do"], Key> = {
   session: "launcher.keys.run",
   page: "launcher.keys.run",
   module: "launcher.keys.run",
+  music: "launcher.keys.run",
   web: "launcher.keys.search",
 };
 
@@ -148,7 +150,8 @@ function fromSystem(results: Results, scope: Scope, query: string): Suggestion[]
   return rows;
 }
 
-export async function launcher(start: Context, load: () => Promise<Context>) {
+/** `enter`: plays the opening of the window. */
+export async function launcher(start: Context, load: () => Promise<Context>, enter: (section: HTMLElement) => void) {
   let context = start;
   const section = element("launcher");
   const query = element<HTMLInputElement>("query");
@@ -159,7 +162,6 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   const options = new URLSearchParams(location.search);
   /** Transparent margin around the bar: Windows only. */
   const glass = options.has("glass");
-  const root = document.documentElement;
 
   let rows: Suggestion[] = [];
   /** Lines on screen, by key: kept from one search to the next. */
@@ -175,19 +177,42 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let watching: ReturnType<typeof setInterval> | undefined;
 
-  const moving = () =>
-    root.dataset.motion !== "off" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Results that change while typing pull the bar along, without a stop: the
+  // springs keep their speed.
+  const tall = spring(
+    (height) => section.style.setProperty("--height", `${height}px`),
+    () => section.classList.remove("is-moving"),
+  );
+  const chosenRow = spring((y) => {
+    pill.style.transform = `translateY(${y}px)`;
+  });
 
   const box = element("home");
-  const home = homeScreen(box, hint, () => fold("home"));
+  const home = homeScreen(box, hint, () => fold("home"), (view) => view && depart(box));
 
-  /** Only a bar that unfolds or folds is animated: results that change while
-   * typing take their place at once. */
+  /** What is on screen fades where it is, while the next thing comes. */
+  function depart(from: HTMLElement) {
+    // Without a margin the window itself changes its size: nothing to show.
+    // The large cover changes its shape when it stops: it does not stay either.
+    if (!glass || !moving() || !from.offsetHeight || section.classList.contains("is-immersed")) return;
+    const at = from.scrollTop;
+    const ghost = document.createElement("div");
+    ghost.className = `was-${from.id}`;
+    ghost.append(...Array.from(from.childNodes).filter((node) => node !== pill));
+    section.append(ghost);
+    ghost.scrollTop = at;
+    fade(ghost);
+  }
+
   function fold(next: "compact" | "home" | "results") {
+    const had = section.classList;
+    if (next !== "home" && had.contains("is-home")) depart(box);
+    if (next !== "results" && !had.contains("is-compact") && !had.contains("is-home")) depart(list);
     section.classList.toggle("is-compact", next === "compact");
     section.classList.toggle("is-home", next === "home");
     if (next !== "home") home.close();
     else pill.hidden = true;
+    section.classList.toggle("is-immersed", home.immersed > 0);
     resize();
     section.classList.add("is-folding");
     clearTimeout(folding);
@@ -197,7 +222,8 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   function resize() {
     const shown = Math.min(rows.length, MAX_ROWS);
     let height = rows.length ? BAR + shown * ROW + 8 + FOOT : BAR;
-    if (home.view === "apps") height = TALLEST;
+    if (home.immersed) height = home.immersed;
+    else if (home.view === "apps") height = TALLEST;
     else if (home.view) {
       // Its own height, whatever the one it has now.
       const last = Array.from(box.children as HTMLCollectionOf<HTMLElement>)
@@ -205,15 +231,22 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
         .find((part) => part.offsetHeight)!;
       height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
     }
-    section.style.setProperty("--height", `${height}px`);
     // With a margin the window keeps its full size, and only the bar moves.
-    if (!glass) invoke("launcher_resize", { height });
+    if (glass && height !== tall.target) {
+      section.classList.add("is-moving");
+      tall.to(height);
+    } else if (!glass) {
+      tall.set(height);
+      invoke("launcher_resize", { height });
+    }
   }
 
-  function mark(scroll = true) {
+  /** `still`: the selection is on another list, it does not come from anywhere. */
+  function mark(scroll = true, still = false) {
     const row = rows[selected];
     for (const line of lines.values()) line.setAttribute("aria-selected", "false");
     const line = row && lines.get(row.key);
+    still ||= pill.hidden === true;
     pill.hidden = !line;
     query.setAttribute("aria-expanded", String(rows.length > 0));
     if (!line) {
@@ -222,8 +255,15 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     }
     line.setAttribute("aria-selected", "true");
     query.setAttribute("aria-activedescendant", line.id);
-    pill.style.transform = `translateY(${selected * ROW}px)`;
-    if (scroll) line.scrollIntoView({ block: "nearest" });
+    if (still) chosenRow.set(selected * ROW);
+    else chosenRow.to(selected * ROW);
+    if (scroll) {
+      // Counted, not measured: the list can still be growing.
+      const seen = Math.min(rows.length, MAX_ROWS) * ROW + 8;
+      const top = selected * ROW;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + ROW + 8 > list.scrollTop + seen) list.scrollTop = top + ROW + 8 - seen;
+    }
     hint.textContent = armed === row.key ? t("launcher.confirm", row.title) : t(hintOf(row));
     hint.classList.toggle("is-warning", armed === row.key);
   }
@@ -233,7 +273,6 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     chosen = true;
     selected = (index + rows.length) % rows.length;
     if (armed !== rows[selected].key) armed = "";
-    pill.classList.add("is-sliding");
     mark(scroll);
   }
 
@@ -284,14 +323,30 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     const compact = rows.length === 0;
     const changes = section.classList.contains("is-home") || compact !== section.classList.contains("is-compact");
     if (changes) fold(compact ? "compact" : "results");
-    const drawn = new Map(rows.map((row, index) => [row.key, draw(row, index)]));
-    lines = drawn;
-    for (const line of drawn.values()) line.classList.toggle("is-new", changes);
-    pill.classList.remove("is-sliding");
-    list.replaceChildren(pill, ...drawn.values());
-    list.scrollTop = 0;
+    replace(changes);
     resize();
-    mark();
+    mark(true, changes);
+  }
+
+  /** Draws the rows: those that were there go to their new place, the others
+   * appear, and those with no successor fade. */
+  function replace(changes: boolean, top = true) {
+    const move = changes ? undefined : slide(lines);
+    const before = changes ? [] : Array.from(lines.values());
+    lines = new Map(rows.map((row, index) => [row.key, draw(row, index)]));
+    const kept = new Set(lines.values());
+    for (const line of kept) line.classList.toggle("is-new", changes);
+    const gone = moving() ? before.slice(rows.length, MAX_ROWS + 1).filter((line) => !kept.has(line)) : [];
+    list.replaceChildren(pill, ...kept, ...gone);
+    if (top) list.scrollTop = 0;
+    for (const line of gone) {
+      line.classList.add("is-gone");
+      line.style.top = `${4 + Number(line.dataset.index) * ROW}px`;
+      line.removeAttribute("id");
+      fade(line);
+    }
+    // Beyond the first screen nobody sees them move.
+    move?.(Array.from(lines).slice(0, MAX_ROWS + 1));
   }
 
   /** Files of the rest of the computer: under the results already there, which do
@@ -307,10 +362,8 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     rows = [...rows.slice(0, at), ...more, ...rows.slice(at)];
     if (!section.classList.contains("is-compact")) resize();
     else fold("results");
-    lines = new Map(rows.map((row, index) => [row.key, draw(row, index)]));
-    list.replaceChildren(pill, ...lines.values());
+    replace(false, false);
     selected = Math.max(0, rows.findIndex((row) => row.key === key));
-    pill.classList.remove("is-sliding");
     mark(false);
   }
 
@@ -416,6 +469,12 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
         return call("launcher_page", { page: action.page });
       case "module":
         return call("launcher_module", { module: action.module });
+      case "music": {
+        const { command, level } = action;
+        if (level === undefined) call("media_command", { source: null, command });
+        else call("media_volume", { source: null, program: null, level: level / 100 });
+        return call("popup_close", {});
+      }
       case "web":
         return call("launcher_web", { query: action.query });
       case "window":
@@ -428,15 +487,6 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     }
   }
 
-  /** The bar opens with a small bounce. */
-  function enter() {
-    section.classList.remove("is-entering");
-    if (!moving()) return;
-    // Read, so that the animation starts again.
-    void section.offsetWidth;
-    section.classList.add("is-entering");
-  }
-
   function reset() {
     query.value = "";
     clearInterval(watching);
@@ -444,6 +494,8 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     scopeTag.hidden = true;
     element("indexing").hidden = true;
     show([]);
+    // Nobody sees it: the bar is ready for the next time.
+    tall.set(BAR);
   }
 
   query.addEventListener("input", () => {
@@ -472,6 +524,11 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
     if (event.isComposing) return;
     if (home.view) {
       const field = event.target === query;
+      if (event.key === " " && home.immersed && (field ? !query.value : event.target === document.body)) {
+        event.preventDefault();
+        home.toggleMedia();
+        return;
+      }
       // The position of the media has its own arrows.
       const slider = event.target instanceof HTMLInputElement && event.target.type === "range";
       if (slider && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
@@ -515,14 +572,6 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
       if (home.view) show([]);
     });
   }
-  if (glass) {
-    document.body.classList.add("is-glass");
-    // A click beside the bar, on the transparent margin.
-    window.addEventListener("pointerdown", (event) => {
-      if (!section.contains(event.target as Node)) invoke("popup_close");
-    });
-  }
-
   await listen("index-ready", () => {
     if (query.value.trim()) search();
     else if (home.view === "home" && !box.classList.contains("is-playing")) home.open(context);
@@ -532,15 +581,14 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   async function open() {
     context = await load();
     applyAppearance(context.config);
-    root.dataset.motion = context.config.launcher.animations ? "on" : "off";
     reset();
     if (glass) await invoke("launcher_resize", { height: TALLEST + 2 * MARGIN });
-    enter();
+    enter(section);
     await invoke("popup_ready");
     query.focus();
     watch();
   }
-  await listen("launcher-open", open);
+  await listen("popup-open", open);
   await listen("launcher-closed", reset);
 
   // The bar shown at startup does not close by itself.
@@ -550,12 +598,11 @@ export async function launcher(start: Context, load: () => Promise<Context>) {
   element("search-icon").replaceChildren(iconElement("search"));
   close.addEventListener("click", () => invoke("popup_close"));
 
-  root.dataset.motion = context.config.launcher.animations ? "on" : "off";
   show([]);
   // Loaded in advance: stays hidden until it is asked for.
   if (options.has("warm")) return;
   if (glass) await invoke("launcher_resize", { height: TALLEST + 2 * MARGIN });
-  enter();
+  enter(section);
   await invoke("popup_ready");
   query.focus();
   watch();

@@ -551,6 +551,7 @@ impl Context {
                     colors: self.config.general.native_colors(self.dark_theme()),
                     position: display.position.clone(),
                     hide_after_ms: display.duration_secs * 1000,
+                    animated: self.config.general.animations,
                 },
             );
         }
@@ -619,6 +620,7 @@ impl Context {
             zoom: self.config.accents.popup_scale as f32 / 100.0,
             theme: self.config.general.theme,
             colors: self.config.general.native_colors(self.dark_theme()),
+            animated: self.config.general.animations,
         }
     }
 

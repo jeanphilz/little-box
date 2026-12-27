@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use lb_core::config::{NativeColors, Theme};
 use lb_core::keydisplay::Group;
@@ -29,10 +30,11 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
+use windows_numerics::Matrix3x2;
 
 use crate::popup::{
-    Appearance, Corners, Palette, on_bitmap, rect, renderer, rounded_rect, system_uses_dark_theme,
-    text_format, update_layered,
+    Appearance, Corners, Palette, animations_enabled, on_bitmap, rect, renderer, rounded_rect,
+    system_uses_dark_theme, text_format, update_layered,
 };
 
 // Dimensions in device-independent pixels (96 DPI).
@@ -59,6 +61,10 @@ const CAP_SHADOW: f32 = 1.5;
 
 const WM_APP_WAKE: u32 = WM_APP + 1;
 const HIDE_TIMER: usize = 1;
+const MOTION_TIMER: usize = 2;
+/// The keys grow when they appear, and fade when they go.
+const APPEAR: Duration = Duration::from_millis(180);
+const FADE: Duration = Duration::from_millis(160);
 
 /// Appearance requested by the settings.
 #[derive(Debug, Clone)]
@@ -71,6 +77,8 @@ pub struct Look {
     /// A value of `lb_core::config::DISPLAY_POSITIONS`.
     pub position: String,
     pub hide_after_ms: u32,
+    /// The settings want animations; Windows can refuse them.
+    pub animated: bool,
 }
 
 enum Command {
@@ -135,6 +143,10 @@ struct Overlay {
     window: HWND,
     receiver: Receiver<Command>,
     painter: Option<Painter>,
+    /// What is on screen, to draw it again while it moves.
+    shown: Option<(Vec<Group>, Look)>,
+    opened: Option<Instant>,
+    closed: Option<Instant>,
 }
 
 thread_local! {
@@ -150,6 +162,9 @@ fn run(receiver: Receiver<Command>, ready: Sender<Result<isize>>) {
                     window,
                     receiver,
                     painter: None,
+                    shown: None,
+                    opened: None,
+                    closed: None,
                 }));
                 let _ = ready.send(Ok(window.0 as isize));
                 let mut message = MSG::default();
@@ -208,7 +223,11 @@ unsafe extern "system" fn window_proc(
             LRESULT(0)
         }
         WM_TIMER if wparam.0 == HIDE_TIMER => {
-            with_overlay(|overlay| overlay.hide());
+            with_overlay(Overlay::hide);
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == MOTION_TIMER => {
+            with_overlay(Overlay::next_image);
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
@@ -240,20 +259,20 @@ impl Overlay {
             }
         }
         if let Some((groups, look)) = latest {
-            self.show(&groups, &look);
+            self.show(groups, look);
         }
     }
 
-    fn show(&mut self, groups: &[Group], look: &Look) {
-        if self.painter.is_none() {
-            self.painter = Painter::new().ok();
+    fn show(&mut self, groups: Vec<Group>, look: Look) {
+        let hide_after = look.hide_after_ms;
+        let animated = look.animated && animations_enabled();
+        // Keys that follow others take their place at once.
+        if self.shown.is_none() || self.closed.is_some() {
+            self.opened = animated.then(Instant::now);
         }
-        let Some(painter) = &self.painter else {
-            return;
-        };
-        if painter.present(self.window, groups, look).is_err() {
-            // The resources will be recreated at the next keystroke.
-            self.painter = None;
+        self.closed = None;
+        self.shown = Some((groups, look));
+        if !self.paint() {
             return;
         }
         unsafe {
@@ -266,13 +285,77 @@ impl Overlay {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
-            SetTimer(Some(self.window), HIDE_TIMER, look.hide_after_ms, None);
+            SetTimer(Some(self.window), HIDE_TIMER, hide_after, None);
+            if self.opened.is_some() {
+                SetTimer(Some(self.window), MOTION_TIMER, 10, None);
+            }
         }
+    }
+
+    fn paint(&mut self) -> bool {
+        if self.painter.is_none() {
+            self.painter = Painter::new().ok();
+        }
+        let (Some(painter), Some((groups, look))) = (&self.painter, &self.shown) else {
+            return false;
+        };
+        let progress = |at: Option<Instant>, time: Duration| {
+            at.map_or(1.0, |at| {
+                (at.elapsed().as_secs_f32() / time.as_secs_f32()).min(1.0)
+            })
+        };
+        let left = self.closed.map_or(1.0, |at| 1.0 - progress(Some(at), FADE));
+        let missing = (1.0 - progress(self.opened, APPEAR)).powi(3);
+        let size = (1.0 - 0.14 * missing) * (0.94 + 0.06 * left);
+        let opacity = (1.0 - missing) * left;
+        if painter
+            .present(self.window, groups, look, size, opacity)
+            .is_err()
+        {
+            // The resources will be recreated at the next keystroke.
+            self.painter = None;
+            return false;
+        }
+        true
+    }
+
+    fn next_image(&mut self) {
+        if self.closed.is_some_and(|at| at.elapsed() >= FADE) {
+            return self.vanish();
+        }
+        if self.opened.is_some_and(|at| at.elapsed() >= APPEAR) {
+            self.opened = None;
+        }
+        if self.opened.is_none() && self.closed.is_none() {
+            unsafe {
+                let _ = KillTimer(Some(self.window), MOTION_TIMER);
+            }
+        }
+        self.paint();
     }
 
     fn hide(&mut self) {
         unsafe {
             let _ = KillTimer(Some(self.window), HIDE_TIMER);
+        }
+        let animated = self.shown.as_ref().is_some_and(|(_, look)| look.animated);
+        if !animated || !animations_enabled() {
+            return self.vanish();
+        }
+        if self.closed.is_none() {
+            self.closed = Some(Instant::now());
+            unsafe {
+                SetTimer(Some(self.window), MOTION_TIMER, 10, None);
+            }
+        }
+    }
+
+    fn vanish(&mut self) {
+        self.shown = None;
+        self.opened = None;
+        self.closed = None;
+        unsafe {
+            let _ = KillTimer(Some(self.window), MOTION_TIMER);
             let _ = ShowWindow(self.window, SW_HIDE);
         }
     }
@@ -379,7 +462,14 @@ impl Painter {
     }
 
     /// Places the window on the screen of the active window, then draws.
-    fn present(&self, window: HWND, groups: &[Group], look: &Look) -> Result<()> {
+    fn present(
+        &self,
+        window: HWND,
+        groups: &[Group],
+        look: &Look,
+        grown: f32,
+        opacity: f32,
+    ) -> Result<()> {
         let (work, dpi_scale) = unsafe {
             let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
             let (mut dpi_x, mut dpi_y) = (96, 96);
@@ -402,8 +492,8 @@ impl Painter {
                 dark: is_dark(look.theme),
                 colors: look.colors,
             };
-            self.draw(dc, size, scale, &placed, appearance)?;
-            update_layered(window, position, size, dc)
+            self.draw(dc, size, scale, &placed, appearance, grown)?;
+            update_layered(window, position, size, dc, opacity)
         })
     }
 
@@ -414,6 +504,7 @@ impl Painter {
         scale: f32,
         placed: &[Placed],
         look: Appearance,
+        grown: f32,
     ) -> Result<()> {
         let palette = Palette::new(look);
         unsafe {
@@ -429,6 +520,16 @@ impl Painter {
             target.BeginDraw();
             target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             target.Clear(Some(&D2D1_COLOR_F::default()));
+            // From the middle of the keys.
+            let middle = |pixels: i32| pixels as f32 / scale / 2.0 * (1.0 - grown);
+            target.SetTransform(&Matrix3x2 {
+                M11: grown,
+                M12: 0.0,
+                M21: 0.0,
+                M22: grown,
+                M31: middle(size.cx),
+                M32: middle(size.cy),
+            });
 
             let surface = target.CreateSolidColorBrush(&palette.surface, None)?;
             let ink = target.CreateSolidColorBrush(&palette.ink, None)?;
@@ -655,6 +756,7 @@ mod tests {
                             dark,
                             colors: GeneralConfig::default().native_colors(dark),
                         },
+                        1.0,
                     )?;
                     let length = (size.cx * size.cy * 4) as usize;
                     let pixels = unsafe { std::slice::from_raw_parts(bits, length) };

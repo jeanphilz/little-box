@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { colorIcon, type ColorIconName } from "../color-icons";
 import { t, type Key } from "../i18n";
 import { iconElement, type IconName } from "../icons";
+import { slide } from "../motion";
 import { showAppIcon } from "./app-icons";
 import { mediaBar } from "./media";
 import type { Context } from "./plugins";
@@ -114,8 +115,14 @@ function group(title: string | Node, ...children: Node[]) {
   return section;
 }
 
-/** `changed`: the content, thus its height, is another one. */
-export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home" | "apps") => void) {
+/** `changed`: the content, thus its height, is another one. `leaving`: what the
+ * box holds is about to go. */
+export function home(
+  box: HTMLElement,
+  hint: HTMLElement,
+  changed: (view: "home" | "apps") => void,
+  leaving: (view: "home" | "apps" | null) => void,
+) {
   let view: "home" | "apps" | null = null;
   /** Power button waiting for its second click. */
   let armed: HTMLElement | null = null;
@@ -137,13 +144,20 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
     { root: box, rootMargin: "120px" },
   );
 
+  const lines = () => Array.from(box.children as HTMLCollectionOf<HTMLElement>, (node) => [node, node] as const);
+
   // It comes and goes with the music, even while the home screen is open.
   const media = mediaBar(
     (bar) => {
       if (view !== "home") return;
+      const move = slide(lines());
       if (bar) box.prepend(bar);
-      else box.classList.remove("is-playing");
+      else {
+        box.classList.remove("is-playing");
+        box.querySelector(".media")?.remove();
+      }
       changed("home");
+      move(lines());
     },
     (large) => {
       box.classList.toggle("is-playing", large);
@@ -194,6 +208,7 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
   }
 
   function show(next: "home" | "apps", ...children: Node[]) {
+    leaving(view);
     view = next;
     box.classList.remove("is-playing");
     box.replaceChildren(...children);
@@ -204,7 +219,7 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
 
   async function open(context: Context) {
     const current = ++turn;
-    const [{ folders, apps }, bar] = await Promise.all([invoke<HomeData>("launcher_home"), context.config.launcher.media ? media.start() : null]);
+    const [{ folders, apps }, bar] = await Promise.all([invoke<HomeData>("launcher_home"), context.config.launcher.media ? media.start(context.config.launcher.lyrics) : null]);
     if (current !== turn) return;
     const parts: Node[] = bar ? [bar] : [];
     if (!context.config.launcher.disabledPlugins.includes("commands")) {
@@ -296,6 +311,12 @@ export function home(box: HTMLElement, hint: HTMLElement, changed: (view: "home"
     open,
     close,
     move,
+    /** Height of the large cover, which takes the whole bar; 0 without it. */
+    get immersed() {
+      return view === "home" ? media.height : 0;
+    },
+    /** Play or pause, from the large cover. */
+    toggleMedia: () => media.toggle(),
     /** Leaves the large cover; `false` if it was not shown. */
     reduce: () => media.reduce(),
   };

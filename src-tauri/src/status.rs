@@ -421,7 +421,7 @@ struct RemoteTerms {
     en: String,
 }
 
-fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
+pub fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
     // Same provider as the updater, so the process does not pull a second TLS stack.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // The updater installs this same provider. It is deprecated because it

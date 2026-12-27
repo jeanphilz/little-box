@@ -12,6 +12,13 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Features
+
+- Animations with a light bounce everywhere: windows, lists, menus, switches, accents and visible keys, when they appear and when they leave. One option turns them off, in the general settings.
+- Launcher: the music player takes the colours of the cover. In large, the cover melts into its own blur.
+- Launcher: shuffle, repeat, 10 seconds back and forward, and the volume of the player. Type "pause", "next" or "volume 40" to control the music from the search bar.
+- Launcher: lyrics that follow the song. Off by default: the title and the artist are sent to lrclib.net to find them.
+
 ## 1.0.3
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->

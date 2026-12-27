@@ -95,11 +95,11 @@ export function initLauncherPlugins() {
   });
 
   const options = [
-    ["launcher-animations", "animations"],
     ["launcher-ready", "keepReady"],
     ["launcher-learn", "learn"],
     ["launcher-everything", "everything"],
     ["launcher-media", "media"],
+    ["launcher-lyrics", "lyrics"],
     ["launcher-folders-shown", "foldersShown"],
   ] as const;
   for (const [id, key] of options) {

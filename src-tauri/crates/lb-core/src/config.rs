@@ -237,8 +237,10 @@ pub struct LauncherConfig {
     pub disabled_plugins: Vec<String>,
     /// Sites opened with a keyword: "yt cats".
     pub links: Vec<QuickLink>,
-    /// Drop and bounce of the bar, spring of the results.
-    pub animations: bool,
+    /// Until 1.0.3, the animations of the launcher alone. Read once, then
+    /// `GeneralConfig::animations`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animations: Option<bool>,
     /// Keep the hidden window loaded: opens at once, at the cost of memory.
     pub keep_ready: bool,
     /// Rank first what is opened often. The counts stay on the computer.
@@ -248,6 +250,9 @@ pub struct LauncherConfig {
     pub everything: bool,
     /// Show what is being played on the home screen, with its controls.
     pub media: bool,
+    /// Look for the lyrics of what is played: its title and its artist are then
+    /// sent to lrclib.net. Only once asked for.
+    pub lyrics: bool,
     /// Show the usual folders on the home screen.
     pub folders_shown: bool,
 }
@@ -323,11 +328,12 @@ impl Default for LauncherConfig {
                     url: (*url).into(),
                 })
                 .collect(),
-            animations: true,
+            animations: None,
             keep_ready: false,
             learn: true,
             everything: true,
             media: true,
+            lyrics: false,
             folders_shown: true,
         }
     }
@@ -408,6 +414,9 @@ pub struct GeneralConfig {
     pub icons: String,
     /// Size of the settings content, as a percentage.
     pub ui_scale: u32,
+    /// Springs of the windows, of the launcher and of the native drawings. The
+    /// system can turn them off too.
+    pub animations: bool,
     /// Show the window at launch; otherwise, only the icon appears.
     pub open_window_on_start: bool,
     /// Closing the settings window quits the application; otherwise, it stays
@@ -558,6 +567,7 @@ impl Default for GeneralConfig {
             accent: ACCENT_COLORS[0].into(),
             icons: ICON_STYLES[0].into(),
             ui_scale: 100,
+            animations: true,
             open_window_on_start: false,
             quit_on_close: false,
             show_tour: false,
@@ -671,6 +681,9 @@ impl Config {
         }
 
         let general = &mut self.general;
+        if let Some(animations) = self.launcher.animations.take() {
+            general.animations = animations;
+        }
         if !PALETTES.contains(&general.palette.as_str()) {
             general.palette = PALETTES[0].into();
         }
@@ -1230,6 +1243,19 @@ mod tests {
         let json = r#"{"launcher": {"drives": {"d:\\": false, "D:\\Work": true, "nas": true}}}"#;
         let config = serde_json::from_str::<Config>(json).unwrap().sanitized();
         assert_eq!(config.launcher.drives, [("D:\\".into(), false)].into());
+    }
+
+    #[test]
+    fn the_animations_of_the_launcher_become_those_of_the_application() {
+        let read = |text: &str| serde_json::from_str::<Config>(text).unwrap().sanitized();
+        let old = read(r#"{"launcher": {"animations": false}}"#);
+        assert!(!old.general.animations);
+        // Written once in its new place, and no longer in the old one.
+        let written = serde_json::to_string(&old).unwrap();
+        assert_eq!(written.matches("\"animations\"").count(), 1);
+        assert_eq!(read(&written), old);
+        assert!(read("{}").general.animations);
+        assert!(!read("{}").launcher.lyrics);
     }
 
     #[test]
