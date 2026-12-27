@@ -209,18 +209,38 @@ describe("quick controls", () => {
   const radios = { wifi: true, bluetooth: null };
 
   it("offers the opposite of the present state", () => {
-    expect(best("wifi", { ...context(), radios })?.action).toEqual({ do: "radio", radio: "wifi", on: false });
-    expect(best("wi-fi", { ...context(), radios: { ...radios, wifi: false } })?.action).toEqual({ do: "radio", radio: "wifi", on: true });
+    expect(best("wifi", { ...context(), radios })?.action).toEqual({
+      do: "radio",
+      radio: "wifi",
+      on: false,
+    });
+    expect(best("wi-fi", { ...context(), radios: { ...radios, wifi: false } })?.action).toEqual({
+      do: "radio",
+      radio: "wifi",
+      on: true,
+    });
   });
 
   it("does not offer a radio that the computer cannot switch", () => {
-    expect(suggest(null, "bluetooth", { ...context(), radios }).some(({ key }) => key === "radio:bluetooth")).toBe(false);
+    expect(
+      suggest(null, "bluetooth", { ...context(), radios }).some(
+        ({ key }) => key === "radio:bluetooth",
+      ),
+    ).toBe(false);
     expect(suggest(null, "wifi", context()).some(({ key }) => key === "radio:wifi")).toBe(false);
   });
 
   it("sets the volume of the computer", () => {
-    expect(best("volume 40", context())?.action).toEqual({ do: "sound", command: "set", level: 40 });
-    expect(best("vol 250 %", context())?.action).toEqual({ do: "sound", command: "set", level: 100 });
+    expect(best("volume 40", context())?.action).toEqual({
+      do: "sound",
+      command: "set",
+      level: 40,
+    });
+    expect(best("vol 250 %", context())?.action).toEqual({
+      do: "sound",
+      command: "set",
+      level: 100,
+    });
     expect(best("volume up", context())?.action).toEqual({ do: "sound", command: "up" });
     expect(best("volume", context())?.action).toEqual({ do: "sound", command: "up" });
   });

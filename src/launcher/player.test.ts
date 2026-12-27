@@ -13,7 +13,9 @@ describe("the background taken from the cover", () => {
   it("is never too bright for the text on it", () => {
     const levels = [0, 40, 90, 140, 200, 255];
     const data = new Uint8ClampedArray(
-      levels.flatMap((red) => levels.flatMap((green) => levels.flatMap((blue) => [red, green, blue, 255]))),
+      levels.flatMap((red) =>
+        levels.flatMap((green) => levels.flatMap((blue) => [red, green, blue, 255])),
+      ),
     );
     tone(data);
     for (let at = 0; at < data.length; at += 4) {

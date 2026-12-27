@@ -79,7 +79,8 @@ describe("i18n", () => {
     for (const language of ["en", "fr", "es", "pt", "ar"]) {
       translate(language);
       // Three lines at most in the narrowest column.
-      for (const [key, text] of entries()) expect(text.length, `${language} ${key}`).toBeLessThan(120);
+      for (const [key, text] of entries())
+        expect(text.length, `${language} ${key}`).toBeLessThan(120);
     }
   });
 });
