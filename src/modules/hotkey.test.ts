@@ -113,7 +113,7 @@ describe("hotkeyField", () => {
       },
       memory: { apps: [], services: [] },
       hotCoffee: { enabled: false, keepDisplay: true },
-      widgets: { enabled: false, tiles: [], side: "right", place: null },
+      widgets: { enabled: false, tiles: [], side: "right", screen: "", place: null },
     };
   });
 

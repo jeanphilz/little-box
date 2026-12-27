@@ -1133,6 +1133,12 @@ pub fn configure_wayland_popup(title: &str, x: i32, y: i32, width: u32, height: 
     });
 }
 
+/// Our windows are placed by the compositor itself (Hyprland, Sway): they tile
+/// what they are not told about, and know no window that stays on the desktop.
+pub fn places_popups() -> bool {
+    is_wayland() && (hyprland::is_active() || has_sway())
+}
+
 /// Resizes a floating popup window via Wayland compositor IPC (Hyprland and
 /// Sway), since compositors may ignore client-side `xdg_toplevel` size updates.
 pub fn resize_wayland_popup(title: &str, width: u32, height: u32) {

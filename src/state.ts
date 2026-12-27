@@ -111,6 +111,8 @@ export interface Config {
     /** In their order in the grid. */
     tiles: Tile[];
     side: "left" | "right";
+    /** Name of the chosen screen; empty for the main one. */
+    screen: string;
     /** City of the weather. */
     place: { name: string; region: string; latitude: number; longitude: number } | null;
   };

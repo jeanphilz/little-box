@@ -1,6 +1,6 @@
 [package]
 name = "little-box"
-version = "1.1.0"
+version = "1.1.1"
 description = "Lightweight keyboard toolbox"
 authors = ["jp"]
 license = "MIT"
@@ -38,6 +38,8 @@ lb-win = { path = "crates/lb-win" }
 [target.'cfg(target_os = "linux")'.dependencies]
 lb-linux = { path = "crates/lb-linux" }
 tauri-plugin-dialog = "2"
+# The one of Tauri: the widgets tell GTK where clicks go through.
+gtk = "0.19"
 
 
 # Reduced debug symbols: the `target` folder grows much less.

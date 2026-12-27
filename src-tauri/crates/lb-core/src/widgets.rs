@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Clock,
+    Digital,
     Date,
     Weather,
     Battery,
@@ -23,8 +24,9 @@ pub enum Size {
 }
 
 impl Kind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Clock,
+        Self::Digital,
         Self::Date,
         Self::Weather,
         Self::Battery,
@@ -36,7 +38,7 @@ impl Kind {
     pub fn sizes(self) -> &'static [Size] {
         match self {
             Self::Clock | Self::Date => &[Size::Small],
-            Self::Battery => &[Size::Small, Size::Medium],
+            Self::Digital | Self::Battery => &[Size::Small, Size::Medium],
             Self::Weather => &[Size::Medium, Size::Small],
             Self::Month => &[Size::Small, Size::Large],
             Self::Music => &[Size::Medium, Size::Small, Size::Large],
@@ -47,6 +49,7 @@ impl Kind {
     pub fn product(self) -> &'static str {
         match self {
             Self::Clock => "widgets.clock",
+            Self::Digital => "widgets.digital",
             Self::Date => "widgets.date",
             Self::Weather => "widgets.weather",
             Self::Battery => "widgets.battery",
@@ -100,38 +103,27 @@ pub struct Place {
     pub longitude: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct WidgetsConfig {
     pub enabled: bool,
-    /// Those shown, in order.
+    /// Those shown, in order. None until the user picks one.
     pub tiles: Vec<Tile>,
     pub side: Side,
+    /// Name that the system gives to the chosen screen; empty for the main one.
+    pub screen: String,
     /// Without one, nothing is asked for the weather.
     pub place: Option<Place>,
 }
 
-impl Default for WidgetsConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            tiles: Kind::ALL
-                .iter()
-                .map(|kind| Tile {
-                    kind: *kind,
-                    size: kind.sizes()[0],
-                    x: None,
-                    y: None,
-                })
-                .collect(),
-            side: Side::default(),
-            place: None,
-        }
-    }
-}
+/// Longest name of a screen kept in the settings.
+const MAX_SCREEN: usize = 200;
 
 impl WidgetsConfig {
     pub fn sanitize(&mut self) {
+        if self.screen.len() > MAX_SCREEN {
+            self.screen.clear();
+        }
         let mut seen = Vec::new();
         self.tiles.retain_mut(|tile| {
             if seen.contains(&tile.kind) {
@@ -216,6 +208,119 @@ pub struct Battery {
     /// From 0 to 100.
     pub level: u8,
     pub charging: bool,
+}
+
+/// What UPower calls a device, on Linux; `None` for what has no battery.
+pub fn upower_kind(kind: u32) -> Option<DeviceKind> {
+    match kind {
+        // A mains adapter, a monitor.
+        1 | 4 => None,
+        2 | 3 => Some(DeviceKind::Computer),
+        5 | 13 => Some(DeviceKind::Mouse),
+        6 => Some(DeviceKind::Keyboard),
+        8 => Some(DeviceKind::Phone),
+        12 => Some(DeviceKind::Gamepad),
+        17..=19 => Some(DeviceKind::Headphones),
+        _ => Some(DeviceKind::Other),
+    }
+}
+
+/// First day of the week, from 1 (Monday) to 7, in what `locale -k LC_TIME`
+/// writes: a known first day, then how many days after it the week starts.
+pub fn parse_week_start(text: &str) -> Option<u32> {
+    let value = |name: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .map(|value| value.trim().trim_matches('"'))
+    };
+    // 30 November 1997 was a Sunday, 1 December a Monday.
+    let known = match value("week-1stday")? {
+        "19971130" => 6,
+        "19971201" => 0,
+        _ => return None,
+    };
+    let after: u32 = value("first_weekday")?.parse().ok()?;
+    (1..=7)
+        .contains(&after)
+        .then(|| (known + after - 1) % 7 + 1)
+}
+
+/// Rectangle on a screen: left, top, width, height.
+pub type Area = [f64; 4];
+
+/// What the system shows on the desktop, on all the screens.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Icons {
+    /// The cell of each icon. None when they are hidden.
+    pub places: Vec<Area>,
+    /// They stay where they are dropped, without a grid.
+    pub free: bool,
+}
+
+/// The part of `icons` that is on the screen at `area`, measured from its corner
+/// in pixels of a page at this scale.
+pub fn icons_on(icons: &[Area], area: Area, scale: f64) -> Vec<Area> {
+    let [left, top, width, height] = area;
+    icons
+        .iter()
+        .filter(|[x, y, w, h]| {
+            x + w > left && y + h > top && *x < left + width && *y < top + height
+        })
+        .map(|[x, y, w, h]| [(x - left) / scale, (y - top) / scale, w / scale, h / scale])
+        .collect()
+}
+
+/// Places of the desktop icons that the file managers of Linux keep in the
+/// metadata of the files, in what `gio list -a` writes: "...-icon-position=64,38".
+pub fn parse_icon_places(text: &str) -> Vec<(f64, f64)> {
+    text.lines()
+        .filter_map(|line| {
+            let (_, place) = line.rsplit_once("-icon-position=")?;
+            let (x, y) = place.split_whitespace().next()?.split_once(',')?;
+            let (x, y): (f64, f64) = (x.parse().ok()?, y.parse().ok()?);
+            (x.is_finite() && y.is_finite()).then_some((x, y))
+        })
+        .collect()
+}
+
+/// Two screens of the same model have the same name: the second one is "name (2)".
+pub fn distinct(names: Vec<String>) -> Vec<String> {
+    let mut known: Vec<String> = Vec::with_capacity(names.len());
+    for name in names {
+        let same = known
+            .iter()
+            .filter(|other| **other == name || other.starts_with(&format!("{name} (")))
+            .count();
+        known.push(if same == 0 {
+            name
+        } else {
+            format!("{name} ({})", same + 1)
+        });
+    }
+    known
+}
+
+/// How long the pointer can be left alone, in milliseconds. `away`: distance to
+/// the nearest tile in pixels, `still`: time since it last moved.
+pub fn pointer_wait(away: f64, still: u64) -> u64 {
+    if away <= 0.0 {
+        // On a tile, only leaving it matters.
+        return 33;
+    }
+    let near = if away < 240.0 { 16 } else { 50 };
+    if still < 1500 { near } else { near.max(40) }
+}
+
+/// Distance from a point to the nearest rectangle, 0 inside one.
+pub fn away(rects: &[Area], x: f64, y: f64) -> f64 {
+    rects
+        .iter()
+        .map(|[left, top, width, height]| {
+            let across = (left - x).max(x - (left + width)).max(0.0);
+            let down = (top - y).max(y - (top + height)).max(0.0);
+            across.hypot(down)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// Address of a Bluetooth device in the identifier that Windows gives to one of
@@ -367,6 +472,82 @@ mod tests {
             ]
         );
         assert_eq!(config.side, Side::Left);
+    }
+
+    #[test]
+    fn nothing_is_chosen_until_the_user_picks_it() {
+        let new = WidgetsConfig::default();
+        assert!(!new.enabled && new.tiles.is_empty() && new.screen.is_empty());
+        // Settings without the list: written by a version that had no widgets.
+        let empty: WidgetsConfig = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(empty.tiles.is_empty());
+        // What was chosen before stays.
+        let saved: WidgetsConfig = serde_json::from_str(
+            r#"{"enabled":true,"tiles":[{"kind":"date","size":"small","x":26.0,"y":200.0}]}"#,
+        )
+        .unwrap();
+        assert_eq!(saved.tiles.len(), 1);
+        assert_eq!(saved.tiles[0].x, Some(26.0));
+    }
+
+    #[test]
+    fn the_week_starts_as_the_locale_says() {
+        let american = "week-1stday=19971130\nfirst_weekday=1\n";
+        let french = "week-1stday=19971130\nfirst_weekday=2\n";
+        let other = "week-1stday=\"19971201\"\nfirst_weekday=1\n";
+        let egypt = "week-1stday=19971130\nfirst_weekday=7\n";
+        assert_eq!(parse_week_start(american), Some(7));
+        assert_eq!(parse_week_start(french), Some(1));
+        assert_eq!(parse_week_start(other), Some(1));
+        assert_eq!(parse_week_start(egypt), Some(6));
+        assert_eq!(parse_week_start("first_weekday=1"), None);
+    }
+
+    #[test]
+    fn upower_devices_are_told_apart() {
+        assert_eq!(upower_kind(1), None);
+        assert_eq!(upower_kind(2), Some(DeviceKind::Computer));
+        assert_eq!(upower_kind(5), Some(DeviceKind::Mouse));
+        assert_eq!(upower_kind(17), Some(DeviceKind::Headphones));
+        assert_eq!(upower_kind(99), Some(DeviceKind::Other));
+    }
+
+    #[test]
+    fn two_screens_of_the_same_model_can_be_told_apart() {
+        let names = ["DELL", "BenQ", "DELL", "DELL"].map(String::from);
+        assert_eq!(
+            distinct(names.into()),
+            ["DELL", "BenQ", "DELL (2)", "DELL (3)"]
+        );
+    }
+
+    #[test]
+    fn reads_the_places_of_the_desktop_icons() {
+        let text = "Notes.txt\t12\t(regular)\tmetadata::nautilus-icon-position=64,38\n\
+                    Photos\t4096\t(directory)\n\
+                    A b.pdf\t9\t(regular)\tmetadata::nemo-icon-position=1800,540 \n\
+                    Odd\t1\t(regular)\tmetadata::nautilus-icon-position=NaN,1\n";
+        assert_eq!(parse_icon_places(text), [(64.0, 38.0), (1800.0, 540.0)]);
+    }
+
+    #[test]
+    fn only_the_icons_of_the_screen_count() {
+        let icons = [[0.0, 0.0, 100.0, 100.0], [-1900.0, 20.0, 100.0, 100.0]];
+        let main = [0.0, 0.0, 1920.0, 1040.0];
+        assert_eq!(icons_on(&icons, main, 1.25), [[0.0, 0.0, 80.0, 80.0]]);
+        let left = [-1920.0, 0.0, 1920.0, 1080.0];
+        assert_eq!(icons_on(&icons, left, 1.0), [[20.0, 20.0, 100.0, 100.0]]);
+    }
+
+    #[test]
+    fn the_pointer_is_followed_closely_only_near_a_tile() {
+        let tiles = [[100.0, 100.0, 158.0, 158.0]];
+        assert_eq!(away(&tiles, 150.0, 150.0), 0.0);
+        assert_eq!(away(&tiles, 97.0, 96.0), 5.0);
+        assert!(away(&[], 0.0, 0.0).is_infinite());
+        assert_eq!(pointer_wait(5.0, 0), 16);
+        assert_eq!(pointer_wait(900.0, 0), 50);
+        assert!(pointer_wait(5.0, 60_000) > 16);
     }
 
     #[test]

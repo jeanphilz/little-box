@@ -1,7 +1,7 @@
 //! Habits of the region set in Windows, whatever the language of its windows.
 
 use windows::Win32::Globalization::{
-    GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK, LOCALE_IMEASURE, LOCALE_RETURN_NUMBER,
+    GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK, LOCALE_IMEASURE, LOCALE_ITIME, LOCALE_RETURN_NUMBER,
 };
 use windows::core::PCWSTR;
 
@@ -26,6 +26,11 @@ pub fn week_start() -> u32 {
 /// The United States measures: temperatures in Fahrenheit.
 pub fn fahrenheit() -> bool {
     number(LOCALE_IMEASURE) == Some(1)
+}
+
+/// Hours from 0 to 23, rather than twice 12.
+pub fn hour24() -> bool {
+    number(LOCALE_ITIME) != Some(0)
 }
 
 #[cfg(test)]

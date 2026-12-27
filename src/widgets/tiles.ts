@@ -6,16 +6,21 @@ import { colorIcon, type ColorIconName } from "../color-icons";
 import { t } from "../i18n";
 import { iconElement, type IconName } from "../icons";
 import { paint } from "../launcher/art";
+import { type Lyrics, lyricsPane } from "../launcher/lyrics";
 import type { Playing } from "../launcher/media";
 import type { Battery } from "../launcher/quick";
 import { curve, moving } from "../motion";
-import { room, type Kind, type Size } from "./layout";
+import { room, seconds, type Kind, type Size } from "./layout";
 import { drawSky, sky, skyName } from "./weather";
 
 export interface Face {
   draw(size: Size): void;
   /** Milliseconds until the next `refresh`. */
   refresh(): Promise<number> | number;
+  /** Nothing is refreshed for a while: what moves by itself stops too. */
+  pause?(): void;
+  /** The lyrics leave while the computer has better to do, and come back. */
+  lyrics?(allowed: boolean): void;
 }
 
 /** Answers to the commands: the application, or the samples of the settings. */
@@ -30,8 +35,8 @@ export interface Weather {
 
 const MINUTE = 60_000;
 
-/** Habits of the region set in Windows (`week_start`, `fahrenheit`). */
-export const habits = { weekStart: 1, fahrenheit: false };
+/** Habits of the region set in the system (`week_start`, `fahrenheit`, `hour24`). */
+export const habits = { weekStart: 1, fahrenheit: false, hour24: true };
 
 function part(tag: string, className = "", text = "") {
   const node = document.createElement(tag);
@@ -58,22 +63,36 @@ const empty = (icon: ColorIconName, text: string) => face("empty", colorIcon(ico
 const format = (options: Intl.DateTimeFormatOptions, at = new Date()) =>
   new Intl.DateTimeFormat(document.documentElement.lang, options).format(at);
 
+/** The same values, property by property: enough for what the commands answer. */
+function same<T extends object>(a: T | null | undefined, b: T | null | undefined) {
+  if (!a || !b) return a === b;
+  return (Object.keys(b) as (keyof T)[]).every((key) => a[key] === b[key]);
+}
+const sameList = <T extends object>(a: T[], b: T[]) => a.length === b.length && a.every((item, at) => same(item, b[at]));
+
+/** Until the time shown changes. A little late rather than early. */
+export const untilMinute = (now = new Date()) => MINUTE - (now.getSeconds() * 1000 + now.getMilliseconds()) + 20;
+
 const untilMidnight = () => {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 500;
 };
 
-/* ---------- Clock ---------- */
+/* ---------- Clocks ---------- */
 
 function clock(tile: HTMLElement): Face {
-  let hands: Element[] = [];
+  let hands: SVGElement[] = [];
+  let minute = -1;
   const refresh = () => {
     const now = new Date();
     const seconds = now.getSeconds();
     const minutes = now.getMinutes() + seconds / 60;
     const turns = [(now.getHours() % 12) * 30 + minutes / 2, minutes * 6, seconds * 6];
     for (const [at, hand] of hands.entries()) hand.setAttribute("transform", `rotate(${turns[at]} 100 100)`);
-    hands[0]?.parentElement?.setAttribute("aria-label", format({ hour: "2-digit", minute: "2-digit" }));
+    if (minute !== now.getMinutes()) {
+      minute = now.getMinutes();
+      tile.querySelector("[role=img]")?.setAttribute("aria-label", format({ hour: "2-digit", minute: "2-digit" }));
+    }
     // On the second, without drifting.
     return 1000 - now.getMilliseconds() + 5;
   };
@@ -87,12 +106,75 @@ function clock(tile: HTMLElement): Face {
         .map(([hour, x, y]) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="20" font-weight="600" fill="var(--lb-ink-primary)">${hour}</text>`)
         .join("");
       const holder = face("");
-      holder.innerHTML = `<svg viewBox="0 0 200 200" role="img"><circle cx="100" cy="100" r="94" fill="var(--lb-bg-surface)"/>${marks}${numbers}<path d="M100 109V60" stroke="var(--lb-ink-primary)" stroke-width="7.500" stroke-linecap="round"/><path d="M100 111V32" stroke="var(--lb-ink-primary)" stroke-width="5" stroke-linecap="round"/><path d="M100 117V26" stroke="var(--hot)" stroke-width="2" stroke-linecap="round"/><circle cx="100" cy="100" r="5" fill="var(--hot)"/></svg>`;
-      hands = Array.from(holder.querySelectorAll("svg > path")).slice(-3);
+      // The hands have their own picture: the face is not painted again with them.
+      holder.innerHTML = `<svg viewBox="0 0 200 200" role="img"><circle cx="100" cy="100" r="94" fill="var(--lb-bg-surface)"/>${marks}${numbers}</svg><svg class="hands" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 109V60" stroke="var(--lb-ink-primary)" stroke-width="7.500" stroke-linecap="round"/><path d="M100 111V32" stroke="var(--lb-ink-primary)" stroke-width="5" stroke-linecap="round"/><path class="seconds" d="M100 117V26" stroke="var(--hot)" stroke-width="2" stroke-linecap="round"/><circle cx="100" cy="100" r="5" fill="var(--hot)"/></svg>`;
+      hands = Array.from(holder.querySelectorAll<SVGElement>(".hands path"));
+      minute = -1;
       put(tile, holder);
       refresh();
     },
     refresh,
+  };
+}
+
+/** Hours and minutes as the region writes them, and "PM" apart. */
+export function digits(at = new Date()) {
+  const parts = new Intl.DateTimeFormat(document.documentElement.lang, {
+    hour: habits.hour24 ? "2-digit" : "numeric",
+    minute: "2-digit",
+    hourCycle: habits.hour24 ? "h23" : "h12",
+  }).formatToParts(at);
+  const half = parts.find(({ type }) => type === "dayPeriod")?.value ?? "";
+  const time = parts.map(({ type, value }) => (type === "dayPeriod" ? "" : value)).join("").trim();
+  return { time, half };
+}
+
+/** From the side of the tile to the lines of its seconds. */
+const RIM = 10;
+
+function digital(tile: HTMLElement): Face {
+  let size: Size = "small";
+  let shown = "";
+  let lines: Element[] = [];
+  let lit = -1;
+
+  /** The lines light up one after the other, and all start again on the minute. */
+  function light(second: number) {
+    if (second === lit) return;
+    // One more, usually: the others stay as they are.
+    const from = second === lit + 1 ? Math.max(0, lit) : 0;
+    for (let at = from; at < lines.length; at++) {
+      lines[at].classList.toggle("is-lit", at <= second);
+      lines[at].classList.toggle("is-now", at === second);
+    }
+    lit = second;
+  }
+
+  function show(again: boolean) {
+    const now = new Date();
+    const { time, half } = digits(now);
+    if (again || shown !== time + half) {
+      shown = time + half;
+      const [width, height] = room(size);
+      const marks = seconds(width - 2 * RIM, height - 2 * RIM, 32).map(
+        ({ x, y, angle }, at) =>
+          `<path d="M0 0v${at % 5 ? 6 : 9}" transform="translate(${(x + RIM).toFixed(2)} ${(y + RIM).toFixed(2)}) rotate(${angle.toFixed(1)})"/>`,
+      );
+      const rim = part("div", "rim");
+      rim.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true">${marks.join("")}</svg>`;
+      lines = [...rim.querySelectorAll("path")];
+      lit = -1;
+      put(tile, rim, face("digits", part("strong", "", time), ...(half ? [part("small", "", half)] : [])));
+    }
+    light(now.getSeconds());
+    return 1000 - now.getMilliseconds() + 5;
+  }
+  return {
+    draw(next) {
+      size = next;
+      show(true);
+    },
+    refresh: () => show(false),
   };
 }
 
@@ -101,10 +183,20 @@ function clock(tile: HTMLElement): Face {
 function date(tile: HTMLElement): Face {
   const draw = () =>
     put(tile, face("date", part("b", "", format({ weekday: "long" })), part("strong", "", format({ day: "numeric" })), part("small", "", format({ month: "long", year: "numeric" }))));
+  return daily(draw);
+}
+
+/** Drawn again when the day changes, and only then. */
+function daily(paint: () => void): Face {
+  let day = "";
+  const draw = () => {
+    day = new Date().toDateString();
+    paint();
+  };
   return {
     draw,
     refresh() {
-      draw();
+      if (day !== new Date().toDateString()) draw();
       return untilMidnight();
     },
   };
@@ -129,13 +221,7 @@ function month(tile: HTMLElement): Face {
     }
     put(tile, face("month", part("b", "", format({ month: "long" })), days));
   };
-  return {
-    draw,
-    refresh() {
-      draw();
-      return untilMidnight();
-    },
-  };
+  return daily(draw);
 }
 
 /* ---------- Batteries ---------- */
@@ -176,7 +262,7 @@ function battery(tile: HTMLElement, ask: Ask): Face {
     draw,
     async refresh() {
       const next = await ask<Battery[]>("computer_batteries");
-      if (JSON.stringify(next) !== JSON.stringify(known) || !tile.querySelector(".face")) {
+      if (!sameList(next, known) || !tile.querySelector(".face")) {
         known = next;
         draw();
       }
@@ -191,15 +277,18 @@ function weather(tile: HTMLElement, ask: Ask, city: () => string): Face {
   let known: Weather | null = null;
   let asked = "";
   let size: Size = "medium";
+  /** What the sky depends on besides the forecast. */
+  let hour = -1;
   const degrees = (value: number) => `${Math.round(habits.fahrenheit ? value * 1.8 + 32 : value) || 0}°`;
 
   const draw = () => {
+    hour = new Date().getHours();
     const now = known?.hours[0];
     tile.classList.toggle("has-sky", !!now);
     tile.classList.remove("is-grey", "is-night");
     if (!known || !now) return put(tile, empty("globe", t(city() ? "widgets.noWeather" : "widgets.noCity")));
     const { kind, night } = sky(now.symbol);
-    tile.classList.toggle("is-night", night || new Date().getHours() < 6 || new Date().getHours() > 20);
+    tile.classList.toggle("is-night", night || hour < 6 || hour > 20);
     tile.classList.toggle("is-grey", !["clear", "fair", "partly"].includes(kind) && !night);
     const range = part("small", "", t("widgets.range", `${degrees(known.high)} / ${degrees(known.low)}`));
     const holder = face("sky");
@@ -233,10 +322,16 @@ function weather(tile: HTMLElement, ask: Ask, city: () => string): Face {
       draw();
     },
     async refresh() {
-      if (asked !== city()) known = null;
-      asked = city();
-      if (asked) known = await ask<Weather | null>("widgets_weather", { now: new Date().toISOString().slice(0, 13) });
-      draw();
+      const place = city();
+      const next = place ? await ask<Weather | null>("widgets_weather", { now: new Date().toISOString().slice(0, 13) }) : null;
+      const still =
+        asked === place &&
+        hour === new Date().getHours() &&
+        (known === next ||
+          (!!known && !!next && known.high === next.high && known.low === next.low && sameList(known.hours, next.hours)));
+      asked = place;
+      known = next;
+      if (!still || !tile.querySelector(".face")) draw();
       return known || !asked ? 10 * MINUTE : 5 * MINUTE;
     },
   };
@@ -260,6 +355,16 @@ function music(tile: HTMLElement, ask: Ask): Face {
   let quiet = 0;
   let play: HTMLButtonElement | null = null;
   let seek: HTMLInputElement | null = null;
+  /** The icon that the main button has. */
+  let playing: boolean | null = null;
+  /** Lyrics, except on the small tile: wanted, and of which track. */
+  let wanting = false;
+  let sung = "";
+  /** Neither a full screen nor the battery saver. */
+  let allowed = true;
+  /** What the pane shows: nothing yet, a sentence, or the lyrics. */
+  let words: "" | "note" | "lines" = "";
+  const pane = lyricsPane((position) => jump(position), true);
 
   /** `keep`: its address still serves for copies of the picture. */
   const image = async (bytes: ArrayBuffer, keep = false) => {
@@ -294,16 +399,90 @@ function music(tile: HTMLElement, ask: Ask): Face {
     await ask("media_command", { source: now.source, command });
   };
 
+  async function jump(position: number) {
+    if (!now) return;
+    now.position = position;
+    quiet = performance.now() + SETTLE;
+    pane.follow(position, now.playing);
+    await ask("media_seek", { source: now.source, position });
+  }
+
+  const singing = () => wanting && allowed && size !== "small" && !!now;
+  /** The lyrics are alone on the cover, a sentence is above the controls. */
+  function tell(kind: typeof words, show = pane.stop) {
+    show();
+    if (kind === words) return;
+    words = kind;
+    draw();
+  }
+
+  /** Asks once per track, and only when the lyrics are wanted. The application
+   * refuses until the user has agreed: nothing is sent before. */
+  async function readLyrics() {
+    if (!now || !singing() || sung === track) return;
+    const wanted = track;
+    sung = track;
+    const { title, artist, duration } = now;
+    let missing = t("media.lyricsNone");
+    let found: Lyrics | null = null;
+    let agree: HTMLButtonElement | null = null;
+    try {
+      found = await ask<Lyrics | null>("media_lyrics", { title, artist, duration });
+    } catch (error) {
+      missing = t(error === "off" ? "media.lyricsAsk" : "media.lyricsFailed");
+      if (error === "off") {
+        agree = document.createElement("button");
+        agree.type = "button";
+        agree.className = "media-agree";
+        agree.textContent = t("media.lyricsAllow");
+        agree.addEventListener("click", async () => {
+          await ask("media_lyrics_on", { on: true });
+          sung = "";
+          readLyrics();
+        });
+      }
+    }
+    if (sung !== wanted || !singing()) return;
+    const lines = found;
+    if (!lines) {
+      tell("note", () => pane.say(missing, ...(agree ? [agree] : [])));
+      // Time to read it; without an answer, the lyrics are no longer wanted.
+      setTimeout(() => {
+        if (sung !== wanted || words !== "note") return;
+        if (agree) toggleLyrics();
+        else tell("");
+      }, agree ? 12_000 : 3000);
+      return;
+    }
+    tell("lines", () => pane.show(lines));
+    if (now) pane.follow(now.position, now.playing);
+  }
+
+  function forget() {
+    sung = "";
+    words = "";
+    pane.stop();
+  }
+
+  function toggleLyrics() {
+    wanting = !wanting;
+    if (!wanting) forget();
+    draw();
+    readLyrics();
+  }
+
   /** What changes while a title plays. */
   function state() {
     if (!now) return;
-    if (play) {
+    if (singing()) pane.follow(now.position, now.playing);
+    if (play && playing !== now.playing) {
+      playing = now.playing;
       const label = t(now.playing ? "media.pause" : "media.play");
       play.replaceChildren(iconElement(now.playing ? "pause" : "play"));
       play.title = label;
       play.setAttribute("aria-label", label);
-      play.disabled = !now.toggle;
     }
+    if (play) play.disabled = !now.toggle;
     if (seek && !held) {
       seek.max = String(now.duration);
       seek.value = String(now.position);
@@ -320,7 +499,9 @@ function music(tile: HTMLElement, ask: Ask): Face {
   function draw() {
     tile.classList.toggle("has-media", !!now);
     tile.classList.toggle("has-cover", !!now && !!cover);
-    play = seek = null;
+    tile.classList.toggle("is-singing", singing() && words === "lines");
+    tile.classList.toggle("is-telling", singing() && words === "note");
+    play = seek = playing = null;
     if (!now) return put(tile, empty("music", t("notice.nothing")));
     const media = now;
     const layers: Node[] = [];
@@ -338,9 +519,12 @@ function music(tile: HTMLElement, ask: Ask): Face {
       layers.push(own);
     }
     const song = part("div", "song");
-    song.append(part("b", "", media.title || media.app));
+    // The title and the controls: with the lyrics, they come with the pointer.
+    const about = part("div", "about");
+    if (singing() && words) song.append(pane.node);
+    about.append(part("b", "", media.title || media.app));
     if (size !== "small") {
-      song.append(part("small", "", media.artist));
+      about.append(part("small", "", media.artist));
       if (media.duration) {
         seek = document.createElement("input");
         seek.type = "range";
@@ -351,14 +535,11 @@ function music(tile: HTMLElement, ask: Ask): Face {
           held = true;
           along();
         });
-        seek.addEventListener("change", async () => {
-          const position = Number(seek?.value);
+        seek.addEventListener("change", () => {
           held = false;
-          media.position = position;
-          quiet = performance.now() + SETTLE;
-          await ask("media_seek", { source: media.source, position });
+          jump(Number(seek?.value));
         });
-        song.append(seek);
+        about.append(seek);
       }
     }
     const buttons = part("div", "song-buttons");
@@ -371,7 +552,13 @@ function music(tile: HTMLElement, ask: Ask): Face {
       buttons.append(previous);
     }
     buttons.append(play, next);
-    song.append(buttons);
+    if (size !== "small" && allowed) {
+      const lyrics = button("lyrics", t("media.lyrics"), "words", toggleLyrics);
+      lyrics.setAttribute("aria-pressed", String(wanting));
+      buttons.append(lyrics);
+    }
+    about.append(buttons);
+    song.append(about);
     layers.push(song);
     if (icon) {
       const open = document.createElement("button");
@@ -386,8 +573,13 @@ function music(tile: HTMLElement, ask: Ask): Face {
     put(tile, ...layers);
     // The blur is as high as what it carries.
     const own = getComputedStyle(song);
-    tile.style.setProperty("--tall", `${song.offsetHeight + (parseFloat(own.bottom) || 0)}px`);
+    const tall = song.offsetHeight + (parseFloat(own.bottom) || 0);
+    const alone = singing() && words === "lines";
+    tile.style.setProperty(alone ? "--about" : "--tall", `${tall}px`);
+    if (alone) tile.style.removeProperty("--tall");
     state();
+    // Out of the page for a moment, the lines are back at the top.
+    if (singing()) pane.again();
   }
 
   function start() {
@@ -421,7 +613,20 @@ function music(tile: HTMLElement, ask: Ask): Face {
   return {
     draw(next) {
       size = next;
+      if (size === "small") forget();
       draw();
+      readLyrics();
+    },
+    pause() {
+      if (now) pane.follow(now.position, false);
+    },
+    lyrics(on) {
+      if (on === allowed) return;
+      allowed = on;
+      // They stay in memory: nothing is asked again when they come back.
+      if (!on && now) pane.follow(now.position, false);
+      draw();
+      readLyrics();
     },
     async refresh() {
       const media = await ask<Playing | null>("media_now", { last: now?.source ?? null }).catch(() => now);
@@ -437,8 +642,10 @@ function music(tile: HTMLElement, ask: Ask): Face {
         if (key !== track) tries = 0;
         track = key;
         if (!media) cover = null;
+        if (sung !== track) forget();
         draw();
       } else state();
+      readLyrics();
       if (media && tries++ < 4) await pictures(media).catch(() => {});
       return media?.playing ? 1000 : 3000;
     },
@@ -449,6 +656,8 @@ export function createFace(kind: Kind, tile: HTMLElement, city: () => string, as
   switch (kind) {
     case "clock":
       return clock(tile);
+    case "digital":
+      return digital(tile);
     case "date":
       return date(tile);
     case "month":

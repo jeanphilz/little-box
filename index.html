@@ -55,7 +55,7 @@
             <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
             <span data-i18n="snippets.title"></span>
           </button>
-          <button type="button" class="nav-item" data-platform="windows" data-module="widgets" data-tone="widgets" data-i18n-label="widgets.title">
+          <button type="button" class="nav-item" data-module="widgets" data-tone="widgets" data-i18n-label="widgets.title">
             <svg class="color-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
             <span data-i18n="widgets.title"></span>
           </button>
@@ -164,7 +164,7 @@
                   <span data-i18n="snippets.about"></span>
                 </button>
               </div>
-              <div class="module" data-platform="windows" data-for="widgets" data-tone="widgets">
+              <div class="module" data-for="widgets" data-tone="widgets">
                 <button type="button" class="card-open" data-module="widgets">
                   <svg class="color-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
                   <strong data-i18n="widgets.title"></strong>
@@ -1055,6 +1055,12 @@
               <p data-i18n="widgets.about"></p>
               <p class="hint" data-i18n="widgets.memory"></p>
               <p class="hint" id="widgets-owned" data-i18n="widgets.owned" hidden></p>
+              <p class="hint" id="widgets-full" role="status" hidden></p>
+              <p class="hint" id="widgets-unsupported" data-i18n="widgets.unsupported" hidden></p>
+              <div class="actions" id="widgets-restart" hidden>
+                <p data-i18n="widgets.restart"></p>
+                <button type="button" class="lb-btn lb-btn-solid" data-i18n="widgets.restartNow"></button>
+              </div>
             </header>
 
             <section class="panel" id="widgets-shop" hidden>
@@ -1069,6 +1075,7 @@
                 <section class="panel">
                   <h2 data-i18n="widgets.which"></h2>
                   <p class="hint" data-i18n="widgets.whichHint"></p>
+                  <p class="hint" id="widgets-nothing" data-i18n="widgets.nothing" hidden></p>
                   <div id="widgets-list" class="widget-choices"></div>
                 </section>
               </div>
@@ -1079,6 +1086,11 @@
                     <button type="button" class="icon-look shape" data-widgets-side="left"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect y="86" width="160" height="10" class="shape-rail"/><g class="shape-mark"><rect x="10" y="12" width="20" height="20" rx="5"/><rect x="34" y="12" width="20" height="20" rx="5"/><rect x="10" y="36" width="44" height="20" rx="5"/><rect x="10" y="60" width="20" height="20" rx="5"/><rect x="34" y="60" width="20" height="20" rx="5"/></g></svg><span data-i18n="widgets.left"></span></button>
                     <button type="button" class="icon-look shape" data-widgets-side="right"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect y="86" width="160" height="10" class="shape-rail"/><g class="shape-mark"><rect x="106" y="12" width="20" height="20" rx="5"/><rect x="130" y="12" width="20" height="20" rx="5"/><rect x="106" y="36" width="44" height="20" rx="5"/><rect x="106" y="60" width="20" height="20" rx="5"/><rect x="130" y="60" width="20" height="20" rx="5"/></g></svg><span data-i18n="widgets.right"></span></button>
                   </div>
+                </section>
+                <section class="panel" id="widgets-screen" hidden>
+                  <h2 data-i18n="widgets.screen"></h2>
+                  <div class="icon-looks" id="widgets-screens"></div>
+                  <p class="hint" id="widgets-screen-gone" role="status" data-i18n="widgets.screenGone" hidden></p>
                 </section>
                 <section class="panel">
                   <h2 data-i18n="widgets.weather"></h2>

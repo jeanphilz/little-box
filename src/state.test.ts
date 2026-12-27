@@ -66,7 +66,7 @@ function makeConfig() {
     },
     memory: { apps: [], services: [] },
     hotCoffee: { enabled: false, keepDisplay: true },
-    widgets: { enabled: false, tiles: [], side: "right" as const, place: null },
+    widgets: { enabled: false, tiles: [], side: "right" as const, screen: "", place: null },
   };
 }
 
