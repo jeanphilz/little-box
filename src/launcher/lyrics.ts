@@ -29,6 +29,7 @@ export function lyricsPane(seek: (ms: number) => void) {
   let current = -1;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let touched = -HAND;
+  let held: ReturnType<typeof setTimeout> | undefined;
   /** Where the playback was, and when it was read. */
   let clock = { position: 0, read: 0, playing: false };
   const scroll = spring((value) => {
@@ -39,6 +40,10 @@ export function lyricsPane(seek: (ms: number) => void) {
     node.addEventListener(event, () => {
       touched = performance.now();
       scroll.set(node.scrollTop);
+      // Read by hand: every line is sharp for as long as the pane waits.
+      node.classList.add("is-held");
+      clearTimeout(held);
+      held = setTimeout(() => node.classList.remove("is-held"), HAND);
     }, { passive: true });
   }
 
@@ -93,6 +98,7 @@ export function lyricsPane(seek: (ms: number) => void) {
             line.tabIndex = -1;
             line.addEventListener("click", () => {
               touched = -HAND;
+              node.classList.remove("is-held");
               seek(at);
             });
           }

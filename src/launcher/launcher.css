@@ -148,6 +148,37 @@
   opacity: 1;
 }
 
+/* A round tint of its own, which turns red under the pointer. */
+#wipe {
+  background: color-mix(in srgb, var(--lb-ink-primary) 8%, transparent);
+  transition:
+    color 160ms ease-out,
+    background-color 160ms ease-out,
+    scale 420ms var(--spring);
+}
+
+#wipe:not([hidden]) {
+  animation: lb-pop 420ms var(--spring) backwards;
+}
+
+#wipe:is(:hover, :focus-visible) {
+  color: var(--lb-danger);
+  background: color-mix(in srgb, var(--lb-danger) 14%, transparent);
+  scale: 1.05;
+}
+
+#wipe:active {
+  scale: 0.92;
+}
+
+#wipe .line-icon {
+  transition: rotate 420ms var(--spring);
+}
+
+#wipe:is(:hover, :focus-visible) .line-icon {
+  rotate: 90deg;
+}
+
 /* Over everything: the large cover hides the field. */
 #return {
   position: absolute;
@@ -1136,14 +1167,31 @@
   background: none;
 }
 
-/* The line sung now is lit and comes forward. */
+/* The line sung now is lit and comes forward, those before it fade, and those
+   to come are out of focus until they are read by hand. */
 :is(#home, .was-home) .media .is-timed .lyric {
-  opacity: 0.5;
-  transform: scale(0.96);
+  --far: 2.6px;
+  opacity: 0.55;
+  filter: blur(var(--far));
+  transform: scale(0.9);
   transform-origin: 0 50%;
   transition:
+    filter 320ms ease-out,
     opacity 320ms ease-out,
     transform 520ms var(--spring);
+}
+
+:is(#home, .was-home) .media .is-timed .lyric[aria-current] + .lyric {
+  --far: 1.6px;
+}
+
+:is(#home, .was-home) .media .is-timed .lyric:has(~ .lyric[aria-current]) {
+  opacity: 0.38;
+  filter: none;
+}
+
+:is(#home, .was-home) .media .is-timed.is-held .lyric {
+  filter: none;
 }
 
 :is(#home, .was-home) .media .is-timed .lyric:dir(rtl) {
@@ -1152,11 +1200,13 @@
 
 :is(#home, .was-home) .media .is-timed .lyric:hover {
   background: none;
-  opacity: 0.8;
+  filter: none;
+  opacity: 0.85;
 }
 
 :is(#home, .was-home) .media .is-timed .lyric[aria-current] {
   opacity: 1;
+  filter: none;
   transform: none;
 }
 
