@@ -7,6 +7,9 @@ export type Size = "small" | "medium" | "large";
 export interface Tile {
   kind: Kind;
   size: Size;
+  /** Place on the desktop, once the tile has been moved. */
+  x?: number;
+  y?: number;
 }
 
 /** Sizes of each kind, the usual one first. */

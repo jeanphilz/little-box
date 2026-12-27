@@ -29,8 +29,6 @@ const OPENS: Partial<Record<Kind, Key>> = {
   weather: "widgets.openWeather",
   battery: "widgets.openDevices",
 };
-/** A little more than the springs of widgets.css. */
-const SPRING = 560;
 /** Before this distance, the hand is only clicking. */
 const STILL = 6;
 
@@ -45,11 +43,9 @@ const group = document.getElementById("group")!;
 const shown = new Map<Kind, Shown>();
 let state: State;
 let tiles: Tile[] = [];
-let places: ReturnType<typeof arrange>;
+let spots: { x: number; y: number; w: number; h: number }[] = [];
 let held: { kind: Kind; x: number; y: number; far: boolean } | null = null;
 let sizing: { kind: Kind; x: number; y: number; moved: boolean } | null = null;
-let shrinking: ReturnType<typeof setTimeout> | undefined;
-let frame = { width: 0, height: 0 };
 
 const city = () => state.config.widgets.place?.name ?? "";
 
@@ -101,19 +97,36 @@ function name(kind: Kind, node: HTMLElement) {
   corner.setAttribute("aria-label", corner.title);
 }
 
-/** The window is never smaller than what moves inside it. */
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+/** Packed on the chosen side until a tile has been moved by hand. */
+function placeTiles() {
+  const packed = arrange(tiles, state.width, state.height);
+  const originX =
+    state.config.widgets.side === "left" ? EDGE : Math.max(EDGE, state.width - EDGE - packed.width);
+  spots = tiles.map((tile, index) => {
+    const packedPlace = packed.places[index];
+    const [w, h] = [packedPlace.w, packedPlace.h];
+    const x = tile.x ?? originX + packedPlace.x;
+    const y = tile.y ?? EDGE + packedPlace.y;
+    return { x: clamp(x, 0, state.width - w), y: clamp(y, 0, state.height - h), w, h };
+  });
+}
+
+function hits() {
+  const rects = [...shown.values()]
+    .filter(({ node }) => node.isConnected && !node.classList.contains("is-gone"))
+    .map(({ node }) => {
+      const box = node.getBoundingClientRect();
+      return [box.left, box.top, box.width, box.height];
+    });
+  return invoke("widgets_hits", { rects });
+}
+
 function fit() {
-  const width = places.width + 2 * EDGE;
-  const height = places.height + 2 * EDGE;
-  const place = () => {
-    frame = { width, height };
-    return invoke("widgets_place", frame);
-  };
-  clearTimeout(shrinking);
-  if (width >= frame.width && height >= frame.height) return place();
-  if (!moving()) return place();
-  invoke("widgets_place", { width: Math.max(width, frame.width), height: Math.max(height, frame.height) });
-  shrinking = setTimeout(place, SPRING);
+  return invoke("widgets_place").then(hits);
 }
 
 function position(kind: Kind, place: { x: number; y: number }) {
@@ -121,14 +134,8 @@ function position(kind: Kind, place: { x: number; y: number }) {
   node.style.translate = `${place.x}px ${place.y}px`;
 }
 
-/** Counted from the side where the group stands: that one does not move when the
- * group becomes wider. */
-function fromSide({ x, y, w }: { x: number; y: number; w: number }) {
-  return { x: state.config.widgets.side === "left" ? x : x + w - places.width, y };
-}
-
 function lay() {
-  places = arrange(tiles, state.width, state.height);
+  placeTiles();
   tiles.forEach(({ kind, size }, index) => {
     let tile = shown.get(kind);
     if (!tile) {
@@ -150,10 +157,10 @@ function lay() {
         }
       }
     }
-    const place = places.places[index];
+    const place = spots[index];
     tile.node.style.width = `${place.w}px`;
     tile.node.style.height = `${place.h}px`;
-    if (held?.kind !== kind || !held.far) position(kind, fromSide(place));
+    if (held?.kind !== kind || !held.far) position(kind, place);
   });
   for (const [kind, { node, timer }] of shown) {
     if (tiles.some((tile) => tile.kind === kind)) continue;
@@ -168,17 +175,22 @@ function lay() {
 function resize(kind: Kind, size: Size) {
   const tile = tiles.find((other) => other.kind === kind);
   if (!tile || tile.size === size) return;
-  tiles = tiles.map((other) => (other.kind === kind ? { kind, size } : other));
+  const spot = spots[tiles.findIndex((other) => other.kind === kind)];
+  tiles = tiles.map((other) =>
+    other.kind === kind ? { kind, size, x: spot?.x ?? other.x, y: spot?.y ?? other.y } : other,
+  );
   lay();
 }
 
-const save = () => invoke("widgets_save", { tiles });
+const save = () =>
+  invoke("widgets_save", {
+    tiles: tiles.map((tile, index) => ({ ...tile, x: spots[index].x, y: spots[index].y })),
+  });
 
 /** Where the place of a tile is on the page, whatever is moving. */
 function area(index: number) {
-  const place = places.places[index];
-  const left = state.config.widgets.side === "left" ? EDGE : document.documentElement.clientWidth - EDGE - places.width;
-  return { left: left + place.x, top: EDGE + place.y, w: place.w, h: place.h };
+  const place = spots[index];
+  return { left: place.x, top: place.y, w: place.w, h: place.h };
 }
 
 const kindOf = (event: Event) => (event.target as Element).closest<HTMLElement>(".tile")?.dataset.kind as Kind | undefined;
@@ -192,6 +204,7 @@ group.addEventListener("pointerdown", (event) => {
   else if (!target.closest("button, input")) held = { ...grip, far: false };
   else return;
   shown.get(kind)!.node.setPointerCapture(event.pointerId);
+  invoke("widgets_hold", { holding: true });
 });
 
 group.addEventListener("pointermove", (event) => {
@@ -211,26 +224,15 @@ group.addEventListener("pointermove", (event) => {
     held.far = true;
     shown.get(held.kind)!.node.classList.add("is-held");
   }
-  const over = tiles.findIndex((_, other) => {
-    const { left, top, w, h } = area(other);
-    return other !== index && event.clientX > left && event.clientX < left + w && event.clientY > top && event.clientY < top + h;
-  });
-  const before = fromSide(places.places[index]);
-  if (over >= 0) {
-    const next = [...tiles];
-    next.splice(over, 0, ...next.splice(index, 1));
-    tiles = next;
-    lay();
-    // The tile stays under the hand, whose starting point is now elsewhere.
-    const after = fromSide(places.places[tiles.findIndex(({ kind }) => kind === grip.kind)]);
-    held.x += after.x - before.x;
-    held.y += after.y - before.y;
-    return position(held.kind, { x: after.x + event.clientX - held.x, y: after.y + event.clientY - held.y });
-  }
-  position(held.kind, { x: before.x + across, y: before.y + down });
+  const spot = spots[index];
+  const x = clamp(spot.x + across, 0, state.width - spot.w);
+  const y = clamp(spot.y + down, 0, state.height - spot.h);
+  position(held.kind, { x, y });
+  hits();
 });
 
 function release(event: PointerEvent) {
+  invoke("widgets_hold", { holding: false });
   if (sizing) {
     if (sizing.moved) save();
     // After the click that follows.
@@ -240,9 +242,13 @@ function release(event: PointerEvent) {
   if (!held) return;
   const { kind, far } = held;
   const { node } = shown.get(kind)!;
+  const index = tiles.findIndex((tile) => tile.kind === kind);
   held = null;
   node.classList.remove("is-held");
   if (far) {
+    const box = node.getBoundingClientRect();
+    spots[index] = { ...spots[index], x: box.left, y: box.top };
+    tiles = tiles.map((tile, at) => (at === index ? { ...tile, x: box.left, y: box.top } : tile));
     lay();
     save();
   } else if (event.type === "pointerup") {
@@ -266,7 +272,11 @@ async function load() {
   habits.fahrenheit = state.fahrenheit;
   translate(state.language);
   applyAppearance(state.config);
-  const still = !before || before.config.widgets.side !== state.config.widgets.side;
+  const still =
+    !before ||
+    before.config.widgets.side !== state.config.widgets.side ||
+    before.width !== state.width ||
+    before.height !== state.height;
   group.classList.toggle("is-still", still);
   group.dataset.side = state.config.widgets.side;
   tiles = state.config.widgets.tiles;

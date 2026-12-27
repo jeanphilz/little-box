@@ -12,13 +12,17 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Widgets on the desktop can be dragged anywhere on the screen.
+
 ## 1.1.0
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->
 
 ### Features
 
-- Widgets on the desktop (Windows): clock, date, calendar, weather, batteries and music, in a grid. They can be moved and resized; a click opens the application of the computer. The weather asks for a city first. They use about 200 MB of memory while they are shown. The ready-made versions can sell some of them; compiled from the source, they are all free.
+- Widgets on the desktop (Windows): clock, date, calendar, weather, batteries and music. They can be dragged anywhere on the screen and resized; a click opens the application of the computer. The weather asks for a city first. They use about 200 MB of memory while they are shown. The ready-made versions can sell some of them; compiled from the source, they are all free.
 - Animations with a light bounce everywhere: windows, lists, menus, switches, accents and visible keys, when they appear and when they leave. One option turns them off, in the general settings.
 - Launcher: the music player takes the colours of the cover. In large, the cover melts into its own blur.
 - Launcher: shuffle, repeat and the volume of the player. Type "pause" or "next" to control the music from the search bar.

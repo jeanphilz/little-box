@@ -1,12 +1,13 @@
-//! Widgets of the desktop: one window, as large as their group, that stays under
-//! all the others. The page draws them and arranges them.
+//! Widgets of the desktop: one window over the work area, that stays under
+//! all the others. The page draws them and places them. Empty parts of the
+//! window let clicks through to the desktop.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use lb_core::config::Config;
-use lb_core::widgets::{self, Battery, Kind, Place, Side, Tile, Weather};
+use lb_core::widgets::{self, Battery, Kind, Place, Tile, Weather};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
@@ -33,6 +34,10 @@ const STORE_PAGE: &str = "ms-windows-store://pdp/?productid=9MV7L3HQMCFV";
 static OWNED: AtomicBool = AtomicBool::new(false);
 /// Held while the window is looked for then created.
 static OPENING: Mutex<()> = Mutex::new(());
+/// Tile rectangles in pixels of the page, so the rest of the window can ignore the pointer.
+static HITS: Mutex<Vec<[f64; 4]>> = Mutex::new(Vec::new());
+static HOLDING: AtomicBool = AtomicBool::new(false);
+static HITS_READY: AtomicBool = AtomicBool::new(false);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -106,6 +111,11 @@ pub fn configure(app: &AppHandle) {
             }
             None => {}
         }
+        if app.get_webview_window(WINDOW).is_none() {
+            HITS_READY.store(false, Ordering::Release);
+            HOLDING.store(false, Ordering::Release);
+            lock(&HITS).clear();
+        }
     });
 }
 
@@ -153,7 +163,44 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
             });
         }
     });
+    watch_pointer(window.app_handle().clone());
     Ok(())
+}
+
+/// Lets clicks reach the desktop, except on a tile or while one is held.
+fn watch_pointer(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut ignoring = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(16));
+            let Some(window) = app.get_webview_window(WINDOW) else {
+                break;
+            };
+            let over = pointer_on_tile(&window);
+            if over == ignoring {
+                let _ = window.set_ignore_cursor_events(!over);
+                ignoring = !over;
+            }
+        }
+    });
+}
+
+fn pointer_on_tile(window: &WebviewWindow) -> bool {
+    if HOLDING.load(Ordering::Acquire) || !HITS_READY.load(Ordering::Acquire) {
+        return true;
+    }
+    let Ok(scale) = window.scale_factor() else {
+        return true;
+    };
+    let Ok(origin) = window.inner_position() else {
+        return true;
+    };
+    let (cursor_x, cursor_y, ..) = desktop::cursor_area();
+    let x = (f64::from(cursor_x) - f64::from(origin.x)) / scale;
+    let y = (f64::from(cursor_y) - f64::from(origin.y)) / scale;
+    lock(&HITS).iter().any(|[left, top, width, height]| {
+        x >= *left && x < left + width && y >= *top && y < top + height
+    })
 }
 
 /// Main screen without its taskbar: left, top, width and height in pixels, then
@@ -198,27 +245,46 @@ pub fn widgets_state(window: WebviewWindow) -> WidgetsState {
     }
 }
 
-/// Gives the window the size of the group, on its side of the screen, and shows
-/// it.
+/// Covers the work area, so a tile can be dragged anywhere, and shows the window.
 #[tauri::command]
-pub fn widgets_place(window: WebviewWindow, width: f64, height: f64) {
-    if window.label() != WINDOW || !width.is_finite() || !height.is_finite() {
+pub fn widgets_place(window: WebviewWindow) {
+    if window.label() != WINDOW {
         return;
     }
-    let Some((left, top, room, tall, scale)) = area(&window) else {
+    let Some((left, top, room, tall, _)) = area(&window) else {
         return;
     };
-    let width = ((width * scale).ceil().max(1.0) as u32).min(room);
-    let height = ((height * scale).ceil().max(1.0) as u32).min(tall);
-    let side = window.state::<AppState>().config().widgets.side;
-    let x = match side {
-        Side::Left => left,
-        Side::Right => left + (room - width) as i32,
-    };
-    let _ = window.set_size(PhysicalSize::new(width, height));
-    let _ = window.set_position(PhysicalPosition::new(x, top));
+    let _ = window.set_size(PhysicalSize::new(room, tall));
+    let _ = window.set_position(PhysicalPosition::new(left, top));
     if !window.is_visible().unwrap_or(true) {
         let _ = window.show();
+    }
+}
+
+/// Where the tiles are on the page, so clicks beside them reach the desktop.
+#[tauri::command]
+pub fn widgets_hits(window: WebviewWindow, rects: Vec<[f64; 4]>) {
+    if window.label() != WINDOW {
+        return;
+    }
+    *lock(&HITS) = rects
+        .into_iter()
+        .filter(|[left, top, width, height]| {
+            left.is_finite() && top.is_finite() && width.is_finite() && height.is_finite()
+        })
+        .collect();
+    HITS_READY.store(true, Ordering::Release);
+}
+
+/// While a tile is held, the window keeps the pointer.
+#[tauri::command]
+pub fn widgets_hold(window: WebviewWindow, holding: bool) {
+    if window.label() != WINDOW {
+        return;
+    }
+    HOLDING.store(holding, Ordering::Release);
+    if holding {
+        let _ = window.set_ignore_cursor_events(false);
     }
 }
 

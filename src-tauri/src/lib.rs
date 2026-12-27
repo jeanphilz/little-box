@@ -244,6 +244,8 @@ pub fn run() {
             tools::snippet_preview,
             widgets::widgets_state,
             widgets::widgets_place,
+            widgets::widgets_hits,
+            widgets::widgets_hold,
             widgets::widgets_save,
             widgets::widgets_open,
             widgets::widgets_weather,

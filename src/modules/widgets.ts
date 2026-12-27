@@ -130,6 +130,7 @@ export function initWidgets() {
   for (const side of sides) {
     side.addEventListener("click", () => {
       widgets().side = side.dataset.widgetsSide as "left" | "right";
+      widgets().tiles = widgets().tiles.map(({ kind, size }) => ({ kind, size }));
       save();
     });
   }

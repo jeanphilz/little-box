@@ -24,7 +24,7 @@ html:has(body.desk) {
 
 #group {
   position: absolute;
-  inset: 26px;
+  inset: 0;
   user-select: none;
 }
 
@@ -65,11 +65,6 @@ html:has(body.desk) {
     border-radius: 42px;
     corner-shape: squircle;
   }
-}
-
-[data-side="right"] .tile {
-  right: 0;
-  left: auto;
 }
 
 /* The group appears once it knows its place. */

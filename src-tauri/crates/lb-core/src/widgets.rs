@@ -56,10 +56,15 @@ impl Kind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Tile {
     pub kind: Kind,
     pub size: Size,
+    /// Place on the desktop, in pixels of the page. Absent until the tile is moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
 }
 
 /// The arrangement made on the desktop, which only shows the tiles that can be
@@ -115,6 +120,8 @@ impl Default for WidgetsConfig {
                 .map(|kind| Tile {
                     kind: *kind,
                     size: kind.sizes()[0],
+                    x: None,
+                    y: None,
                 })
                 .collect(),
             side: Side::default(),
@@ -133,6 +140,12 @@ impl WidgetsConfig {
             seen.push(tile.kind);
             if !tile.kind.sizes().contains(&tile.size) {
                 tile.size = tile.kind.sizes()[0];
+            }
+            if tile.x.is_some_and(|value| !value.is_finite()) {
+                tile.x = None;
+            }
+            if tile.y.is_some_and(|value| !value.is_finite()) {
+                tile.y = None;
             }
             true
         });
@@ -320,6 +333,8 @@ mod tests {
         let tile = |kind: Kind| Tile {
             kind,
             size: kind.sizes()[0],
+            x: None,
+            y: None,
         };
         let before = [Kind::Music, Kind::Clock, Kind::Date].map(tile);
         let shown = vec![tile(Kind::Date), tile(Kind::Clock)];
@@ -338,7 +353,12 @@ mod tests {
         )
         .unwrap();
         config.sanitize();
-        let tile = |kind, size| Tile { kind, size };
+        let tile = |kind, size| Tile {
+            kind,
+            size,
+            x: None,
+            y: None,
+        };
         assert_eq!(
             config.tiles,
             [
