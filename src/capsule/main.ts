@@ -193,7 +193,8 @@ function pull(kind: Pull) {
   if (kind === "open") {
     waiting.length = 0;
     clearTimeout(leaving);
-    if (form === "open") return;
+    // On its way out, it comes back.
+    if (form === "open" && shown.to) return;
     if (form === "none" || form === "pull") {
       drawnOut = true;
       // It comes off the edge, which goes back to its place.
@@ -519,6 +520,8 @@ function gone() {
   drawnOut = back = false;
   free.x = free.to = 1;
   bulge.x = bulge.to = bulge.v = 0;
+  // Else the pile of the last time shows alone when the edge stretches.
+  for (const one of peeks) one.x = one.to = one.v = 0;
   tell();
 }
 
