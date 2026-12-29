@@ -366,14 +366,14 @@ mod tests {
 
     #[test]
     fn a_key_is_the_same_however_it_is_typed() {
-        let key = "LBX-01ABC-10DEF-GHJKM-NPQRS-TVWXY-Z2345-67890-11100";
-        let read = letters(key).unwrap();
+        let shown = "LBX-01ABC-10DEF-GHJKM-NPQRS-TVWXY-Z2345-67890-11100";
+        let read = letters(shown).unwrap();
         assert_eq!(read, "01ABC10DEFGHJKMNPQRSTVWXYZ23456789011100");
         let typed = "lbx oiabc lodef ghjkm npqrs tvwxy z2345 6789o iiloo\n";
         assert_eq!(letters(typed).as_ref(), Some(&read));
         assert_eq!(letters(&read).as_ref(), Some(&read));
-        assert_eq!(letters(&key[..key.len() - 1]), None);
-        assert_eq!(letters(&key.replace('Z', "U")), None);
+        assert_eq!(letters(&shown[..shown.len() - 1]), None);
+        assert_eq!(letters(&shown.replace('Z', "U")), None);
         assert_eq!(letters(""), None);
     }
 
