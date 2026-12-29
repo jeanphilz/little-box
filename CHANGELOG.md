@@ -12,6 +12,16 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Features
+
+- Premium widgets: the version from the website can be paid for, once little-box.site takes payments
+- The purchase window names every widget sold, follows the light theme, and shows where the payment is
+
+### Fixes
+
+- Purchases (Windows): with the copy of the Microsoft Store already installed, the one of the website offers to switch to it, also when "Open" is chosen in the Store
+- Linux: nothing is ever locked or sold, however the program was built
+
 ## 1.2.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->
