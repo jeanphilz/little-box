@@ -78,7 +78,7 @@ function badge(suggestion: Suggestion, engine: string) {
     box.append(swatch);
   } else if (suggestion.sign) {
     box.append(span("sign", suggestion.sign));
-  } else if (suggestion.plugin === "web") {
+  } else if (suggestion.plugin === "web" && !suggestion.key.startsWith("help:")) {
     box.append(engineLogo(engine));
   } else {
     box.append(colorIcon(suggestion.icon));
@@ -393,8 +393,20 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     line.querySelector(".name")!.textContent = row.title;
     line.querySelector(".detail")!.textContent = row.detail;
     const kind = KIND[row.icon] ?? (row.plugin === "files" ? "kind.file" : (`plugin.${row.plugin}` as Key));
-    // The list of plugins already says it in its titles.
-    line.querySelector(".kind")!.textContent = row.key.startsWith("help:") ? "" : t(kind);
+    // The list of plugins already says its kind in its titles; show its prefix key instead.
+    const kindNode = line.querySelector(".kind")!;
+    if (row.key.startsWith("help:")) {
+      if (row.prefix) {
+        const key = document.createElement("kbd");
+        key.className = "prefix-key";
+        key.textContent = row.prefix;
+        kindNode.replaceChildren(key);
+      } else {
+        kindNode.replaceChildren();
+      }
+    } else {
+      kindNode.textContent = t(kind);
+    }
     return line;
   }
 

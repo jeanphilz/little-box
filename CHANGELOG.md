@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Launcher: show consistent plugin icons with prefix key badges in the `?` plugin list (#87).
+
 ## 1.1.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->

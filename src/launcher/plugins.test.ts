@@ -186,6 +186,24 @@ describe("plugins", () => {
     expect(HINTS.link).toBe("launcher.keys.search");
     expect(HINTS.session).toBe("launcher.keys.run");
   });
+
+  it("uses consistent icons and separate prefix badges in help list", () => {
+    const rows = suggest("help", "", context());
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.sign).toBeUndefined();
+      expect(row.icon).toBeTruthy();
+    }
+    const byId = new Map(rows.map((row) => [row.plugin, row]));
+    expect(byId.get("files")?.prefix).toBe("/");
+    expect(byId.get("windows")?.prefix).toBe("<");
+    expect(byId.get("calculator")?.prefix).toBe("=");
+    expect(byId.get("units")?.prefix).toBeUndefined();
+    expect(byId.get("clipboard")?.prefix).toBe(",");
+    expect(byId.get("snippets")?.prefix).toBe(";");
+    expect(byId.get("emoji")?.prefix).toBe(":");
+    expect(byId.get("commands")?.prefix).toBe(">");
+  });
 });
 
 describe("music", () => {

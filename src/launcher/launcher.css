@@ -429,6 +429,13 @@
   flex: none;
 }
 
+.found-row .prefix-key {
+  padding: 1px 7px;
+  color: var(--lb-ink-secondary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 /* Only on the selected row, which is also the one under the pointer. */
 .found-row .show-place {
   display: none;
