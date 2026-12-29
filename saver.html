@@ -16,19 +16,18 @@
   <body class="lb-app">
     <main id="saver">
       <div id="back" aria-hidden="true"><canvas id="decor"></canvas></div>
+      <div id="art" aria-hidden="true"><img alt="" /><img alt="" /></div>
       <div id="scene">
         <div class="when"><time id="hour"></time><span id="date"></span></div>
         <div class="song" id="song" hidden>
-          <div class="cover" id="cover"></div>
-          <div class="about">
-            <b id="title" dir="auto"></b>
-            <span id="artist" dir="auto"></span>
-            <span class="player"><i id="player-icon"></i><span id="player" dir="auto"></span></span>
-          </div>
-          <div class="sung" id="sung" hidden></div>
+          <b id="title" dir="auto"></b>
+          <span id="artist" dir="auto"></span>
+          <span class="player"><i id="player-icon"></i><span id="player" dir="auto"></span></span>
+          <div class="along" id="along"><i></i></div>
+          <div class="times" id="times"><span id="passed"></span><span id="rest"></span></div>
         </div>
+        <div class="sung" id="sung" hidden></div>
       </div>
-      <canvas id="bars" aria-hidden="true"></canvas>
       <p id="leave"></p>
     </main>
   </body>

@@ -1,7 +1,8 @@
-// Terms of use and optional update notice. The required update has its own window.
+// Terms of use and optional update notice. Updates also have a window of their own.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { t, translate } from "../i18n";
 import { element, renderers } from "../state";
@@ -166,11 +167,14 @@ export function initStatus() {
   refresh().catch(() => settle());
 }
 
-/** Required-update window: it stays until the update is installed or withdrawn. */
-export async function showRequiredUpdate() {
+/** The window of the updates. A required one stays until it is installed or withdrawn;
+ * the other ones are announced once, and can wait. */
+export async function showUpdate() {
   // A redraw would bring the buttons back in the middle of a download.
   if (installing) return;
   const view = await invoke<StatusView>("status_view");
+  const leave = () => getCurrentWindow().close();
+  if (!view.required && !view.updateAvailable) return leave();
   translate(view.language);
   const root = element("update-root");
   root.replaceChildren();
@@ -181,8 +185,10 @@ export async function showRequiredUpdate() {
     return node;
   };
   add("h1", t("status.updateTitle"));
-  add("p", view.offlineRequired ? t("status.updateOffline") : t("status.updateForce"));
-  add("p", t("status.paused"));
+  if (view.required) {
+    add("p", view.offlineRequired ? t("status.updateOffline") : t("status.updateForce"));
+    add("p", t("status.paused"));
+  } else add("p", t("status.available"));
   if (view.latest) add("p", view.latest).dir = "ltr";
   if (view.message) add("p", view.message);
   const addList = (heading: string, items: string[]) => {
@@ -206,7 +212,7 @@ export async function showRequiredUpdate() {
     return node;
   };
   const installButton = button(t(view.store ? "status.openStore" : "status.install"), true);
-  const retry = button(t("status.retry"));
+  const retry = button(t(view.required ? "status.retry" : "status.later"));
   // Offered once installing from here has failed.
   const download = button(t("status.download"));
   download.hidden = true;
@@ -231,11 +237,12 @@ export async function showRequiredUpdate() {
     retry.disabled = false;
   });
   retry.addEventListener("click", async () => {
+    if (!view.required) return leave();
     retry.disabled = true;
     retry.textContent = t("update.checking");
     // If the order was withdrawn, this window closes by itself.
     await invoke("retry_status").catch(() => {});
-    await showRequiredUpdate();
+    await showUpdate();
   });
   download.addEventListener("click", () => {
     invoke("open_download").catch(() => {});

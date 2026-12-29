@@ -992,6 +992,8 @@ pub struct Offer {
     owned: bool,
     /// As Windows writes it; nothing outside the Store, or when it cannot tell.
     price: Option<String>,
+    /// This copy can sell: it comes from the Store.
+    store: bool,
 }
 
 #[tauri::command]
@@ -1017,6 +1019,7 @@ pub async fn widgets_offer(app: AppHandle) -> Offer {
         premium,
         capsule,
         price,
+        store: status::is_store_package(),
     }
 }
 

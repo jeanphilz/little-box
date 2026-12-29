@@ -3,8 +3,8 @@
 // real movement of the mouse closes it.
 
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
+import { clock } from "../capsule/told";
 import { setPlatform, t, translate } from "../i18n";
 import { paint as melt } from "../launcher/art";
 import { type Lyrics, lyricsPane } from "../launcher/lyrics";
@@ -12,7 +12,6 @@ import { curve, moving } from "../motion";
 import type { Playing } from "../playing";
 import { applyAppearance, type Config } from "../state";
 import { blockReload } from "../webview-guard";
-import { bars } from "./level";
 
 interface State {
   config: Config;
@@ -33,13 +32,15 @@ const GRACE = 900;
 const MOVE = 40;
 /** A program between two songs still plays. */
 const BETWEEN = 4000;
+/** Between two looks at what plays. */
+const LOOK = 1500;
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = element("saver");
 const back = element("back");
 const decor = element<HTMLCanvasElement>("decor");
 const pane = lyricsPane(() => {});
-const drawn = bars(element<HTMLCanvasElement>("bars"));
+const art = document.querySelectorAll<HTMLImageElement>("#art img");
 
 let state: State;
 let calm = false;
@@ -47,7 +48,6 @@ let song: Playing | null = null;
 let track = "";
 let since = 0;
 let singing = false;
-let tint = "#8fa3c8";
 let leaving = false;
 
 /* ---------- The hour ---------- */
@@ -112,26 +112,48 @@ function vivid(canvas: HTMLCanvasElement) {
 
 /* ---------- What plays ---------- */
 
+/** Side of the cover: the title is under it, the lyrics beside it. */
+const side = () => Math.round(innerWidth > innerHeight ? Math.min(innerHeight * 0.76, innerWidth * 0.56) : Math.min(innerWidth, innerHeight * 0.56));
+
+/** Where the song is. The line goes on by itself until the next look. */
+function along() {
+  if (!song) return;
+  const { position, duration, playing } = song;
+  element("along").hidden = element("times").hidden = !duration;
+  if (!duration) return;
+  const line = element("along").firstElementChild as HTMLElement;
+  const next = Math.min(1, (position + (playing && !calm ? LOOK : 0)) / duration);
+  // Another place of the song: it goes there at once.
+  const far = Math.abs(next - Number(line.dataset.at ?? 0)) * duration > 3 * LOOK;
+  line.style.transition = far || calm ? "none" : "";
+  line.dataset.at = String(next);
+  line.style.scale = `${next} 1`;
+  element("passed").textContent = clock(position);
+  element("rest").textContent = `−${clock(Math.max(0, duration - position))}`;
+}
+
 async function dress(media: Playing) {
   const wanted = track;
   const read = (cover: boolean) => invoke<ArrayBuffer>("media_picture", { source: media.source, icon: media.icon, cover }).catch(() => null);
   const [front, icon] = await Promise.all([read(true).then(image), read(false).then(image)]);
   if (wanted !== track) return;
-  element("cover").style.backgroundImage = front ? `url("${front.src}")` : "";
+  if (art[0].src) URL.revokeObjectURL(art[0].src);
+  for (const one of art) {
+    if (front) one.src = front.src;
+    else one.removeAttribute("src");
+  }
+  root.classList.toggle("has-art", !!front);
+  // It comes into its own colours.
+  if (front && moving() && !calm) element("art").animate([{ opacity: 0 }, {}], { duration: 900, easing: "ease-out" });
   element("player-icon").style.backgroundImage = icon ? `url("${icon.src}")` : "";
   element("player-icon").hidden = !icon;
   if (front) {
-    const canvas = document.createElement("canvas");
-    melt(canvas, front, innerWidth, innerHeight, innerHeight);
-    tint = vivid(canvas);
-    decor.width = canvas.width;
-    decor.height = canvas.height;
-    decor.getContext("2d")!.drawImage(canvas, 0, 0);
+    melt(decor, front, innerWidth, innerHeight, side());
+    root.style.setProperty("--tint", vivid(decor));
   } else {
-    tint = "#8fa3c8";
     decor.getContext("2d")!.clearRect(0, 0, decor.width, decor.height);
+    root.style.removeProperty("--tint");
   }
-  root.style.setProperty("--tint", tint);
   // The colours of the cover take the place of the picture.
   for (const other of back.querySelectorAll("img")) other.remove();
 }
@@ -183,20 +205,7 @@ async function listenTo() {
       picture();
     }
   } else if (song) pane.follow(song.position, song.playing);
-}
-
-/* ---------- The sound ---------- */
-
-let level = 0;
-let frame = 0;
-function beat() {
-  drawn.push(song?.playing ? level : 0);
-  if (!frame) {
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      drawn.draw(tint);
-    });
-  }
+  along();
 }
 
 /* ---------- It comes, and leaves ---------- */
@@ -245,21 +254,17 @@ async function start() {
   translate(state.language);
   applyAppearance(state.config);
   calm = state.saving;
+  root.style.setProperty("--side", `${side()}px`);
   singing = state.lyrics;
   element("sung").append(pane.node);
   hour();
   await listenTo();
   element("leave").textContent = [t("saver.leave"), ...(song && state.config.launcher.lyrics ? [t("saver.lyrics")] : [])].join(" · ");
   if (!song) await picture();
-  const meter = state.os === "windows" && !calm;
-  await listen<number>("saver-level", ({ payload }) => {
-    level = payload;
-    beat();
-  });
-  await invoke("saver_ready", { level: meter });
+  await invoke("saver_ready");
   grow();
   watchHand();
-  setInterval(listenTo, 1500);
+  setInterval(listenTo, LOOK);
   setInterval(drift, DRIFT);
 }
 

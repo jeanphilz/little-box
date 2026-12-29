@@ -8,7 +8,6 @@ use lb_core::controls::Sound;
 use lb_core::media::same_program;
 use windows::Win32::Media::Audio::Endpoints::{
     IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
-    IAudioMeterInformation,
 };
 use windows::Win32::Media::Audio::{
     AUDIO_VOLUME_NOTIFICATION_DATA, IAudioSessionControl2, IAudioSessionManager2,
@@ -98,33 +97,6 @@ pub fn computer_sound(change: impl FnOnce(Sound) -> Option<Sound>) -> Option<Sou
         output.SetMute(next.muted, std::ptr::null())?;
         Ok(next)
     })
-}
-
-/// Tells how loud the computer plays, from 0 to 1, before its own volume, until
-/// `tell` refuses. Never on the thread of the interface.
-pub fn follow_peak(every: Duration, mut tell: impl FnMut(f32) -> bool) {
-    let meter = || unsafe {
-        let devices: IMMDeviceEnumerator =
-            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
-        let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
-        device.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None)
-    };
-    with_com(|| {
-        // Another output can be chosen on the way: it is looked for again.
-        let mut turn = 0u32;
-        let mut output = None;
-        loop {
-            if turn.is_multiple_of(60) {
-                output = meter().ok();
-            }
-            turn = turn.wrapping_add(1);
-            let read = |output: &IAudioMeterInformation| unsafe { output.GetPeakValue() }.ok();
-            if !tell(output.as_ref().and_then(read).unwrap_or(0.0)) {
-                return Ok(());
-            }
-            std::thread::sleep(every);
-        }
-    });
 }
 
 type Listener = std::sync::Arc<dyn Fn(Sound) + Send + Sync>;

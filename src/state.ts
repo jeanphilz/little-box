@@ -138,6 +138,8 @@ export interface Capsule {
   front: boolean;
   stays: boolean;
   sound: boolean;
+  /** It can grow into the screen saver. */
+  saver: boolean;
   /** Activities that are not told. */
   without: string[];
 }

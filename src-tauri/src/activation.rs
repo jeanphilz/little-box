@@ -141,7 +141,8 @@ fn apply(store: &mut Store, key: &str, answer: Answer, service: &[u8]) -> bool {
             store.key = key.into();
             store.license = answer.license;
         }
-        State::Pending => {
+        // Withdrawn, it can be given back: it is still asked about.
+        State::Pending | State::Revoked => {
             store.key = key.into();
             store.license.clear();
         }
@@ -422,11 +423,26 @@ mod tests {
             &service
         ));
         assert_eq!(store.state, State::Active);
-        // Taken back: nothing is left of it.
+        // Taken back: closed, but the key is kept in case it is given again.
         assert!(apply(
             &mut store,
             "KEY",
             answer(State::Revoked, String::new()),
+            &service
+        ));
+        assert!(store.key == "KEY" && store.license.is_empty());
+        assert!(apply(
+            &mut store,
+            "KEY",
+            answer(State::Active, license(INSTALL)),
+            &service
+        ));
+        assert_eq!(store.state, State::Active);
+        // Refused: nothing is left of it.
+        assert!(apply(
+            &mut store,
+            "KEY",
+            answer(State::Refused, String::new()),
             &service
         ));
         assert!(store.key.is_empty() && store.license.is_empty());

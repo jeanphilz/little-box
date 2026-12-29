@@ -1,12 +1,13 @@
 import { listen } from "@tauri-apps/api/event";
 
-import { showRequiredUpdate } from "./modules/status";
+import { showUpdate } from "./modules/status";
 import { installTitleBar } from "./titlebar";
 import { blockReload } from "./webview-guard";
 
 blockReload();
 
-// This window only exists while an update is required: it has no close button.
+// It has no close button: a required update cannot be put off, and "Later" closes
+// the announcement of the other ones.
 const titlebar = document.getElementById("titlebar");
 if (titlebar) installTitleBar(titlebar, false, false);
 
@@ -16,7 +17,7 @@ const follow = () => document.documentElement.classList.toggle("dark", dark.matc
 follow();
 dark.addEventListener("change", follow);
 
-showRequiredUpdate().catch(() => {});
+showUpdate().catch(() => {});
 listen("status-changed", () => {
-  showRequiredUpdate().catch(() => {});
+  showUpdate().catch(() => {});
 });

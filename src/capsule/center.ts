@@ -58,7 +58,7 @@ function name(node: HTMLElement, label: string) {
 }
 
 /** `changed`: another card, or its height is another one. `row`: the line of an activity. */
-export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, flip: (change: () => void, way: number) => void) {
+export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, rests: () => boolean, flip: (change: () => void, way: number) => void) {
   let card: Card = "home";
   /** The pill, or the whole card. */
   let folded = true;
@@ -119,7 +119,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const next = button("sb", ICONS.next, t("media.next"), () => send("next"));
   const controls = make("div", "controls", seek, make("div", "times", passed, length), make("div", "song-main", previous, main, next));
   const stage = make("div", "stage", controls, pane.node);
-  const song = make("div", "song-card", make("div", "song-head", backs(), make("span", "cover"), make("span", "tx", title, artist, players[1].node), words, restSong), stage);
+  const song = make("div", "song-card", make("div", "song-head", make("span", "cover"), make("span", "tx", title, artist, players[1].node), words, restSong, backs()), stage);
 
   function along() {
     const total = Number(seek.max);
@@ -304,7 +304,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     chips.append(chip);
   }
   const set = make("div", "timer-set", less, count, more);
-  const counting = make("div", "timer-card", make("div", "timer-head", backs(), make("div", "modes", countdown, stopwatch), stop, start), set, chips);
+  const counting = make("div", "timer-card", make("div", "timer-head", make("div", "modes", countdown, stopwatch), stop, start, backs()), set, chips);
   // A turn of the wheel over the duration: one step.
   set.addEventListener("wheel", (event) => {
     event.stopPropagation();
@@ -368,7 +368,8 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const toTimer = button("rb", ICONS.watch, t("widgets.timer"), () => go("timer", true));
   /** From the first one: to what goes on. */
   const toActivity = button("rb is-plain back", ICONS.back, t("launcher.back"), () => go(left, false));
-  const homePill = make("div", "pill home", toActivity, make("span", "tx", hour, said), ...switches.map(({ flip }) => flip), toTimer, button("rb", ICONS.saver, t("saver.start"), () => saver(false)));
+  const restHome = button("rb", ICONS.saver, t("saver.start"), () => saver(false));
+  const homePill = make("div", "pill home", make("span", "tx", hour, said), ...switches.map(({ flip }) => flip), toTimer, restHome, toActivity);
 
   function say(radio: Radio | null, during = 0) {
     clearTimeout(naming);
@@ -402,6 +403,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   }
 
   function drawHome() {
+    restHome.hidden = restSong.hidden = !rests();
     const number = going();
     // What was left, or what goes on now; without anything, there is nowhere to go.
     if (left === "home" || !offered().includes(left)) left = offered()[1] ?? "home";
@@ -463,7 +465,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const coming = make("div", "going");
   const pills: Record<Card, HTMLElement> = { home: homePill, music: songPill, coming: make("div", "pill", first, counter()), timer: timerPill };
   /** The first one has nothing more than its pill. */
-  const cards: Partial<Record<Card, HTMLElement>> = { music: song, coming: make("div", "coming-card", make("div", "timer-head", backs(), make("b", "", t("capsule.downloading"))), coming), timer: counting };
+  const cards: Partial<Record<Card, HTMLElement>> = { music: song, coming: make("div", "coming-card", make("div", "timer-head", make("b", "", t("capsule.downloading")), backs()), coming), timer: counting };
   const node = make("div", "center", ...Object.values(pills), ...Object.values(cards));
   /** The lines of what is coming. */
   let lines: string[] = [];
@@ -599,7 +601,6 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
       }, way);
     },
     unfold,
-    home,
     async open(wanted: Card, whole: boolean) {
       if (open) return;
       open = true;

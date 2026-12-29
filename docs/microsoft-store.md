@@ -171,7 +171,12 @@ them, chosen in the administration of the site, with one payment for all:
    under **Widgets premium**. The running copies follow within six hours.
 
 A widget that is sold stays visible in the settings, with the word "Premium". The Store copy opens
-the purchase window of Windows, the one of the site opens the page of little-box in the Store.
+the purchase window of Windows. The one of the site cannot sell: it explains the way, opens the
+page of little-box in the Store and waits. Once the Store copy is installed, in the same version
+or a later one, the copy of the site removes itself silently (`/S /STORE=…`, see
+`src-tauri/src/moving.rs` and `installer-hooks.nsh`) and opens the other one. The settings stay in
+`%APPDATA%`, where the Store copy reads them the first time. While the Store is still behind,
+nothing is removed.
 
 ### Activation keys
 

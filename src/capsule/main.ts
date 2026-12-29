@@ -6,14 +6,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { setPlatform, t, translate } from "../i18n";
+import { setPlatform, translate } from "../i18n";
 import { paint as melt } from "../launcher/art";
 import { moving } from "../motion";
 import { applyAppearance, type Config } from "../state";
 import { blockReload } from "../webview-guard";
 import { ring as chimes, type TimerState } from "../widgets/extras";
 import { center } from "./center";
-import { ICONS } from "./icons";
 import { cardOf, coming, idle, interrupts, playing, rung, safe, sounding, timing, told, type Activity, type Card, type News, type Song, type Sound } from "./told";
 
 interface State {
@@ -48,9 +47,7 @@ const WIDTH = 348;
 /** Open but folded, it is not larger than what it says by itself. */
 const SMALL = 252;
 /** What is seen of each capsule stacked behind the first. */
-const PEEK = 7;
-/** Side of the round button in the corner, as in capsule.css. */
-const DOT = 20;
+const PEEK = 5;
 const PADDING = 20;
 /** How far the edge of the screen stretches before it lets the capsule go. */
 const STRETCH = 34;
@@ -63,7 +60,6 @@ const edge = document.querySelector<SVGPathElement>("#edge path")!;
 /** The next ones, stacked behind it. */
 const under = [...document.querySelectorAll<HTMLElement>(".under")].reverse();
 const cap = document.getElementById("cap")!;
-const options = document.getElementById("options")!;
 const decor = document.getElementById("decor") as HTMLCanvasElement;
 /** The sound is not in the repository: without its file, the charger is silent. */
 const [charge] = Object.values(import.meta.glob<string>("./charge.mp3", { eager: true, import: "default", query: "?url" }));
@@ -257,14 +253,9 @@ function paint() {
   const across = stuck(MARGIN + (wide.x - w) / 2, -4);
   const radius = Math.min(h / 2, w / 2, 30);
   place(cap, { w, h, along, across, radius });
-  // Inside, at the same distance from the wall all along the curve of the corner.
-  const curved = radius - 0.707 * (radius - DOT / 2 - 5) - DOT / 2;
-  const right = middle ? (innerWidth - w) / 2 : horizontal === "right" ? across : innerWidth - across - w;
-  options.style.right = `${right + curved}px`;
-  options.style.bottom = `${(vertical === "bottom" ? along : innerHeight - along - h) + curved}px`;
   under.forEach((node, at) => {
     const { x } = peeks[at];
-    const less = 13 * (at + 1);
+    const less = 18 * (at + 1);
     const tall = Math.min(40, h);
     place(node, { w: Math.max(0, w - 2 * less), h: tall, along: along + h - tall + PEEK * (at + 1) * x, across: across + less, radius: Math.min(tall / 2, 20) });
     node.style.opacity = String(Math.min(1, Math.max(0, x)));
@@ -349,22 +340,19 @@ const TINTS: Record<Card, string> = { home: "#8fa3c8", music: "#cfd6e4", timer: 
 
 /** How many capsules are seen behind the first. */
 function stack() {
-  const behind = form === "open" ? panel.behind : form === "full" || form === "mini" ? others() : 0;
+  const behind = form === "open" ? panel.behind : form === "full" ? others() : form === "mini" ? lasting().length : 0;
   peeks.forEach((one, at) => {
     one.to = behind > at ? 1 : 0;
   });
 }
 
-/** The colours of the cover are around the song. */
+/** Black, with the light of what it shows from the corner of the screen. The song has
+ * the colours of its cover there. */
 function dress() {
   const card = form === "open" ? panel.card : null;
   const song = !!state.music && (card ? card === "music" : now?.id === "music");
   cap.classList.toggle("is-playing", !!state.music?.playing && !state.still);
   cap.classList.toggle("has-decor", song && !!tint);
-  cap.classList.toggle("is-open", form === "open");
-  const offered = form === "open" ? card !== "home" : form !== "pull" && !!now?.live && now.id !== "idle";
-  options.classList.toggle("is-there", offered);
-  cap.classList.toggle("has-options", offered);
   root.style.setProperty("--tint", (song && tint) || (card ? TINTS[card] : (now?.tint ?? TINTS.music)));
 }
 
@@ -373,8 +361,6 @@ function dress() {
 function flip(change: () => void, way: number) {
   if (calm()) return change();
   const old = cap.cloneNode(true) as HTMLElement;
-  const picture = old.querySelector("canvas")!;
-  if (decor.width) picture.getContext("2d")!.drawImage(decor, 0, 0);
   old.style.setProperty("--tint", root.style.getPropertyValue("--tint"));
   old.inert = true;
   old.classList.add("is-turning");
@@ -417,9 +403,14 @@ function turn(way: 1 | -1) {
     turned = performance.now();
     return panel.turn(way);
   }
-  if (form !== "mini" || all.length < 2) return;
+  if ((form !== "mini" && !(form === "full" && now?.live)) || !all.length) return;
   turned = performance.now();
-  const next = all[(all.findIndex(({ id }) => id === now?.id) + way + all.length) % all.length];
+  // After the last one, the hour with its switches.
+  const next = all[(all.findIndex(({ id }) => id === now?.id) + way + all.length + 1) % (all.length + 1)];
+  if (!next) {
+    reopened = "home";
+    return flip(() => show("open"), way);
+  }
   chosen = next.id;
   flip(() => {
     now = next;
@@ -518,7 +509,6 @@ function leave() {
   drawnOut = false;
   shown.to = 0;
   chosen = "";
-  options.classList.remove("is-there");
   wake();
 }
 
@@ -650,9 +640,7 @@ async function load() {
     panel = center(resize, row, () => state.hour24, (lyrics) => {
       const { x, y, width, height } = cap.getBoundingClientRect();
       invoke("saver_open", { rect: [x, y, width, height], lyrics }).catch(console.error);
-    }, flip);
-    options.innerHTML = ICONS.options;
-    options.setAttribute("aria-label", t("capsule.home"));
+    }, () => settings().saver, flip);
   }
   applyAppearance(state.config);
   root.classList.toggle("is-calm", calm() || state.still);
@@ -748,13 +736,11 @@ root.addEventListener("click", (event) => {
   if (!now || !shown.to || dragged) return;
   const target = event.target as Element;
   if (form !== "open") {
-    // What it was saying is what is wanted, unless the logo is.
-    if (target.closest("#options")) reopened = "home";
-    else if (target.closest(".under") && form === "mini") return turn(1);
+    // What it was saying is what is wanted.
+    if (target.closest(".under")) return turn(1);
     else whole = true;
     return pull("open");
   }
-  if (target.closest("#options")) return panel.home();
   if (target.closest(".under")) return turn(1);
   // Its empty parts fold it.
   if (target.closest("button, input, .media-lyrics, .timer-set, .chips")) return;

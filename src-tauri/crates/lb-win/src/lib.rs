@@ -60,7 +60,7 @@ pub use memory::{
     priority, processes, processor_time, restore_priority, resume, running_services, suspend,
     system_folders, wait_for_exit,
 };
-pub use package::{is_packaged, set_startup, startup_enabled};
+pub use package::{is_packaged, package_version, set_startup, startup_enabled};
 pub use picker::pick_color;
 pub use pinned::{PinnedEvent, let_clicks_through, pin_to_desktop};
 pub use popup::animations_enabled;
@@ -69,5 +69,5 @@ pub use radios::{radios, set_radio};
 pub use region::{fahrenheit, hour24, week_start};
 pub use session::{focus_window, local_time, session_command};
 pub use shop::{buy, owns, price};
-pub use volume::{SoundWatch, computer_sound, follow_peak, media_volume};
+pub use volume::{SoundWatch, computer_sound, media_volume};
 pub use winsettings::{SettingState, WindowsSetting};

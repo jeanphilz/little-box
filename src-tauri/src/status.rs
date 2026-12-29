@@ -117,6 +117,13 @@ struct Store {
     /// Modules put together under "Others", as the service said last.
     #[serde(default)]
     other: Vec<String>,
+    /// The version that its small window has announced.
+    #[serde(default)]
+    announced: String,
+    /// The copy of the website has just left for the one of the Store. True: it
+    /// started with the session.
+    #[serde(default)]
+    moved: Option<bool>,
 }
 
 /// Compares this run with the last one. Returns whether the window has to come
@@ -161,7 +168,16 @@ impl StatusState {
             .unwrap_or_default();
         let before = store.clone();
         // The Store updates by itself: nobody waits for the window.
-        let reopen = active() && arrived(&mut store, first_run) && !is_store_package();
+        let mut reopen = active() && arrived(&mut store, first_run) && !is_store_package();
+        if is_store_package()
+            && let Some(startup) = store.moved.take()
+        {
+            // Whoever comes from the other copy came to buy.
+            reopen = true;
+            if startup {
+                std::thread::spawn(|| engine::set_package_startup(true));
+            }
+        }
         if active() && store != before {
             save(&path, &store);
         }
@@ -236,7 +252,7 @@ pub fn is_store_package() -> bool {
 }
 
 /// `current` is older than `other`. Unreadable versions never block.
-fn version_below(current: &str, other: &str) -> bool {
+pub fn version_below(current: &str, other: &str) -> bool {
     fn parts(value: &str) -> Option<[u64; 3]> {
         let mut nums = [0; 3];
         let mut tokens = value.split('.');
@@ -319,7 +335,6 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
     let config = app.state::<settings::AppState>().config();
     let language = i18n::language(&config).to_string();
     let blocked = active() && blocks(store);
-    let behind = version_below(VERSION, &store.latest);
     StatusView {
         active: active(),
         language: language.clone(),
@@ -334,7 +349,7 @@ fn view_of(app: &AppHandle, store: &Store) -> StatusView {
             store.terms_en.clone()
         },
         // The Store installs its versions by itself.
-        update_available: active() && behind && !blocked && !is_store_package(),
+        update_available: has_update(store),
         required: blocked,
         offline_required: blocked && store.offline_while_required,
         store: is_store_package(),
@@ -699,9 +714,41 @@ pub fn start(app: &AppHandle) {
                     extras_at = Some(now());
                 }
             }
+            announce(&app);
             std::thread::sleep(look);
         }
     });
+}
+
+/// Something newer can be installed over this copy, without being required.
+fn has_update(store: &Store) -> bool {
+    active() && !is_store_package() && !blocks(store) && version_below(VERSION, &store.latest)
+}
+
+/// Says once that a new version is there, in a small window: the banner is only
+/// seen in the settings. Never over a film or a game. The Store updates its own copies.
+fn announce(app: &AppHandle) {
+    if !cfg!(windows) {
+        return;
+    }
+    {
+        let state = app.state::<StatusState>();
+        let mut store = lock(&state.inner);
+        if !has_update(&store) || store.announced == store.latest || desktop::is_fullscreen() {
+            return;
+        }
+        store.announced = store.latest.clone();
+        save(&state.path, &store);
+    }
+    open(app);
+}
+
+/// Read by the copy of the Store at its first start: see `moving`.
+pub fn note_move(app: &AppHandle, startup: bool) {
+    let state = app.state::<StatusState>();
+    let mut store = lock(&state.inner);
+    store.moved = Some(startup);
+    save(&state.path, &store);
 }
 
 /// The settings are opened: whoever looks at them sees a new version at once.
@@ -853,6 +900,7 @@ pub fn open(app: &AppHandle) {
             .min_inner_size(360.0, 420.0)
             .resizable(false)
             .always_on_top(true)
+            .focused(false)
             .decorations(false)
             .shadow(true)
             // Build hidden first so tao sets the Wayland CSD titlebar before
@@ -862,12 +910,17 @@ pub fn open(app: &AppHandle) {
             .build();
         match built {
             // Withdrawn while the window was being created.
-            Ok(window) if !is_required(&app) => {
+            Ok(window)
+                if !is_required(&app) && !has_update(&lock(&app.state::<StatusState>().inner)) =>
+            {
                 let _ = window.destroy();
             }
             Ok(window) => {
                 let _ = window.show();
-                let _ = window.set_focus();
+                // An announcement does not take the keyboard.
+                if is_required(&app) {
+                    let _ = window.set_focus();
+                }
             }
             Err(error) => eprintln!("Update window: {error}"),
         }

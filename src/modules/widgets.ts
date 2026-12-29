@@ -15,6 +15,7 @@ import { battery } from "../capsule/icons";
 import type { Chosen, Face } from "../widgets/face";
 import { isHidden } from "./arrange";
 import { createFace } from "../widgets/tiles";
+import { storeMove } from "./moving";
 import { drawBeams, drawPrice, goldWindow } from "./premium";
 
 type Place = NonNullable<Config["widgets"]["place"]>;
@@ -25,6 +26,8 @@ interface Offer {
   premium: Kind[];
   owned: boolean;
   price: string | null;
+  /** This copy can sell: it comes from the Microsoft Store. */
+  store: boolean;
 }
 
 /** As `Screen` in src-tauri/src/widgets.rs, in pixels of the desktop. */
@@ -47,7 +50,7 @@ interface Screens {
 }
 
 /** Until it is known, nothing is refused. */
-let offer: Offer = { premium: [], capsule: false, owned: false, price: null };
+let offer: Offer = { premium: [], capsule: false, owned: false, price: null, store: true };
 const locked = (kind: Kind) => !offer.owned && offer.premium.includes(kind);
 /** At least one can be used. */
 export const widgetsAllowed = () => !KINDS.every(locked);
@@ -75,6 +78,7 @@ export function initWidgets() {
   const thanks = element("widgets-owned");
   const refusals = [element("widgets-shop-status"), element("gold-status")];
   const reward = goldWindow(purchase);
+  const move = storeMove();
   let lit = false;
   let buying = false;
   const nothing = element("widgets-nothing");
@@ -203,6 +207,7 @@ export function initWidgets() {
   const switched = element<HTMLInputElement>("widget-shown");
   const sizes = element("widget-sizes");
   const chime = element<HTMLInputElement>("capsule-sound");
+  const rest = element<HTMLInputElement>("capsule-saver");
   let page: Page | null = null;
   /** Of the tile drawn on its page. */
   let large: { kind: Kind; size: Size; face: Face } | null = null;
@@ -232,6 +237,10 @@ export function initWidgets() {
       if (wanted && !locked(page)) widgets().enabled = true;
       put(page, wanted);
     }
+  });
+  rest.addEventListener("change", () => {
+    widgets().capsule.saver = rest.checked;
+    save();
   });
   chime.addEventListener("change", () => {
     widgets().capsule.sound = chime.checked;
@@ -319,6 +328,7 @@ export function initWidgets() {
     options(element("capsule-level"), [[true, t("capsule.front")], [false, t("capsule.behind")]], capsule.front, change("front"));
     options(element("capsule-when"), [[false, t("capsule.events")], [true, t("capsule.always")]], capsule.stays, change("stays"));
     chime.checked = capsule.sound;
+    rest.checked = capsule.saver;
     const told = ["volume", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
     const holder = element("capsule-tells");
     if (!holder.childElementCount) {
@@ -565,6 +575,11 @@ export function initWidgets() {
 
   /** Whether the widgets can be used now. */
   async function purchase() {
+    if (!offer.store) {
+      move();
+      // The golden window gives its place.
+      return true;
+    }
     if (buying) return false;
     buying = true;
     for (const refused of refusals) refused.hidden = true;

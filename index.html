@@ -1213,6 +1213,8 @@
                     <div class="segmented" id="capsule-level" role="group" data-i18n-label="capsule.level"></div>
                     <h2 data-i18n="capsule.when"></h2>
                     <div class="segmented" id="capsule-when" role="group" data-i18n-label="capsule.when"></div>
+                    <h2 data-i18n="saver.start"></h2>
+                    <label class="check"><input id="capsule-saver" type="checkbox" /><span data-i18n="capsule.saver"></span></label>
                   </section>
                   <section class="panel" id="widgets-tells-panel" hidden>
                     <h2 data-i18n="capsule.tells"></h2>
@@ -1395,6 +1397,21 @@
           <button class="lb-btn lb-btn-solid" value="on" data-i18n="launcher.winUse"></button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="store-move" class="confirm" aria-labelledby="store-move-title">
+      <h2 id="store-move-title" data-i18n="move.title"></h2>
+      <p data-i18n="move.why"></p>
+      <ol class="move-steps">
+        <li data-i18n="move.first"></li>
+        <li data-i18n="move.second"></li>
+        <li data-i18n="move.third"></li>
+      </ol>
+      <p id="store-move-status" role="status" hidden></p>
+      <p class="actions">
+        <button type="button" id="store-move-later" class="lb-btn" data-i18n="widgets.later"></button>
+        <button type="button" id="store-move-go" class="lb-btn lb-btn-solid" data-i18n="move.go"></button>
+      </p>
     </dialog>
 
     <dialog id="gold" class="confirm gold" tabindex="-1" aria-labelledby="gold-title">

@@ -42,7 +42,7 @@ export function initActivation() {
   /** The answer comes from a person: it is looked for while the page is there. */
   function wait() {
     clearTimeout(timer);
-    if (view?.state === "pending") timer = setTimeout(() => (document.hidden ? wait() : ask("activation_check", {}, true)), EVERY);
+    if (view?.state === "pending" || view?.state === "revoked") timer = setTimeout(() => (document.hidden ? wait() : ask("activation_check", {}, true)), EVERY);
   }
 
   async function ask(command: string, values: Record<string, unknown> = {}, quietly = false) {

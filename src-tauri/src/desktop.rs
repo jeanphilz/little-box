@@ -16,13 +16,13 @@ mod platform {
         buttons_down, buy, clipboard_text, close_windows, computer_battery, computer_sound,
         connected, control_services, cursor_area, desktop_icons, desktop_icons_mark,
         dismiss_shell_panel, drives, everything_runs, everything_search, fahrenheit,
-        file_description, focus_window, follow_peak, hour24, idle, is_fullscreen, is_maximized_at,
+        file_description, focus_window, hour24, idle, is_fullscreen, is_maximized_at,
         let_clicks_through, local_time, lower, media_command, media_cover, media_seek,
         media_volume, memory_status, now_playing, open_target, open_windows, own_mark, owns,
-        paste_into, pick_color, pick_folder, pin_to_desktop, places, price, priority,
-        processor_time, radios, recycle, restore_priority, resume, reveal, running_services,
-        session_command, set_radio, shortcut_target, store_apps, suspend, user_folders,
-        wait_for_exit, wallpaper, week_start,
+        package_version, paste_into, pick_color, pick_folder, pin_to_desktop, places, price,
+        priority, processor_time, radios, recycle, restore_priority, resume, reveal,
+        running_services, session_command, set_radio, shortcut_target, store_apps, suspend,
+        user_folders, wait_for_exit, wallpaper, week_start,
     };
 
     /// Services that the memory profile can stop.
@@ -82,11 +82,12 @@ mod platform {
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;
 
-    /// The level of the sound is not read here: the page does not ask for it.
-    pub fn follow_peak(_every: std::time::Duration, _tell: impl FnMut(f32) -> bool) {}
-
     pub fn owns(_offer: &'static str) -> Result<bool, String> {
         Ok(false)
+    }
+
+    pub fn package_version(_family: &str) -> Option<String> {
+        None
     }
 
     pub fn price(_offer: &'static str) -> Result<Option<String>, String> {

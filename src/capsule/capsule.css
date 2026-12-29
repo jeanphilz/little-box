@@ -33,54 +33,6 @@ html {
   visibility: hidden;
 }
 
-/* In the corner of what goes on, wholly inside: the hour, Wi-Fi and Bluetooth. */
-#options {
-  position: absolute;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: #ffffff;
-  cursor: pointer;
-  background: rgb(255 255 255 / 20%);
-  border: 0;
-  border-radius: 50%;
-  opacity: 0;
-  scale: 0.4;
-  pointer-events: none;
-  transition:
-    background 160ms ease-out,
-    opacity 160ms ease-out,
-    scale 260ms var(--spring);
-}
-
-#options.is-there {
-  pointer-events: auto;
-  opacity: 1;
-  scale: 1;
-}
-
-#options.is-there:is(:hover, :focus-visible) {
-  background: #2f8bff;
-  scale: 1.1;
-}
-
-#options svg {
-  width: 11px;
-  height: 11px;
-}
-
-/* Nothing else goes there. */
-.has-options .view {
-  padding-right: 34px;
-}
-
-.has-options .center .pill:not(.home) {
-  margin-right: 22px;
-}
-
 /* The card that turns: its text does not move in it. */
 .is-turning .view {
   animation: none;
@@ -100,22 +52,20 @@ html {
   filter: drop-shadow(0 2px 7px rgb(0 0 0 / 34%));
 }
 
-/* The next ones, behind: each one a little further away. */
+/* The next one, behind: only its edge. */
 .under {
-  background: color-mix(in oklab, #0d0f15, var(--tint, #ffffff) 26%);
-  box-shadow: 0 3px 8px rgb(0 0 0 / 26%);
+  background: #1b1e25;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 22%);
 }
 
-.under:first-child {
-  background: color-mix(in oklab, #0d0f15, var(--tint, #ffffff) 40%);
-}
-
-/* The colour of what is told, from the corner of the screen. */
+/* The light of what it shows, from the corner of the screen. */
 #cap::before {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  pointer-events: none;
   content: "";
-  background: radial-gradient(120% 130% at var(--from, 92% 0%), color-mix(in srgb, var(--tint, #ffffff) 32%, transparent), transparent 62%);
+  background: radial-gradient(120% 130% at var(--from, 92% 0%), color-mix(in srgb, var(--tint, #ffffff) 34%, transparent), transparent 62%);
 }
 
 [data-corner="top-left"] {
@@ -134,16 +84,8 @@ html {
   --from: 92% 100%;
 }
 
-/* Open, it takes the colour of what it shows. */
-#cap.is-open::before {
-  background: linear-gradient(115deg, color-mix(in oklab, #0d0f15, var(--tint) 46%), color-mix(in oklab, #0d0f15, var(--tint) 14%));
-}
-
-#cap.has-decor::before {
-  background: radial-gradient(120% 130% at var(--from, 92% 0%), color-mix(in srgb, var(--tint) 32%, transparent), transparent 62%);
-}
-
-/* The colours of the cover, under that light. */
+/* The colours of the cover, under that light: they fade into the
+ * black from the corner. */
 #decor {
   position: absolute;
   inset: 0;
@@ -154,7 +96,8 @@ html {
 }
 
 .has-decor #decor {
-  opacity: 0.9;
+  opacity: 0.8;
+  mask-image: radial-gradient(115% 170% at var(--from, 92% 0%), #000000, transparent 78%);
 }
 
 .has-decor .tx small {
@@ -164,6 +107,7 @@ html {
 .view {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: flex;
   gap: 11px;
   align-items: center;
@@ -243,7 +187,7 @@ html {
 }
 
 .tx small.note {
-  font-size: 11.5px;
+  font-size: 10px;
 }
 
 .num {
@@ -315,6 +259,7 @@ html {
 
 .more {
   flex: none;
+  margin: 0;
   min-width: 20px;
   padding: 0 6px;
   font-size: 12px;
@@ -387,11 +332,11 @@ html {
 /* What plays the song, under who sings it. */
 .player {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
   overflow: hidden;
   color: #a9b1c2;
-  font-size: 11.5px;
+  font-size: 10px;
 }
 
 .has-decor .player {
@@ -400,8 +345,8 @@ html {
 
 .player i {
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 10px;
+  height: 10px;
   background: center / contain no-repeat;
 }
 
@@ -703,7 +648,7 @@ html {
 .center .rb.back {
   width: 24px;
   height: 32px;
-  margin-inline-start: -4px;
+  margin-inline-end: -4px;
   color: rgb(255 255 255 / 72%);
 }
 

@@ -97,7 +97,7 @@ export function drawPrice(button: HTMLElement, price: string | null) {
   button.append(amount);
 }
 
-/** `purchase` resolves once Windows has answered. */
+/** `purchase` resolves once Windows has answered: true closes the window. */
 export function goldWindow(purchase: () => Promise<boolean>) {
   const dialog = element<HTMLDialogElement>("gold");
   const hand = element("gold-hand");

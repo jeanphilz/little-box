@@ -81,6 +81,7 @@ function makeConfig() {
         front: true,
         stays: false,
         sound: true,
+        saver: true,
         without: [],
       },
     },

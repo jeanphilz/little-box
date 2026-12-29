@@ -3,14 +3,13 @@
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use lb_core::config::Config;
 use lb_core::widgets::Area;
 use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 
@@ -18,8 +17,6 @@ use crate::settings::AppState;
 use crate::{capsule, desktop, engine, tiles};
 
 const WINDOW: &str = "saver";
-/// Between two looks at the level of the sound.
-const FRAME: Duration = Duration::from_millis(33);
 
 /// How it was asked for.
 #[derive(Debug, Clone, Copy, Default)]
@@ -48,6 +45,9 @@ pub async fn saver_open(window: WebviewWindow, rect: Area, lyrics: bool) -> Resu
         return Ok(());
     }
     let app = window.app_handle();
+    if !app.state::<AppState>().config().widgets.capsule.saver {
+        return Ok(());
+    }
     if app.get_webview_window(WINDOW).is_some() {
         return Ok(());
     }
@@ -128,9 +128,9 @@ pub async fn saver_state(app: AppHandle) -> SaverState {
     }
 }
 
-/// The page is drawn. `level`: it wants the level of the sound.
+/// The page is drawn.
 #[tauri::command]
-pub fn saver_ready(window: WebviewWindow, level: bool) {
+pub fn saver_ready(window: WebviewWindow) {
     if window.label() != WINDOW {
         return;
     }
@@ -143,15 +143,6 @@ pub fn saver_ready(window: WebviewWindow, level: bool) {
         eprintln!("Screen saver: {error}");
     }
     *lock(&KEEP) = Some(keep);
-    if level {
-        let app = window.app_handle().clone();
-        std::thread::spawn(move || {
-            desktop::follow_peak(FRAME, |peak| {
-                app.get_webview_window(WINDOW).is_some()
-                    && app.emit_to(WINDOW, "saver-level", peak).is_ok()
-            });
-        });
-    }
 }
 
 #[tauri::command]

@@ -12,6 +12,7 @@ mod habits;
 mod i18n;
 mod index;
 mod memory;
+mod moving;
 mod picker;
 mod pins;
 mod playing;
@@ -318,6 +319,8 @@ pub fn run() {
             status::install_update,
             status::open_download,
             status::check_update,
+            moving::store_move,
+            moving::store_move_cancel,
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();

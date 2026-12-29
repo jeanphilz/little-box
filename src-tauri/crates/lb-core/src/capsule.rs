@@ -30,6 +30,8 @@ pub struct CapsuleConfig {
     pub stays: bool,
     /// Heard when the charger is plugged in.
     pub sound: bool,
+    /// It can grow into the screen saver.
+    pub saver: bool,
     /// Those of `ACTIVITIES` that are not told.
     pub without: Vec<String>,
 }
@@ -42,6 +44,7 @@ impl Default for CapsuleConfig {
             front: true,
             stays: false,
             sound: true,
+            saver: true,
             without: Vec::new(),
         }
     }
