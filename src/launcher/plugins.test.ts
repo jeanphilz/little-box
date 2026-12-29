@@ -11,7 +11,7 @@ import { type Context, parse, plugins, suggest } from "./plugins";
 import { password, useTool } from "./text-tools";
 import { readTime, week } from "./time";
 import { convert } from "./units";
-import { HINTS } from "./view";
+import { emptyStateKey, HINTS } from "./view";
 
 function context(disabledPlugins: string[] = [], os = "windows"): Context {
   const links = [{ keyword: "yt", name: "YouTube", url: "https://example.com/?q={query}" }];
@@ -185,6 +185,13 @@ describe("plugins", () => {
     expect(HINTS.web).toBe("launcher.keys.search");
     expect(HINTS.link).toBe("launcher.keys.search");
     expect(HINTS.session).toBe("launcher.keys.run");
+  });
+
+  it("shows empty-state message key for open windows only when empty", () => {
+    expect(emptyStateKey("windows", 0)).toBe("launcher.noWindows");
+    expect(emptyStateKey("windows", 1)).toBeNull();
+    expect(emptyStateKey("files", 0)).toBeNull();
+    expect(emptyStateKey(null, 0)).toBeNull();
   });
 });
 
