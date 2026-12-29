@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Features
+
+- Clipboard: add a search bar to filter history items and widen the popup to reduce text truncation (#89).
+
 ### Fixes
 
 - Launcher: show an empty-state message when searching open windows (`<`) finds no matches (#86).

@@ -23,6 +23,18 @@
         <h1 data-i18n="clipboard.title"></h1>
         <button type="button" id="clear" class="lb-btn" data-i18n="clipboard.clear"></button>
       </header>
+      <div class="clip-search-row">
+        <span id="clip-search-icon" class="clip-search-icon" aria-hidden="true"></span>
+        <input
+          id="clip-search"
+          type="search"
+          spellcheck="false"
+          autocomplete="off"
+          data-i18n-placeholder="clipboard.search"
+          data-i18n-label="clipboard.search"
+        />
+        <button type="button" id="clip-search-clear" class="icon" data-i18n-label="launcher.wipe" hidden></button>
+      </div>
       <p id="clip-empty" class="hint" data-i18n="clipboard.empty" hidden></p>
       <ul id="clips" class="results"></ul>
     </section>
