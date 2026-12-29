@@ -1,18 +1,23 @@
 //! Volume of the program that plays, the one of the volume mixer of Windows, and
 //! volume of the computer.
 
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::time::Duration;
+
 use lb_core::controls::Sound;
 use lb_core::media::same_program;
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::Endpoints::{
+    IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
+};
 use windows::Win32::Media::Audio::{
-    IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
-    MMDeviceEnumerator, eMultimedia, eRender,
+    AUDIO_VOLUME_NOTIFICATION_DATA, IAudioSessionControl2, IAudioSessionManager2,
+    IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, eMultimedia, eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-    CoUninitialize,
+    CoTaskMemFree, CoUninitialize,
 };
-use windows::core::{Interface, Result};
+use windows::core::{Interface, Result, implement};
 
 use crate::foreground::program_of;
 
@@ -92,4 +97,85 @@ pub fn computer_sound(change: impl FnOnce(Sound) -> Option<Sound>) -> Option<Sou
         output.SetMute(next.muted, std::ptr::null())?;
         Ok(next)
     })
+}
+
+type Listener = std::sync::Arc<dyn Fn(Sound) + Send + Sync>;
+
+#[implement(IAudioEndpointVolumeCallback)]
+struct Heard(Listener);
+
+impl IAudioEndpointVolumeCallback_Impl for Heard_Impl {
+    fn OnNotify(&self, data: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
+        if let Some(data) = unsafe { data.as_ref() } {
+            (self.0)(Sound {
+                level: data.fMasterVolume,
+                muted: data.bMuted.as_bool(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Says each change of the volume of the computer, until it is dropped.
+pub struct SoundWatch {
+    _stop: Sender<()>,
+}
+
+/// Between two looks at which sound output is used.
+const OUTPUT: Duration = Duration::from_secs(2);
+
+impl SoundWatch {
+    pub fn new(listener: impl Fn(Sound) + Send + Sync + 'static) -> Self {
+        let (stop, stopped) = channel::<()>();
+        let listener: Listener = std::sync::Arc::new(listener);
+        std::thread::spawn(move || {
+            with_com(|| unsafe {
+                let devices: IMMDeviceEnumerator =
+                    CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
+                let mut heard: Option<(
+                    Vec<u16>,
+                    IAudioEndpointVolume,
+                    IAudioEndpointVolumeCallback,
+                )> = None;
+                let leave = |heard: &mut Option<(_, IAudioEndpointVolume, _)>| {
+                    if let Some((_, output, callback)) = heard.take() {
+                        let _ = output.UnregisterControlChangeNotify(&callback);
+                    }
+                };
+                loop {
+                    // Headphones plugged in: another output has its own volume.
+                    let now = devices
+                        .GetDefaultAudioEndpoint(eRender, eMultimedia)
+                        .and_then(|device| {
+                            let id = device.GetId()?;
+                            let name = id.as_wide().to_vec();
+                            CoTaskMemFree(Some(id.0 as *const _));
+                            Ok((device, name))
+                        });
+                    match now {
+                        Ok((device, name))
+                            if heard.as_ref().is_none_or(|(known, ..)| *known != name) =>
+                        {
+                            leave(&mut heard);
+                            let output = device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None);
+                            if let Ok(output) = output {
+                                let callback: IAudioEndpointVolumeCallback =
+                                    Heard(listener.clone()).into();
+                                if output.RegisterControlChangeNotify(&callback).is_ok() {
+                                    heard = Some((name, output, callback));
+                                }
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(_) => leave(&mut heard),
+                    }
+                    if stopped.recv_timeout(OUTPUT) != Err(RecvTimeoutError::Timeout) {
+                        leave(&mut heard);
+                        return Ok(());
+                    }
+                }
+            });
+        });
+        Self { _stop: stop }
+    }
 }

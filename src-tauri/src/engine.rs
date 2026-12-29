@@ -148,6 +148,10 @@ mod platform {
         pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) {
             self.0.set_shortcuts(window, combos);
         }
+
+        pub fn set_volume_keys(&self, listener: Option<lb_win::VolumeListener>) {
+            self.0.set_volume_keys(listener);
+        }
     }
 }
 

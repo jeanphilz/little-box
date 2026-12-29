@@ -83,7 +83,6 @@ function makeConfig() {
         sound: true,
         without: [],
       },
-      player: { enabled: false, place: null },
     },
   };
 }

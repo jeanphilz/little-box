@@ -574,6 +574,13 @@ pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     )
 }
 
+/// A button of the mouse is held down: something is being dragged or drawn.
+pub fn buttons_down() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .into_iter()
+        .any(crate::layout::is_down)
+}
+
 pub(crate) const APPS_FOLDER: &str = "shell:AppsFolder";
 
 fn wide(text: &str) -> Vec<u16> {

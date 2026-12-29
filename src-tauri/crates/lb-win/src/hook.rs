@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 
 use lb_core::accents::{AccentMachine, Effect, Output, VariantTable};
 use lb_core::config::{AccentsConfig, Config, KeyDisplayMode};
+use lb_core::controls::VolumeKey;
 use lb_core::keydisplay::{KeyDisplay, Press};
 use lb_core::keys;
 use lb_core::remap::{Remapper, Stroke};
@@ -26,7 +27,7 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RETURN,
-    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_TAB,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_TAB, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::Result;
@@ -46,6 +47,7 @@ const WM_APP_REPORT: u32 = WM_APP + 6;
 const WM_APP_SHORTCUTS: u32 = WM_APP + 7;
 const WM_APP_EXPAND: u32 = WM_APP + 8;
 const WM_APP_OFFER: u32 = WM_APP + 9;
+const WM_APP_VOLUME: u32 = WM_APP + 10;
 
 /// An offered text goes away by itself after this time.
 const OFFER_MS: u32 = 8_000;
@@ -71,12 +73,17 @@ pub struct KeyReport {
 }
 
 pub type Listener = Box<dyn Fn(KeyReport) + Send>;
+/// Called at each press, within the hook: it must answer at once. `false`: the
+/// key goes on to Windows.
+pub type VolumeListener = Box<dyn Fn(VolumeKey) -> bool + Send>;
 
 #[derive(Default)]
 struct Pending {
     config: Option<Config>,
     /// `Some(None)`: stop capturing.
     listener: Option<Option<Listener>>,
+    /// `Some(None)`: Windows has its volume keys again.
+    volume: Option<Option<VolumeListener>>,
     /// Window to notify and shortcuts to watch.
     shortcuts: Option<(isize, Vec<(usize, Combo)>)>,
 }
@@ -126,6 +133,14 @@ impl Engine {
             pending.listener = Some(listener);
         }
         post(self.thread_id, WM_APP_CAPTURE, 0);
+    }
+
+    /// The keys of the volume, taken before Windows shows its own panel.
+    pub fn set_volume_keys(&self, listener: Option<VolumeListener>) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.volume = Some(listener);
+        }
+        post(self.thread_id, WM_APP_VOLUME, 0);
     }
 
     /// Shortcuts to handle before Windows does. `window` receives `WM_HOTKEY` with
@@ -180,6 +195,9 @@ struct Context {
     /// Presses swallowed by the test: their release must be swallowed too.
     captured: HashSet<u32>,
     reports: Vec<KeyReport>,
+    volume: Option<VolumeListener>,
+    /// Volume key whose press was taken: its release is too.
+    volume_held: Option<u32>,
     shortcuts: Matcher,
     /// Window that receives the recognized shortcuts.
     shortcut_window: isize,
@@ -270,6 +288,8 @@ fn run(
             capture: false,
             captured: HashSet::new(),
             reports: Vec::new(),
+            volume: None,
+            volume_held: None,
             shortcuts: Matcher::default(),
             shortcut_window: 0,
             altgr: false,
@@ -349,6 +369,14 @@ fn run(
                         with_context(|c| {
                             c.shortcut_window = window;
                             c.shortcuts.set(combos);
+                            let _ = c.refresh_hook();
+                        });
+                    }
+                }
+                WM_APP_VOLUME => {
+                    if let Some(volume) = pending.lock().ok().and_then(|mut p| p.volume.take()) {
+                        with_context(|c| {
+                            c.volume = volume;
                             let _ = c.refresh_hook();
                         });
                     }
@@ -480,6 +508,7 @@ impl Context {
             || self.capture
             || !self.remapper.is_empty()
             || !self.captured.is_empty()
+            || self.volume.is_some()
             || !self.shortcuts.is_idle();
         if !needed {
             return Ok(());
@@ -763,7 +792,8 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
             // Our remapped key: the key display, shortcuts and accents see it.
             inject::REMAP_MAGIC => {
                 with_context(|c| c.show_key(data, message));
-                handle_shortcut(data, message)
+                handle_volume(data, message)
+                    || handle_shortcut(data, message)
                     || handle_accents(data, message)
                     || handle_snippets(data, message)
             }
@@ -817,7 +847,8 @@ fn handle_key(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
             true
         }
         Some(Decision::Accents) => {
-            handle_shortcut(data, message)
+            handle_volume(data, message)
+                || handle_shortcut(data, message)
                 || handle_accents(data, message)
                 || handle_snippets(data, message)
         }
@@ -843,6 +874,32 @@ fn held_modifiers(altgr: bool) -> Modifiers {
         alt: down(VK_LMENU) || (down(VK_RMENU) && !altgr),
         win: down(VK_LWIN) || down(VK_RWIN),
     }
+}
+
+/// Returns true if it is a key of the volume, and little-box answers to it.
+fn handle_volume(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
+    let key = match VIRTUAL_KEY(data.vkCode as u16) {
+        VK_VOLUME_UP => VolumeKey::Raise,
+        VK_VOLUME_DOWN => VolumeKey::Lower,
+        VK_VOLUME_MUTE => VolumeKey::Mute,
+        _ => return false,
+    };
+    let pressed = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+    with_context(|c| {
+        let held = c.volume_held == Some(data.vkCode);
+        if !pressed {
+            c.volume_held.take_if(|key| *key == data.vkCode);
+            return held;
+        }
+        // Held down, the sound does not come and go.
+        if held && key == VolumeKey::Mute {
+            return true;
+        }
+        let taken = c.volume.as_ref().is_some_and(|listener| listener(key));
+        c.volume_held = taken.then_some(data.vkCode);
+        taken
+    })
+    .unwrap_or(false)
 }
 
 /// little-box shortcuts: they take precedence over those of Windows. Returns

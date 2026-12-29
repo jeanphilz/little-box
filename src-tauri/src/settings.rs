@@ -76,6 +76,17 @@ impl AppState {
         self.keyboard.is_ok()
     }
 
+    /// `Some`: the capsule answers to the keys of the volume, instead of Windows.
+    #[cfg(windows)]
+    pub fn set_volume_keys(
+        &self,
+        listener: Option<Box<dyn Fn(lb_core::controls::VolumeKey) -> bool + Send>>,
+    ) {
+        if let Ok(keyboard) = &self.keyboard {
+            keyboard.set_volume_keys(listener);
+        }
+    }
+
     /// Hands shortcuts over to the keyboard hook. False if it did not start.
     pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) -> bool {
         match &self.keyboard {

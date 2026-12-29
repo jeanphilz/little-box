@@ -1,7 +1,7 @@
 // What the tiles show in the settings, where they are only pictures of
 // themselves: nothing is read from the computer, nothing is asked for.
 
-import type { Playing } from "../launcher/media";
+import type { Playing } from "../playing";
 import type { Battery } from "../launcher/quick";
 import type { TimerState, Usage } from "./extras";
 import type { Ask } from "./face";

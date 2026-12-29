@@ -1,23 +1,28 @@
-// The capsule: it comes out of focus then sharp in its corner, says what happens
-// and leaves the same way. What lasts makes it small; a click opens the list.
+// The capsule: it comes out of focus then sharp in its place, says what happens
+// and leaves the same way. What lasts makes it small. A click opens it, or the
+// pointer held against the edge of the screen, which draws it out.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { setPlatform, t, translate } from "../i18n";
+import { setPlatform, translate } from "../i18n";
+import { paint as melt } from "../launcher/art";
 import { moving } from "../motion";
 import { applyAppearance, type Config } from "../state";
 import { blockReload } from "../webview-guard";
 import { ring as chimes, type TimerState } from "../widgets/extras";
-import { ICONS } from "./icons";
-import { coming, safe, idle, playing, rung, timing, told, type Activity, type News, type Song } from "./told";
+import { type Card, center } from "./center";
+import { coming, safe, idle, playing, rung, sounding, timing, told, type Activity, type News, type Song, type Sound } from "./told";
 
 interface State {
   config: Config;
   language: string;
   os: "windows" | "linux";
   news: News[];
+  pull: Pull | null;
+  sound: Sound | null;
   timer: TimerState | null;
+  clock: TimerState;
   downloads: { name: string; size: number }[];
   music: Song | null;
   hour24: boolean;
@@ -26,29 +31,52 @@ interface State {
   saving: boolean;
 }
 
+type Pull = "start" | "back" | "open";
+
 /** Time to read what does not last. */
 const READ = 4200;
+/** The volume is seen at a glance. */
+const GLANCE = 1500;
 const OPEN = 7000;
+/** Open, once the pointer has left it. */
+const LEFT = 1200;
 const MARGIN = 14;
 const HEIGHT = 52;
-const ROW = 54;
+const WIDTH = 348;
+/** What is seen of each capsule stacked behind the first. */
+const PEEK = 7;
+const PADDING = 20;
+/** How far the edge of the screen stretches before it lets the capsule go. */
+const STRETCH = 34;
+/** From the first move to the opening: `Edge` in src-tauri/crates/lb-core/src/capsule.rs. */
+const PULL = 400;
 
 const root = document.getElementById("capsule")!;
-const under = document.getElementById("under")!;
+/** The edge of the screen, while it is drawn out. */
+const edge = document.querySelector<SVGPathElement>("#edge path")!;
+/** The next ones, stacked behind it. */
+const under = [...document.querySelectorAll<HTMLElement>(".under")].reverse();
 const cap = document.getElementById("cap")!;
+const decor = document.getElementById("decor") as HTMLCanvasElement;
 /** The sound is not in the repository: without its file, the charger is silent. */
 const [charge] = Object.values(import.meta.glob<string>("./charge.mp3", { eager: true, import: "default", query: "?url" }));
 const chime = charge ? new Audio(charge) : null;
 
 let state: State;
 let now: Activity | null = null;
-let form: "none" | "full" | "mini" | "open" = "none";
+let form: "none" | "pull" | "full" | "mini" | "open" = "none";
+/** Opened from the edge of the screen: it does not come out of focus. */
+let drawnOut = false;
+/** The pointer has been on the open capsule. */
+let entered = false;
 /** What happened and was not shown yet. */
 const waiting: Activity[] = [];
 let leaving: ReturnType<typeof setTimeout> | undefined;
 /** The song whose picture is in `cover`. */
 let pictured = "";
 let cover = "";
+/** A light colour of the cover. */
+let tint = "";
 
 const settings = () => state.config.widgets.capsule;
 const calm = () => state.saving || state.os === "linux" || !moving();
@@ -73,6 +101,14 @@ const spring = (value: number) => ({ x: value, v: 0, to: value });
 const shown = spring(0);
 const wide = spring(90);
 const high = spring(HEIGHT);
+/** 0: stuck to the edge of the screen; 1: in its place. */
+const free = spring(1);
+const peeks = under.map(() => spring(0));
+/** What the edge of the screen has given, in pixels. */
+const bulge = spring(0);
+/** When the edge began to draw it, or to take it back. */
+let pulled = 0;
+let back = false;
 let frame = 0;
 let last = 0;
 let sent = "";
@@ -85,25 +121,101 @@ function step(one: ReturnType<typeof spring>, pull: number, brake: number, dt: n
 function tick(at: number) {
   const dt = Math.min(0.032, (at - last) / 1000 || 0.016);
   last = at;
+  if (form === "pull") return stretch(at);
   if (calm()) {
     shown.x += Math.sign(shown.to - shown.x) * Math.min(Math.abs(shown.to - shown.x), dt * 6);
-    for (const one of [wide, high]) one.x = one.to;
-    shown.v = wide.v = high.v = 0;
+    shown.v = 0;
+    for (const one of [wide, high, free, bulge, ...peeks]) [one.x, one.v] = [one.to, 0];
   } else {
     for (let part = 0; part < 4; part++) {
       step(shown, shown.to ? 130 : 150, shown.to ? 21 : 25, dt / 4);
       step(wide, 240, 27, dt / 4);
       step(high, 240, 28, dt / 4);
+      step(free, 200, 24, dt / 4);
+      // It comes back like something soft.
+      step(bulge, 420, 17, dt / 4);
+      for (const one of peeks) step(one, 220, 26, dt / 4);
     }
   }
-  const still = [shown, wide, high].every((one) => {
-    const unit = one === shown ? 1 : 100;
+  const all = [shown, wide, high, free, bulge, ...peeks];
+  const still = all.every((one) => {
+    const unit = one === wide || one === high || one === bulge ? 100 : 1;
     return Math.abs(one.to - one.x) < 0.002 * unit && Math.abs(one.v) < 0.02 * unit;
   });
-  if (still) for (const one of [shown, wide, high]) [one.x, one.v] = [one.to, 0];
+  if (still) for (const one of all) [one.x, one.v] = [one.to, 0];
   paint();
   frame = still ? 0 : requestAnimationFrame(tick);
   if (still && !shown.to) gone();
+}
+
+/** The edge of the screen stretches under the pointer, more and more. */
+function stretch(at: number) {
+  const part = Math.min(1, Math.max(0, (at - pulled) / (back ? PULL / 2 : PULL)));
+  const out = back ? 1 - part : part;
+  if (back && part >= 1) {
+    frame = 0;
+    shown.x = shown.to = bulge.x = 0;
+    paint();
+    return gone();
+  }
+  bulge.x = STRETCH * out * out * (3 - 2 * out);
+  paint();
+  // Drawn out, it waits to be opened.
+  frame = part < 1 ? requestAnimationFrame(tick) : 0;
+}
+
+/** A soft wave along the edge of the screen, around the place of the capsule. */
+function wave(middle: boolean, right: boolean, bottom: boolean) {
+  const out = bulge.x;
+  if (Math.abs(out) < 0.3) return edge.setAttribute("d", "");
+  // Thinner as it gives: what it is made of does not grow.
+  const half = (middle ? 120 : 62) - Math.max(0, out) * 0.35;
+  const at = middle ? innerWidth / 2 : bottom ? innerHeight - 62 : 62;
+  const point = (along: number, away: number) => (middle ? `${along} ${away}` : `${right ? innerWidth - away : away} ${along}`);
+  const [from, to] = [at - half, at + half];
+  edge.setAttribute(
+    "d",
+    `M${point(from, -2)} L${point(from, 0)} C${point(at - half * 0.45, 0)} ${point(at - half * 0.5, out)} ${point(at, out)} C${point(at + half * 0.5, out)} ${point(at + half * 0.45, 0)} ${point(to, 0)} L${point(to, -2)} Z`,
+  );
+}
+
+function pull(kind: Pull) {
+  if (kind === "open") {
+    waiting.length = 0;
+    clearTimeout(leaving);
+    if (form === "open") return;
+    drawnOut = form === "none" || form === "pull";
+    if (drawnOut) {
+      // It comes off the edge, which goes back to its place.
+      [wide.x, high.x, free.x] = settings().corner === "top-center" ? [84, 38, 0] : [38, 58, 0];
+      if (!calm()) bulge.x = STRETCH;
+      shown.x = 1;
+    }
+    now ??= lasting()[0] ?? idle(state.hour24);
+    free.to = 1;
+    return show("open");
+  }
+  if (kind === "back") {
+    if (form !== "pull" || back) return;
+    // From where it is.
+    const done = Math.min(1, (performance.now() - pulled) / PULL);
+    pulled = performance.now() - (1 - done) * (PULL / 2);
+    back = true;
+    return wake();
+  }
+  // Already there: it only opens. Without animations, nothing announces it.
+  if (calm() || (form !== "none" && !(form === "pull" && back))) return;
+  const part = form === "pull" ? 1 - Math.min(1, (performance.now() - pulled) / (PULL / 2)) : 0;
+  form = "pull";
+  back = false;
+  drawnOut = true;
+  pulled = performance.now() - part * PULL;
+  shown.x = shown.to = 1;
+  free.x = free.to = 0;
+  wide.to = high.to = 60;
+  root.style.setProperty("--tint", tint || "#cfd6e4");
+  stack();
+  tell().then(wake);
 }
 
 function wake() {
@@ -115,31 +227,44 @@ function wake() {
 function paint() {
   const part = shown.x;
   const quiet = calm();
-  const grow = quiet ? 1 : 0.86 + 0.14 * part;
-  const [w, h] = [Math.max(20, wide.x * grow), Math.max(16, high.x * grow)];
+  const sharp = quiet || drawnOut;
+  const grow = sharp ? 1 : 0.86 + 0.14 * part;
+  const [w, h] = [Math.max(4, wide.x * grow), Math.max(4, high.x * grow)];
   const [vertical, horizontal] = settings().corner.split("-");
+  const middle = horizontal === "center";
   const place = (node: HTMLElement, box: { w: number; h: number; along: number; across: number; radius: number }) => {
-    node.style.cssText = `width:${box.w}px;height:${box.h}px;${vertical}:${box.along}px;${horizontal}:${box.across}px;border-radius:${box.radius}px`;
+    node.style.cssText = `width:${box.w}px;height:${box.h}px;${vertical}:${box.along}px;${middle ? `left:calc(50% - ${box.w / 2}px)` : `${horizontal}:${box.across}px`};border-radius:${box.radius}px`;
   };
-  const [along, across] = [MARGIN + (high.x - h) / 2, MARGIN + (wide.x - w) / 2];
-  place(cap, { w, h, along, across, radius: Math.min(h / 2, 21) });
-  // One card peeks out under the first.
-  place(under, { w: Math.max(0, w - 30), h: 22, along: along + h - 15, across: across + 15, radius: 11 });
-  under.hidden = form === "open" || others() === 0 || part < 0.9;
+  wave(middle, horizontal === "right", vertical === "bottom");
+  cap.classList.toggle("is-pulled", form === "pull");
+  // Stuck to the edge, its round end is outside of the screen.
+  const stuck = (place: number, edge: number) => edge + (place - edge) * free.x;
+  const along = stuck(MARGIN + (high.x - h) / 2, middle ? -4 : MARGIN + Math.max(0, HEIGHT - h) / 2);
+  const across = stuck(MARGIN + (wide.x - w) / 2, -4);
+  place(cap, { w, h, along, across, radius: Math.min(h / 2, w / 2, 30) });
+  under.forEach((node, at) => {
+    const { x } = peeks[at];
+    const less = 13 * (at + 1);
+    const tall = Math.min(40, h);
+    place(node, { w: Math.max(0, w - 2 * less), h: tall, along: along + h - tall + PEEK * (at + 1) * x, across: across + less, radius: Math.min(tall / 2, 20) });
+    node.style.opacity = String(Math.min(1, Math.max(0, x)));
+  });
   root.style.opacity = String(quiet ? part : Math.min(1, part / 0.8));
-  root.style.filter = quiet || part > 0.995 ? "" : `blur(${(18 * Math.max(0, 1 - part)).toFixed(1)}px)`;
+  root.style.filter = sharp || part > 0.995 ? "" : `blur(${(18 * Math.max(0, 1 - part)).toFixed(1)}px)`;
   root.dataset.corner = settings().corner;
 }
 
 /** The part of the window that takes the clicks: where the capsule goes. */
 function tell() {
   const [vertical, horizontal] = settings().corner.split("-");
+  // The pile is part of it.
+  const tall = high.to + PEEK * peeks.filter(({ to }) => to).length;
   const rect = shown.to
     ? [
-        horizontal === "left" ? MARGIN : innerWidth - MARGIN - wide.to,
-        vertical === "top" ? MARGIN : innerHeight - MARGIN - high.to,
+        horizontal === "center" ? (innerWidth - wide.to) / 2 : horizontal === "left" ? MARGIN : innerWidth - MARGIN - wide.to,
+        vertical === "top" ? MARGIN : innerHeight - MARGIN - tall,
         wide.to,
-        high.to,
+        tall,
       ]
     : null;
   const next = JSON.stringify(rect);
@@ -154,14 +279,15 @@ const others = () => lasting().filter(({ id }) => id !== now?.id).length;
 const icon = (one: Activity) => `<span class="ic" style="color:${one.tint}">${one.icon}</span>`;
 const words = (one: Activity) => `<span class="tx"><b dir="auto">${safe(one.title)}</b>${one.text ? `<small dir="auto">${safe(one.text)}</small>` : ""}</span>`;
 
-function fill(html: string, list = false) {
-  for (const old of cap.children) {
+function fill(html: string | HTMLElement) {
+  for (const old of cap.querySelectorAll(".view:not(.out)")) {
     old.className = `${old.className.replace(" in", "")} out`;
     setTimeout(() => old.remove(), 150);
   }
   const view = document.createElement("div");
-  view.className = `view in${list ? " list" : ""}`;
-  view.innerHTML = html;
+  view.className = `view in${typeof html === "string" ? "" : " list"}`;
+  if (typeof html === "string") view.innerHTML = html;
+  else view.append(html);
   cap.append(view);
   decorate();
   return view;
@@ -177,51 +303,108 @@ function measure(view: HTMLElement) {
 }
 
 function row(one: Activity) {
-  const label = one.going ? t("widgets.pause") : t("widgets.start");
-  const hold = one.going === undefined ? "" : `<button class="rb" data-do="hold" title="${label}" aria-label="${label}">${one.going ? ICONS.pause : ICONS.play}</button>`;
-  const stop = one.id === "timer" ? `<button class="rb" data-do="stop" title="${t("capsule.stop")}" aria-label="${t("capsule.stop")}">${ICONS.close}</button>` : "";
-  return `<div class="row" data-id="${one.id}">${icon(one)}${words(one)}${one.id === "music" ? "" : one.end}${hold}${stop}</div>`;
+  return `<div class="row" data-id="${one.id}">${icon(one)}${words(one)}${one.end}</div>`;
+}
+
+/** The capsule in its open form, in the language of the settings. */
+let panel: ReturnType<typeof center>;
+let spoken = "";
+function resize() {
+  if (form !== "open") return;
+  dress();
+  high.to = tallest();
+  stack();
+  tell().then(wake);
+}
+const tallest = () => Math.min(panel.height + PADDING, innerHeight - 2 * MARGIN);
+
+/** What the open capsule lists: what goes on, and what it was saying. */
+const listed = () => [...(now && now.id !== "idle" && !now.live ? [now] : []), ...lasting()];
+
+const TINTS: Record<Card, string> = { music: "#cfd6e4", timer: "#ffb067", wifi: "#5aa8ff", bluetooth: "#8a92ff", coming: "#5ee6c5" };
+
+/** What the capsule was saying opens on its own card; otherwise, what goes on. */
+function about(): Card | null {
+  const kind = (id = "") => (id === "music" ? "music" : id === "timer" ? "timer" : id.startsWith("download-") ? "coming" : id === "wifi" ? "wifi" : id === "device" ? "bluetooth" : null);
+  return kind(now?.id) ?? (state.music?.playing ? "music" : (kind(lasting()[0]?.id) ?? (state.music ? "music" : null)));
+}
+
+/** How many capsules are seen behind the first. */
+function stack() {
+  const behind = form === "open" ? panel.behind : form === "full" || form === "mini" ? others() : 0;
+  peeks.forEach((one, at) => {
+    one.to = behind > at ? 1 : 0;
+  });
+}
+
+/** The colours of the cover are around the song. */
+function dress() {
+  const card = form === "open" ? panel.card : null;
+  const song = !!state.music && (card ? card === "music" : now?.id === "music");
+  cap.classList.toggle("is-playing", !!state.music?.playing && !state.still);
+  cap.classList.toggle("has-decor", song && !!tint);
+  cap.classList.toggle("is-open", form === "open");
+  root.style.setProperty("--tint", (song && tint) || (card ? TINTS[card] : (now?.tint ?? TINTS.music)));
 }
 
 function show(next: "full" | "mini" | "open") {
   if (!now) return;
+  if (form === "open" && next !== "open") panel.close();
+  if (next === "open" && form !== "open") entered = false;
   form = next;
-  cap.classList.toggle("is-playing", !!state.music?.playing && !state.still);
-  cap.style.setProperty("--tint", now.tint);
+  free.to = 1;
+  dress();
   if (next === "open") {
-    const all = [now, ...lasting().filter(({ id }) => id !== now?.id)];
-    fill(all.map(row).join(""), true);
-    wide.to = 330;
-    high.to = 16 + all.length * ROW + (all.length - 1) * 4;
+    panel.update(listed(), state.clock);
+    if (!panel.node.isConnected || panel.node.closest(".out")) fill(panel.node);
+    panel.open(reopened ?? about(), whole);
+    reopened = null;
+    whole = false;
+    dress();
+    wide.to = WIDTH;
+    high.to = tallest();
   } else {
     const plus = others() ? `<span class="more">+${others()}</span>` : "";
     const view = fill(next === "mini" ? `${icon(now)}${now.id === "music" ? words(now) : ""}${now.end}${plus}` : `${icon(now)}${words(now)}${now.end}${plus}`);
     wide.to = measure(view);
     high.to = HEIGHT;
   }
+  stack();
   // From nothing, it comes in its size.
-  if (shown.x < 0.05) for (const one of [wide, high]) one.x = one.to;
+  if (shown.x < 0.05) {
+    drawnOut = false;
+    for (const one of [wide, high, free]) one.x = one.to;
+  }
   shown.to = 1;
   // The window is there before the capsule comes.
   tell().then(wake);
   later();
 }
 
+const hovered = () => [cap, ...under].some((node) => node.matches(":hover"));
+
 /** What does not last leaves; what lasts becomes small. */
 function later() {
   clearTimeout(leaving);
-  if (form === "mini" || form === "none") return;
+  if (form === "mini" || form === "none" || form === "pull") return;
   leaving = setTimeout(
     () => {
       // Being read.
-      if (cap.matches(":hover")) return later();
+      if (hovered()) {
+        entered = true;
+        return later();
+      }
       next();
     },
-    form === "open" ? OPEN : READ,
+    form === "open" ? (entered ? LEFT : OPEN) : now?.id === "volume" ? GLANCE : READ,
   );
 }
 
 function next() {
+  if (reopened) {
+    now = lasting()[0] ?? idle(state.hour24);
+    return show("open");
+  }
   const one = waiting.shift();
   if (one) {
     now = one;
@@ -237,16 +420,51 @@ function next() {
 
 function leave() {
   clearTimeout(leaving);
+  reopened = null;
   if (!shown.to) return;
+  if (form === "open") panel.close();
+  if (form === "pull") form = "none";
+  // It always leaves out of focus.
+  drawnOut = false;
   shown.to = 0;
   wake();
 }
 
 function gone() {
-  cap.replaceChildren();
+  for (const view of cap.querySelectorAll(".view")) view.remove();
   now = null;
   form = "none";
+  drawnOut = back = false;
+  free.x = free.to = 1;
+  bulge.x = bulge.to = bulge.v = 0;
   tell();
+}
+
+/** The card to come back to, after the volume. */
+let reopened: Card | null = null;
+/** It opens on the whole card, and not on its pill. */
+let whole = false;
+
+/** The volume follows the keys: the same line is brought up to date. */
+function volume(sound: Sound) {
+  if (state.full) return;
+  const one = sounding(sound);
+  const view = cap.querySelector<HTMLElement>(".view:not(.out)");
+  if (now?.id === "volume" && form === "full" && shown.to && view) {
+    now = one;
+    view.querySelector(".ic")!.innerHTML = one.icon;
+    view.querySelector<HTMLElement>(".level")!.style.setProperty("--level", `${sound.muted ? 0 : sound.level * 100}%`);
+    view.querySelector(".num")!.textContent = new DOMParser().parseFromString(one.end, "text/html").querySelector(".num")!.textContent;
+    return later();
+  }
+  if (form === "pull") return;
+  // What it interrupts comes back afterwards.
+  if (form === "open") {
+    reopened = panel.card;
+    whole = !panel.folded;
+  } else if (now && !now.live && form === "full") waiting.unshift(now);
+  now = one;
+  show("full");
 }
 
 function announce(one: Activity) {
@@ -258,11 +476,11 @@ function announce(one: Activity) {
 
 /** Only what changes all the time, without a new view. */
 function refresh() {
+  if (form === "open") return panel.tick();
   const all = [...lasting(), ...(settings().stays ? [idle(state.hour24)] : [])];
   for (const one of all) {
-    const views = cap.querySelectorAll<HTMLElement>(`.view:not(.out) .row[data-id="${one.id}"]`);
-    const holders = one.id === now?.id && form !== "open" ? cap.querySelectorAll<HTMLElement>(".view:not(.out)") : views;
-    for (const holder of holders) {
+    if (one.id !== now?.id) continue;
+    for (const holder of cap.querySelectorAll<HTMLElement>(".view:not(.out)")) {
       const [number, arc] = [holder.querySelector(".num"), holder.querySelector("[data-ring]")];
       const drawn = document.createElement("template");
       drawn.innerHTML = one.icon + one.end;
@@ -286,7 +504,36 @@ async function picture() {
   if (pictured !== name) return;
   if (cover) URL.revokeObjectURL(cover);
   cover = bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : "";
+  tint = "";
+  if (cover) {
+    const image = new Image();
+    image.src = cover;
+    if (await image.decode().then(() => true, () => false)) {
+      if (pictured !== name) return;
+      // As tall as the cover would be beside the open capsule: its shapes stay large.
+      melt(decor, image, WIDTH, WIDTH, WIDTH);
+      tint = vivid(decor);
+    }
+  }
   decorate();
+  if (now) dress();
+  // The players tell the title before the cover.
+  if (!cover && looked++ < 3) setTimeout(() => {
+    if (pictured !== name) return;
+    pictured = "";
+    if (state.music) picture();
+  }, 1200);
+  else looked = 0;
+}
+let looked = 0;
+
+/** The mean colour of the cover, light enough to be seen on the dark capsule. */
+function vivid(canvas: HTMLCanvasElement) {
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  const sum = [0, 0, 0];
+  for (let at = 0; at < data.length; at += 4) for (let part = 0; part < 3; part++) sum[part] += data[at + part];
+  const [red, green, blue] = sum.map((part) => Math.round(part / (data.length / 4)));
+  return `oklch(from rgb(${red} ${green} ${blue}) 0.8 max(c, 0.07) h)`;
 }
 
 let reading = false;
@@ -301,6 +548,10 @@ async function load() {
   state = await invoke<State>("capsule_state");
   setPlatform(state.os);
   translate(state.language);
+  if (spoken !== state.language && form !== "open") {
+    spoken = state.language;
+    panel = center(resize, row);
+  }
   applyAppearance(state.config);
   root.classList.toggle("is-calm", calm() || state.still);
   if (state.full) {
@@ -311,22 +562,30 @@ async function load() {
     for (const news of state.news) {
       const one = news.kind === "music" ? state.music && playing(state.music) : told(news);
       if (one) announce(one);
-      if (chime && settings().sound && (news.kind === "charging" || news.kind === "unplugged")) {
+      if (chime && settings().sound && news.kind === "charging") {
         chime.currentTime = 0;
         chime.play().catch(console.error);
       }
     }
     if (state.timer && !before?.timer) announce(timing(state.timer));
+    if (state.sound) volume(state.sound);
+    if (state.pull) {
+      pull(state.pull);
+    }
     const moved = before && before.config.widgets.capsule.corner !== settings().corner;
-    if (waiting.length) next();
+    if (form === "pull") {
+      // It opens first.
+    } else if (waiting.length && form !== "open" && now?.id !== "volume") next();
     else if (moved && shown.to) {
       sent = "";
       show(form === "none" ? "full" : form);
     } else if (form === "open") {
-      const kept = now && (!now.live || [...lasting(), idle(state.hour24)].some(({ id }) => id === now?.id));
-      if (!kept) now = staying()[0] ?? null;
-      if (now) show("open");
-      else leave();
+      // What happens is written in it, without closing it.
+      now = waiting.pop() ?? now;
+      waiting.length = 0;
+      dress();
+      panel.update(listed(), state.clock);
+      resize();
     } else if (form === "mini" || form === "none" || !shown.to) next();
     else refresh();
   }
@@ -354,21 +613,47 @@ function beat() {
   }, wait + 15);
 }
 
-cap.addEventListener("click", async (event) => {
-  if (!now || !shown.to) return;
-  const button = (event.target as Element).closest<HTMLElement>("[data-do]");
-  if (!button) {
-    if (form !== "open") return show("open");
-    clearTimeout(leaving);
-    return next();
+/* The pile turns with the wheel, or like on a phone: upwards for the next one. */
+let wheeled = 0;
+root.addEventListener("wheel", (event) => {
+  const way = event.deltaY || event.deltaX;
+  // A touchpad goes on for a moment: one gesture is one turn.
+  if (form !== "open" || !way || performance.now() - wheeled < 320) return;
+  wheeled = performance.now();
+  panel.turn(way > 0 ? 1 : -1);
+}, { passive: true });
+let from: number | null = null;
+let dragged = false;
+root.addEventListener("pointerdown", (event) => {
+  dragged = false;
+  from = form === "open" && panel.folded ? event.clientY : null;
+});
+root.addEventListener("pointermove", (event) => {
+  if (from === null || Math.abs(event.clientY - from) < 22) return;
+  dragged = true;
+  panel.turn(event.clientY < from ? 1 : -1);
+  from = null;
+});
+addEventListener("pointerup", () => {
+  from = null;
+});
+root.addEventListener("pointerleave", () => {
+  if (form !== "open") return;
+  entered = true;
+  later();
+});
+root.addEventListener("click", (event) => {
+  if (!now || !shown.to || dragged) return;
+  const target = event.target as Element;
+  if (form !== "open") {
+    // What it was saying is what is wanted.
+    whole = true;
+    return pull("open");
   }
-  const { id } = button.closest<HTMLElement>(".row")!.dataset;
-  if (id === "music") {
-    await invoke("media_command", { source: state.music?.source ?? null, command: "toggle" });
-    return;
-  }
-  const going = state.timer?.since != null;
-  await invoke("timer_do", { action: { do: button.dataset.do === "stop" ? "reset" : going ? "pause" : "start" } });
+  if (target.closest(".under")) return panel.turn(1);
+  // Its empty parts fold it.
+  if (target.closest("button, input, .media-lyrics, .timer-set, .chips")) return;
+  panel.unfold(panel.folded);
 });
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 
@@ -376,6 +661,8 @@ async function start() {
   blockReload();
   await listen("capsule-changed", load);
   await listen("timer-changed", load);
+  await listen<Pull>("capsule-pull", ({ payload }) => state && !state.full && pull(payload));
+  await listen<Sound>("capsule-volume", ({ payload }) => state && volume(payload));
   await listen("timer-done", () => {
     // The widget of the timer rings itself.
     const tile = state.config.widgets.tiles.some(({ kind }) => kind === "timer");

@@ -39,7 +39,6 @@ function context(disabledPlugins: string[] = [], os = "windows"): Context {
         sound: true,
         without: [],
       },
-      player: { enabled: false, place: null },
     },
     launcher: { disabledPlugins, links },
   } as unknown as Config;
@@ -286,20 +285,16 @@ describe("plugins", () => {
 });
 
 describe("music", () => {
-  const playing = () => {
-    const about = context();
-    about.config.launcher.media = true;
-    return about;
-  };
-
   it("controls what plays, from the keyboard", () => {
-    expect(best("pause", playing())?.action).toEqual({ do: "music", command: "pause" });
-    expect(best("next title", playing())?.action).toEqual({ do: "music", command: "next" });
-    expect(best("suivant", playing())?.action).toEqual({ do: "music", command: "next" });
+    expect(best("pause", context())?.action).toEqual({ do: "music", command: "pause" });
+    expect(best("next title", context())?.action).toEqual({ do: "music", command: "next" });
+    expect(best("suivant", context())?.action).toEqual({ do: "music", command: "next" });
   });
 
-  it("offers nothing when the launcher does not follow the music", () => {
-    expect(best("suivant", context())?.plugin).not.toBe("media");
+  it("offers nothing once its plugin is turned off", () => {
+    const without = context();
+    without.config.launcher.disabledPlugins = ["media"];
+    expect(best("suivant", without)?.plugin).not.toBe("media");
   });
 });
 

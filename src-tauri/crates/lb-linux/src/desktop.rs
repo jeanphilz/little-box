@@ -1308,6 +1308,19 @@ pub fn paste_into(window: isize) {
     });
 }
 
+/// A button of the mouse is held down: something is being dragged or drawn.
+pub fn buttons_down() -> bool {
+    Display::open().is_some_and(|display| {
+        display
+            .connection
+            .query_pointer(display.root)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            // Bits 8 to 10: the three buttons.
+            .is_some_and(|pointer| u16::from(pointer.mask) & 0x700 != 0)
+    })
+}
+
 /// Pointer position and work area of its screen: (x, y, left, top, right,
 /// bottom), in physical pixels (or compositor logical coordinates on Wayland).
 pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {

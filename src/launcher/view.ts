@@ -243,7 +243,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   });
 
   const box = element("home");
-  const home = homeScreen(box, hint, () => fold("home"), (view) => view && depart(box), say, fill);
+  const home = homeScreen(box, hint, () => fold("home"), (view) => view && depart(box), fill);
 
   /** As if it had been typed. */
   function fill(text: string) {
@@ -256,8 +256,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   /** What is on screen fades where it is, while the next thing comes. */
   function depart(from: HTMLElement) {
     // Without a margin the window itself changes its size: nothing to show.
-    // The large cover changes its shape when it stops: it does not stay either.
-    if (!glass || !moving() || !from.offsetHeight || section.classList.contains("is-immersed")) return;
+    if (!glass || !moving() || !from.offsetHeight) return;
     const at = from.scrollTop;
     const ghost = document.createElement("div");
     ghost.className = `was-${from.id}`;
@@ -275,7 +274,6 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     section.classList.toggle("is-home", next === "home");
     if (next !== "home") home.close();
     else pill.hidden = true;
-    section.classList.toggle("is-immersed", home.immersed > 0);
     resize();
     section.classList.add("is-folding");
     clearTimeout(folding);
@@ -285,7 +283,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   /** The buttons of the bar, only when they have something to do. */
   function buttons() {
     wipe.hidden = !query.value;
-    back.hidden = home.view !== "apps" && !home.immersed;
+    back.hidden = home.view !== "apps";
   }
 
   /** The bar folds to say what it has just done, then shows again what it showed.
@@ -363,7 +361,6 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     const shown = Math.min(rows.length, MAX_ROWS);
     let height = rows.length ? BAR + shown * ROW + 8 + FOOT : BAR;
     if (section.classList.contains("is-saying")) height = BAR;
-    else if (home.immersed) height = home.immersed;
     else if (home.view === "apps") height = TALLEST;
     else if (home.view) {
       // Its own height, whatever the one it has now.
@@ -656,8 +653,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     search();
   });
   back.addEventListener("click", () => {
-    if (home.view === "apps") openHomeAgain();
-    else home.reduce();
+    openHomeAgain();
     query.focus();
   });
   function openHomeAgain() {
@@ -680,14 +676,6 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     if (event.isComposing) return;
     if (home.view) {
       const field = event.target === query;
-      if (event.key === " " && home.immersed && (field ? !query.value : event.target === document.body)) {
-        event.preventDefault();
-        home.toggleMedia();
-        return;
-      }
-      // The position of the media has its own arrows.
-      const slider = event.target instanceof HTMLInputElement && event.target.type === "range";
-      if (slider && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
       if (event.key.startsWith("Arrow")) {
         if (home.move(event.key)) event.preventDefault();
         else if (event.key === "ArrowUp") query.focus();
@@ -730,7 +718,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   }
   await listen("index-ready", () => {
     if (query.value.trim()) search();
-    else if (home.view === "home" && !box.classList.contains("is-playing")) home.open(context);
+    else if (home.view === "home") home.open(context);
   });
 
   /** The launcher kept ready is shown again. */

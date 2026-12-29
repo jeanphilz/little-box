@@ -53,7 +53,6 @@ const PAGES: Page[] = [
     modules: [
       module("widgets"),
       { name: "capsule", icon: "time", title: "capsule.title", line: "capsule.about" },
-      { name: "player", icon: "music", title: "player.title", line: "player.hint" },
       module("hotcoffee"),
     ],
   },
@@ -68,7 +67,7 @@ export function tourPages({ os, keyboardEngine }: Platform, hidden: (name: strin
       (known) =>
         (os !== "linux" || keyboardEngine || !known.keyboard) &&
         !hidden(known.name) &&
-        !(["capsule", "player"].includes(known.name) && hidden("widgets")),
+        !(known.name === "capsule" && hidden("widgets")),
     ),
   })).filter(({ modules }) => modules.length);
 }

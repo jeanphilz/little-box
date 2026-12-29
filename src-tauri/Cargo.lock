@@ -2160,6 +2160,7 @@ dependencies = [
  "lb-core",
  "windows",
  "windows-collections",
+ "windows-core",
  "windows-numerics",
 ]
 

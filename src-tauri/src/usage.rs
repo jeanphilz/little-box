@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use lb_core::usage::Day;
 use serde::Serialize;
+use tauri::AppHandle;
 
 use crate::desktop;
 
@@ -114,7 +115,7 @@ pub struct Usage {
 const SHOWN: usize = 5;
 
 #[tauri::command]
-pub async fn usage_today() -> Usage {
+pub async fn usage_today(app: AppHandle) -> Usage {
     let read = || {
         let (total, top) = {
             let mut held = lock();
@@ -137,7 +138,9 @@ pub async fn usage_today() -> Usage {
             .collect();
         Usage { total, apps }
     };
-    tauri::async_runtime::spawn_blocking(read)
+    let usage: Usage = tauri::async_runtime::spawn_blocking(read)
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+    crate::tools::allow_timed_icons(&app, usage.apps.iter().map(|app| app.path.clone()));
+    usage
 }

@@ -171,7 +171,7 @@ pub fn choose_backend(folder: Option<std::path::PathBuf>) {
     }
     let Some(folder) = folder else { return };
     let config = crate::config_store::load(&folder.join("config.json")).widgets;
-    let some = !config.tiles.is_empty() || config.capsule.enabled || config.player.enabled;
+    let some = !config.tiles.is_empty() || config.capsule.enabled;
     if config.enabled && some {
         gtk::gdk::set_allowed_backends("x11");
         THROUGH_X11.store(true, Ordering::Release);
@@ -194,7 +194,6 @@ pub fn start(app: &AppHandle) {
 /// Shows, updates or closes the window, as the settings say.
 pub fn configure(app: &AppHandle) {
     crate::capsule::configure(app);
-    crate::player::configure(app);
     let app = app.clone();
     // Creating a window from an event handler can freeze Windows.
     std::thread::spawn(move || {

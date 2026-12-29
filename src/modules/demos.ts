@@ -300,20 +300,9 @@ const capsule: Scene = async (box, { wait, hold }, round) => {
   await wait(500);
 };
 
-const player: Scene = async (box, { wait, hold }) => {
-  const passed = node("demo-passed");
-  box.append(node("demo-player", colorIcon("music"), words("", "Evening Light"), iconElement("pause"), passed));
-  await wait(200);
-  for (let part = 1; part <= 4; part++) {
-    passed.style.width = `${part * 25}%`;
-    await hold(900);
-  }
-};
-
 const SCENES: Record<string, Scene> = {
   widgets,
   capsule,
-  player,
   accents,
   keytest,
   remap,

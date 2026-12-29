@@ -353,10 +353,12 @@ export function usage(tile: HTMLElement, ask: Ask): Face {
   let known: Usage = { total: 0, apps: [] };
   let shown = "";
   /** Icon and colour, by program. */
-  const icons = new Map<string, { icon: HTMLImageElement; tone: string } | null>();
+  const icons = new Map<string, { icon: HTMLImageElement; tone: string }>();
+  /** How many times each icon was asked for: some programs have none. */
+  const asked = new Map<string, number>();
 
   async function read(path: string) {
-    icons.set(path, null);
+    asked.set(path, (asked.get(path) ?? 0) + 1);
     const bytes = await ask<ArrayBuffer | null>("launcher_icon", { path }).catch(() => null);
     if (!bytes?.byteLength) return;
     const icon = new Image();
@@ -407,10 +409,10 @@ export function usage(tile: HTMLElement, ask: Ask): Face {
     },
     async refresh() {
       known = await ask<Usage>("usage_today");
-      const missing = known.apps.filter(({ path }) => !icons.has(path));
+      const missing = known.apps.filter(({ path }) => !icons.has(path) && (asked.get(path) ?? 0) < 3);
       await Promise.all(missing.map(({ path }) => read(path)));
       // Only what is written: the columns do not move for a second more.
-      const written = known.apps.map(({ path, seconds }) => `${path} ${Math.floor(seconds / 60)}`).join("\n");
+      const written = known.apps.map(({ path, seconds }) => `${path} ${Math.floor(seconds / 60)} ${icons.has(path)}`).join("\n");
       if (written !== shown || !tile.querySelector(".face")) {
         shown = written;
         draw();

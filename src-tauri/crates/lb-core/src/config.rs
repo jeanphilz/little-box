@@ -724,7 +724,6 @@ impl Config {
                 "hotcoffee" => config.hot_coffee.enabled = false,
                 "widgets" => config.widgets.enabled = false,
                 "capsule" => config.widgets.capsule.enabled = false,
-                "player" => config.widgets.player.enabled = false,
                 "colorpicker" => config.color_picker.enabled = false,
                 // Nothing of theirs runs by itself: only their page goes.
                 _ => {}

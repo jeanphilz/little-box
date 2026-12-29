@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use lb_core::clipboard::{History, Item};
 use lb_core::config::Config;
-use lb_core::controls::{Access, Connected, Link, Radio, Radios, Sound};
+use lb_core::controls::{Connected, Radio, Radios, Sound};
 use lb_core::lyrics::{self, Lyrics};
 use lb_core::media::Playing;
 use lb_core::picture;
@@ -26,6 +26,7 @@ use crate::gate;
 use crate::habits::Habits;
 use crate::index::{AppEntry, Found, Index, Sources};
 use crate::pins;
+use crate::playing;
 use crate::settings::AppState;
 
 pub const CLIPBOARD: &str = "clipboard";
@@ -1215,58 +1216,27 @@ pub async fn launcher_apps(app: AppHandle) -> Vec<AppEntry> {
     app.state::<Tools>().index.apps()
 }
 
-/// One question at a time to the players: a program that does not answer must
-/// not pile up threads, since the page asks every second.
-static PLAYERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Runs `ask` outside of the interface, or fails if another one still runs.
-async fn with_players<T: Send + 'static>(
-    ask: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(move || players(ask).ok_or_else(|| "busy".to_string()))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-/// The same, from a thread that may block. `None`: another question still runs.
-pub fn players<T>(ask: impl FnOnce() -> T) -> Option<T> {
-    let _one = match PLAYERS.try_lock() {
-        Ok(guard) => guard,
-        Err(std::sync::TryLockError::Poisoned(guard)) => guard.into_inner(),
-        Err(std::sync::TryLockError::WouldBlock) => return None,
-    };
-    Some(ask())
-}
-
-/// Music or video being played, for the home screen of the launcher.
+/// Music or video being played, for the widget and the capsule.
 #[tauri::command]
-pub async fn media_now(
-    window: WebviewWindow,
-    last: Option<String>,
-) -> Result<Option<Playing>, String> {
-    // The option is that of the launcher, not of the widget.
-    if window.label() == LAUNCHER && !window.state::<AppState>().config().launcher.media {
-        return Ok(None);
-    }
-    with_players(move || desktop::now_playing(last.as_deref())).await
+pub async fn media_now() -> Option<Playing> {
+    tauri::async_runtime::spawn_blocking(playing::now)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Its picture, or the icon of the program that plays it. Empty without either.
 #[tauri::command]
-pub async fn media_picture(
-    source: String,
-    icon: Option<String>,
-    cover: bool,
-) -> Result<ipc::Response, String> {
-    with_players(move || {
-        let picture = if cover {
-            desktop::media_cover(&source)
+pub async fn media_picture(source: String, icon: Option<String>, cover: bool) -> ipc::Response {
+    let read = move || {
+        if cover {
+            playing::cover(&source)
         } else {
             icon.and_then(|path| desktop::application_icon(&path))
-        };
-        ipc::Response::new(picture.unwrap_or_default())
-    })
-    .await
+        }
+    };
+    let picture = tauri::async_runtime::spawn_blocking(read).await;
+    ipc::Response::new(picture.ok().flatten().unwrap_or_default())
 }
 
 /// `command`: an id of `lb_core::media::Command`. `source`: the program, or
@@ -1278,6 +1248,7 @@ pub async fn media_command(source: Option<String>, command: String) -> bool {
     };
     let send = move || desktop::media_command(source.as_deref(), command);
     let sent = tauri::async_runtime::spawn_blocking(send).await;
+    playing::changed();
     sent.unwrap_or(false)
 }
 
@@ -1324,6 +1295,7 @@ pub async fn media_open(
 pub async fn media_seek(source: String, position: u64) -> bool {
     let send = move || desktop::media_seek(&source, position);
     let sent = tauri::async_runtime::spawn_blocking(send).await;
+    playing::changed();
     sent.unwrap_or(false)
 }
 
@@ -1373,73 +1345,6 @@ pub async fn launcher_connected() -> Connected {
     tauri::async_runtime::spawn_blocking(desktop::connected)
         .await
         .unwrap_or_default()
-}
-
-/// Whether `launcher_links` would make the system ask something first.
-#[tauri::command]
-pub async fn launcher_links_access(radio: String) -> Option<Access> {
-    let radio = Radio::parse(&radio)?;
-    tauri::async_runtime::spawn_blocking(move || desktop::links_access(radio))
-        .await
-        .ok()
-}
-
-/// Networks in reach, or paired devices.
-#[tauri::command]
-pub async fn launcher_links(radio: String) -> Vec<Link> {
-    let Some(radio) = Radio::parse(&radio) else {
-        return Vec::new();
-    };
-    tauri::async_runtime::spawn_blocking(move || desktop::links(radio))
-        .await
-        .unwrap_or_default()
-}
-
-/// Connects or leaves one of them, looked for again among those in reach.
-#[tauri::command]
-pub async fn launcher_radio_link(radio: String, id: String, on: bool) -> bool {
-    let Some(radio) = Radio::parse(&radio) else {
-        return false;
-    };
-    let run = move || {
-        let links = desktop::links(radio);
-        let link = links.iter().find(|link| link.id == id && link.ready);
-        link.is_some_and(|link| desktop::set_link(radio, link, on))
-    };
-    tauri::async_runtime::spawn_blocking(run)
-        .await
-        .unwrap_or(false)
-}
-
-/// The panel of the system, which asks for the passwords and pairs the devices.
-#[tauri::command]
-pub async fn launcher_link_settings(app: AppHandle, radio: String) -> bool {
-    let Some(radio) = Radio::parse(&radio) else {
-        return false;
-    };
-    close(&app, LAUNCHER);
-    tauri::async_runtime::spawn_blocking(move || open_link_settings(radio))
-        .await
-        .unwrap_or(false)
-}
-
-#[cfg(windows)]
-fn open_link_settings(radio: Radio) -> bool {
-    desktop::open_target(match radio {
-        Radio::Wifi => "ms-availablenetworks:",
-        Radio::Bluetooth => "ms-settings:bluetooth",
-    })
-}
-
-#[cfg(target_os = "linux")]
-fn open_link_settings(radio: Radio) -> bool {
-    let names: &[&str] = match radio {
-        Radio::Wifi => &["gnome-wifi-panel", "kcm_networkmanagement"],
-        Radio::Bluetooth => &["gnome-bluetooth-panel", "kcm_bluetooth"],
-    };
-    crate::widgets::installed(names)
-        .or_else(|| crate::widgets::installed(&["org.gnome.settings", "systemsettings"]))
-        .is_some_and(|path| desktop::open_target(&path))
 }
 
 /// Volume of the computer, after `command` (see `lb_core::controls::change`).
@@ -1641,7 +1546,6 @@ pub fn snippet_trying(active: bool) {
     snippets::TRYING.store(active, Ordering::Relaxed);
 }
 
-/// Icon of an application row: PNG (Windows) or PNG/SVG file (Linux).
 /// Lets the memory page ask for the icons of the programs it lists.
 pub fn allow_icons(app: &AppHandle, programs: impl Iterator<Item = String>) {
     if let Some(tools) = app.try_state::<Tools>() {
@@ -1649,6 +1553,14 @@ pub fn allow_icons(app: &AppHandle, programs: impl Iterator<Item = String>) {
     }
 }
 
+/// Same, for the widget of the screen time.
+pub fn allow_timed_icons(app: &AppHandle, programs: impl Iterator<Item = String>) {
+    if let Some(tools) = app.try_state::<Tools>() {
+        tools.index.allow_timed(programs);
+    }
+}
+
+/// Icon of an application row: PNG (Windows) or PNG/SVG file (Linux).
 #[tauri::command]
 pub async fn launcher_icon(app: AppHandle, path: String) -> Result<ipc::Response, String> {
     let index = app.state::<Tools>().index.clone();

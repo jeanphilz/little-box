@@ -98,7 +98,6 @@ export function initLauncherPlugins() {
     ["launcher-ready", "keepReady"],
     ["launcher-learn", "learn"],
     ["launcher-everything", "everything"],
-    ["launcher-media", "media"],
     ["launcher-lyrics", "lyrics"],
     ["launcher-folders-shown", "foldersShown"],
   ] as const;

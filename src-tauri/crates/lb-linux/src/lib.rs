@@ -29,13 +29,13 @@ mod x11;
 pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
 pub use batteries::{batteries, battery_saver, computer_battery};
-pub use controls::{computer_sound, connected, links, links_access, radios, set_link, set_radio};
+pub use controls::{SoundWatch, computer_sound, connected, radios, set_radio};
 pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, OpenWindow, Picture,
-    Shortcut, activate_window, active_window, clipboard_text, configure_wayland_popup, cursor_area,
-    focus_window, open_target, open_windows, paste_into, places_popups, resize_wayland_popup,
-    reveal,
+    Shortcut, activate_window, active_window, buttons_down, clipboard_text,
+    configure_wayland_popup, cursor_area, focus_window, open_target, open_windows, paste_into,
+    places_popups, resize_wayland_popup, reveal,
 };
 pub use files::{Drive, drives, recycle};
 pub use foreground::{active_program, idle, is_fullscreen, is_maximized_at};

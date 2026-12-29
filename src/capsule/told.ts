@@ -18,6 +18,13 @@ export interface Song {
   playing: boolean;
 }
 
+/** As `Sound` in src-tauri/crates/lb-core/src/controls.rs. */
+export interface Sound {
+  /** From 0 to 1. */
+  level: number;
+  muted: boolean;
+}
+
 export interface Activity {
   /** What lasts keeps its name: it is redrawn, not shown again. */
   id: string;
@@ -29,8 +36,6 @@ export interface Activity {
   end: string;
   /** It stays while it lasts. */
   live?: boolean;
-  /** Its button: `true` while it goes on. */
-  going?: boolean;
 }
 
 export const safe = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
@@ -93,6 +98,13 @@ export function told(news: News): Activity | null {
   }
 }
 
+/** The volume of the computer, while it changes. */
+export function sounding({ level, muted }: Sound): Activity {
+  const heard = muted ? 0 : Math.round(level * 100);
+  const bar = `<span class="level" style="--level:${heard}%"></span><span class="num is-level">${percent(heard)}</span>`;
+  return say("volume", "#cfd6e4", heard ? ICONS.volume : ICONS.muted, "notice.volume", "", bar);
+}
+
 /** The timer, or the stopwatch. */
 export function timing(timer: TimerState, now = Date.now()): Activity {
   const done = spent(timer, now);
@@ -100,8 +112,8 @@ export function timing(timer: TimerState, now = Date.now()): Activity {
   const going = timer.since !== null;
   const text = t(going ? "capsule.running" : "capsule.paused");
   const count = `<span class="num" data-count>${clock(timer.total ? Math.ceil(left / 1000) * 1000 : done)}</span>`;
-  if (!timer.total) return { ...say("timer", "#ffe066", ICONS.watch, "widgets.stopwatch", text, count), live: true, going };
-  return { ...say("timer", AMBER, ring(left / timer.total), "widgets.timer", text, count), live: true, going };
+  if (!timer.total) return { ...say("timer", "#ffe066", ICONS.watch, "widgets.stopwatch", text, count), live: true };
+  return { ...say("timer", AMBER, ring(left / timer.total), "widgets.timer", text, count), live: true };
 }
 
 export const rung = () => say("timer", AMBER, ICONS.done, "capsule.timeUp", t("widgets.timer"));
@@ -119,7 +131,6 @@ export function playing(song: Song): Activity {
     text: song.artist,
     end: '<span class="eq"><i></i><i></i><i></i><i></i></span>',
     live: true,
-    going: song.playing,
   };
 }
 

@@ -1,11 +1,11 @@
 //! Wi-Fi, Bluetooth and sound of the computer, through the programs of the
 //! desktops: NetworkManager, BlueZ, and PulseAudio or PipeWire.
 
-use std::process::Command;
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use lb_core::controls::{
-    Access, Connected, Link, Radio, Radios, Sound, parse_bluetoothctl, parse_nmcli, parse_pactl,
-};
+use lb_core::controls::{Connected, Radio, Radios, Sound, first_device, parse_pactl};
 
 /// What it writes, in English; `None` if it is missing or fails.
 fn ask(program: &str, arguments: &[&str]) -> Option<String> {
@@ -35,45 +35,6 @@ pub fn set_radio(radio: Radio, on: bool) -> bool {
     .is_some()
 }
 
-/// NetworkManager asks for nothing to list the networks.
-pub fn links_access(_radio: Radio) -> Access {
-    Access::Ready
-}
-
-/// Networks in reach, or paired devices. Blocks while the system looks around.
-pub fn links(radio: Radio) -> Vec<Link> {
-    match radio {
-        Radio::Wifi => {
-            let fields = "IN-USE,SIGNAL,SECURITY,SSID";
-            let networks = ask("nmcli", &["-t", "-f", fields, "device", "wifi", "list"]);
-            let known = ask("nmcli", &["-t", "-f", "NAME,TYPE", "connection", "show"]);
-            parse_nmcli(&networks.unwrap_or_default(), &known.unwrap_or_default())
-        }
-        Radio::Bluetooth => {
-            // The versions before 5.65 have another command for the paired ones.
-            let paired = ask("bluetoothctl", &["devices", "Paired"])
-                .filter(|text| text.contains("Device "))
-                .or_else(|| ask("bluetoothctl", &["paired-devices"]));
-            let connected = ask("bluetoothctl", &["devices", "Connected"]);
-            parse_bluetoothctl(&paired.unwrap_or_default(), &connected.unwrap_or_default())
-        }
-    }
-}
-
-/// Connects or leaves one of `links`. `false` if the system refused.
-pub fn set_link(radio: Radio, link: &Link, on: bool) -> bool {
-    let id = link.id.as_str();
-    match (radio, on) {
-        (Radio::Wifi, true) => {
-            ask("nmcli", &["connection", "up", "id", id]).is_some()
-                || (!link.secure && ask("nmcli", &["device", "wifi", "connect", id]).is_some())
-        }
-        (Radio::Wifi, false) => ask("nmcli", &["connection", "down", "id", id]).is_some(),
-        (Radio::Bluetooth, true) => ask("bluetoothctl", &["connect", id]).is_some(),
-        (Radio::Bluetooth, false) => ask("bluetoothctl", &["disconnect", id]).is_some(),
-    }
-}
-
 /// Without looking around: only what is connected now.
 pub fn connected() -> Connected {
     let wifi = ask(
@@ -85,10 +46,8 @@ pub fn connected() -> Connected {
             .find_map(|line| line.strip_prefix("802-11-wireless:"))
             .map(|name| name.replace("\\:", ":"))
     });
-    let bluetooth = ask("bluetoothctl", &["devices", "Connected"]).and_then(|text| {
-        let link = parse_bluetoothctl(&text, &text).into_iter().next()?;
-        Some(link.name)
-    });
+    let bluetooth =
+        ask("bluetoothctl", &["devices", "Connected"]).and_then(|text| first_device(&text));
     Connected { wifi, bluetooth }
 }
 
@@ -107,4 +66,54 @@ pub fn computer_sound(change: impl FnOnce(Sound) -> Option<Sound>) -> Option<Sou
         &["set-sink-mute", OUTPUT, if next.muted { "1" } else { "0" }],
     )?;
     Some(next)
+}
+
+/// Says each change of the volume of the computer, until it is dropped.
+pub struct SoundWatch(Arc<Mutex<Option<Child>>>);
+
+impl SoundWatch {
+    pub fn new(listener: impl Fn(Sound) + Send + Sync + 'static) -> Self {
+        let child = Command::new("pactl")
+            .arg("subscribe")
+            .env("LC_ALL", "C")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok();
+        let held = Arc::new(Mutex::new(child));
+        let output = held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|child| child.stdout.take());
+        if let Some(output) = output {
+            std::thread::spawn(move || {
+                let mut last = computer_sound(|_| None);
+                for line in BufReader::new(output).lines().map_while(Result::ok) {
+                    // "Event 'change' on sink #0", and not on a sink input.
+                    if !line.contains("'change' on sink #") {
+                        continue;
+                    }
+                    let now = computer_sound(|_| None);
+                    if now != last
+                        && let Some(sound) = now
+                    {
+                        listener(sound);
+                    }
+                    last = now;
+                }
+            });
+        }
+        Self(held)
+    }
+}
+
+impl Drop for SoundWatch {
+    fn drop(&mut self) {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(mut child) = held.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }

@@ -13,7 +13,7 @@ mod index;
 mod memory;
 mod picker;
 mod pins;
-mod player;
+mod playing;
 mod settings;
 mod status;
 mod tiles;
@@ -250,10 +250,6 @@ pub fn run() {
             tools::launcher_radio,
             tools::launcher_radios,
             tools::launcher_connected,
-            tools::launcher_links_access,
-            tools::launcher_links,
-            tools::launcher_radio_link,
-            tools::launcher_link_settings,
             tools::launcher_sound,
             tools::launcher_paste,
             tools::launcher_snippet,
@@ -281,10 +277,6 @@ pub fn run() {
             usage::usage_today,
             capsule::capsule_state,
             capsule::capsule_shown,
-            player::player_state,
-            player::player_ready,
-            player::player_drag,
-            player::player_close,
             tools::snippet_trying,
             tools::clear_history,
             picker::color_pick,

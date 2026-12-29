@@ -34,9 +34,12 @@ export const KINDS = Object.keys(SIZES) as Kind[];
 
 const CELLS: Record<Size, [number, number]> = { small: [1, 1], medium: [2, 1], large: [2, 2] };
 export const CELL = 158;
+/** Between two tiles, the same in both directions. */
 export const GAP = 16;
-/** From one cell to the next, at least: the grid stretches to fill the screen. */
-const STEP = CELL + GAP;
+/** Kept free along each side of the screen: no tile touches it. */
+export const EDGE = 16;
+/** The cells grow or shrink a little to fill the screen: the gaps never do. */
+const SMALLEST = 150;
 
 export const span = (cells: number) => cells * CELL + (cells - 1) * GAP;
 export const room = (size: Size) => CELLS[size].map(span) as [number, number];
@@ -60,13 +63,24 @@ export interface Place {
   h: number;
 }
 
-/** Cells of the screen, from one edge to the other: what is left over is shared
- * between them. `across` and `down`: from one cell to the next. */
+/** Margin of a side of this length: a tiny screen has none to give. */
+const edge = (length: number) => Math.min(EDGE, Math.max(0, (length - CELL) / 2));
+
+/** Cells of the screen, from one margin to the other: what is left over makes them
+ * larger. `left` and `top`: of the first one. `wide` and `high`: of each one.
+ * `across` and `down`: from one cell to the next. */
 export function grid({ width, height }: Desk) {
-  const fit = (length: number) => Math.max(1, Math.floor((length + GAP) / STEP));
-  const [columns, rows] = [fit(width), fit(height)];
-  const step = (length: number, cells: number) => (cells > 1 ? (length - CELL) / (cells - 1) : STEP);
-  return { columns, rows, across: step(width, columns), down: step(height, rows) };
+  const [left, top] = [edge(width), edge(height)];
+  const fit = (length: number) => Math.max(1, Math.floor((length + GAP) / (SMALLEST + GAP)));
+  const cell = (length: number, cells: number) => (cells > 1 ? (length - (cells - 1) * GAP) / cells : Math.min(CELL, Math.max(length, SMALLEST)));
+  const rows = fit(height - 2 * top);
+  const high = cell(height - 2 * top, rows);
+  // As square as can be: the columns follow the height of the rows.
+  const skew = (count: number) => Math.abs(Math.log(cell(width - 2 * left, count) / high));
+  let columns = fit(width - 2 * left);
+  while (columns > 1 && skew(columns - 1) < skew(columns)) columns--;
+  const wide = cell(width - 2 * left, columns);
+  return { columns, rows, left, top, wide, high, across: wide + GAP, down: high + GAP };
 }
 
 type Spot = Omit<Place, "size"> & { far: number };
@@ -78,7 +92,8 @@ const FINEST = 40;
  * others or of the icons. `last`: the tile that the hand has just moved, the
  * others were there before. */
 export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[] {
-  const { columns, rows, across: stepX, down: stepY } = grid(desk);
+  const { columns, rows, left: edgeX, top: edgeY, wide, high, across: stepX, down: stepY } = grid(desk);
+  const [right, bottom] = [desk.width - edgeX, desk.height - edgeY];
   const icons = desk.icons ?? [];
   const places: (Place | null)[] = tiles.map(() => null);
 
@@ -93,11 +108,11 @@ export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[]
     );
   }
 
-  /** A tile of several cells also covers what the grid put between them: its
-   * sides are in line with those of its neighbours. */
+  /** A tile of several cells also covers the gaps between them: its sides are
+   * in line with those of its neighbours. */
   function extent(size: Size): [number, number] {
     const [across, down] = CELLS[size];
-    return [CELL + (across - 1) * stepX, CELL + (down - 1) * stepY];
+    return [wide + (across - 1) * stepX, high + (down - 1) * stepY];
   }
 
   /** Whole cells for this size: the nearest to the wish, else the first ones
@@ -108,8 +123,8 @@ export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[]
     let best: Spot | null = null;
     for (let row = 0; row + down <= rows; row++) {
       for (let column = 0; column + across <= columns; column++) {
-        // The steps are not whole: the last cells still end at the edge.
-        const spot = { x: Math.min(column * stepX, desk.width - w), y: Math.min(row * stepY, desk.height - h), w, h };
+        // The steps are not whole: the last cells still end at the margin.
+        const spot = { x: Math.min(edgeX + column * stepX, right - w), y: Math.min(edgeY + row * stepY, bottom - h), w, h };
         if (!isFree(spot.x, spot.y, w, h)) continue;
         let far: number;
         if (x === undefined || y === undefined) {
@@ -131,10 +146,12 @@ export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[]
     const [firstLeft, firstTop, width, height] = icons[0];
     const [across, down] = [Math.max(FINEST, width), Math.max(FINEST, height)];
     const [w, h] = room(size);
-    const wish = { x: x ?? desk.width, y: y ?? 0 };
+    const wish = { x: x ?? right, y: y ?? edgeY };
     let best: Spot | null = null;
-    for (let cy = firstTop - Math.floor(firstTop / down) * down; cy + h <= desk.height; cy += down) {
-      for (let cx = firstLeft - Math.floor(firstLeft / across) * across; cx + w <= desk.width; cx += across) {
+    for (let cy = firstTop - Math.floor(firstTop / down) * down; cy + h <= bottom; cy += down) {
+      if (cy < edgeY) continue;
+      for (let cx = firstLeft - Math.floor(firstLeft / across) * across; cx + w <= right; cx += across) {
+        if (cx < edgeX) continue;
         const far = Math.hypot(cx - wish.x, cy - wish.y);
         if ((!best || far < best.far) && isFree(cx, cy, w, h)) best = { x: cx, y: cy, w, h, far };
       }
@@ -149,8 +166,8 @@ export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[]
     const tile = tiles[index];
     if (desk.free && tile.x !== undefined && tile.y !== undefined) {
       const [w, h] = room(tile.size);
-      const within = (at: number, most: number) => Math.min(Math.max(at, 0), Math.max(most, 0));
-      places[index] = { size: tile.size, x: within(tile.x, desk.width - w), y: within(tile.y, desk.height - h), w, h };
+      const within = (at: number, least: number, most: number) => Math.min(Math.max(at, least), Math.max(most, least));
+      places[index] = { size: tile.size, x: within(tile.x, edgeX, right - w), y: within(tile.y, edgeY, bottom - h), w, h };
       continue;
     }
     const smaller = SIZES[tile.kind].filter((size) => area(size) < area(tile.size)).sort((a, b) => area(b) - area(a));

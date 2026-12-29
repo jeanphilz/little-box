@@ -1115,7 +1115,7 @@ html:has(body.desk) {
 /* On the medium tile the cover melts into its own blur (launcher/art.ts). */
 [data-size="medium"] .cover {
   width: 158px;
-  height: 158px;
+  height: 100%;
   mask-image: linear-gradient(90deg, #000 62%, transparent);
 }
 
@@ -1215,7 +1215,7 @@ html:has(body.desk) {
 }
 
 /* Lyrics: the line sung now and the next one, alone on the cover. With the
-   pointer they go up, and the title, the artist and the controls come below. */
+   pointer they go up, and the button that brings the controls back comes below. */
 .song .media-lyrics {
   position: relative;
   height: 100px;
@@ -1272,9 +1272,8 @@ html:has(body.desk) {
   translate: 0 calc(var(--foot) - 8px - var(--about));
 }
 
-/* Beside the cover there is only room for the line sung now. */
 [data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) {
-  --lines: 40px;
+  --lines: 92px;
 }
 
 .song .lyric {
@@ -1355,12 +1354,7 @@ html:has(body.desk) {
 [data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) .lyric[aria-current] {
   /* Not under the icon of the player. */
   padding-inline-end: 36px;
-  font-size: 14px;
   -webkit-line-clamp: 2;
-}
-
-[data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) .lyric[aria-current] + .lyric {
-  display: none;
 }
 
 .song .media-lyrics.is-message {
@@ -1675,6 +1669,11 @@ html:has(body.desk) {
 .is-top-left {
   top: 0;
   left: 0;
+}
+
+.is-top-center {
+  top: 0;
+  left: calc(50% - 24px);
 }
 
 .is-top-right {

@@ -1043,8 +1043,7 @@ input[type="file"] {
   height: 32px;
 }
 
-.demo-pill,
-.demo-player {
+.demo-pill {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -1069,31 +1068,6 @@ input[type="file"] {
 .demo-pill.is-in {
   filter: none;
   opacity: 1;
-}
-
-.demo-player {
-  position: relative;
-  width: 200px;
-  box-sizing: border-box;
-  overflow: hidden;
-  background: linear-gradient(100deg, #7a2f4e, #c4633f);
-}
-
-.demo-player > span:nth-child(2) {
-  flex: 1;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-}
-
-.demo-player > .demo-passed {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 0;
-  height: 3px;
-  background: #ffffff;
-  transition: width 900ms linear;
 }
 
 .update-page {
