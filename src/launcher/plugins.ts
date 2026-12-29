@@ -21,6 +21,8 @@ export type Action =
   | { do: "address"; address: string }
   | { do: "link"; keyword: string; query: string }
   | { do: "session"; id: string; confirm: boolean }
+  /** Colour picker. */
+  | { do: "pick" }
   | { do: "page"; page: string }
   | { do: "module"; module: string }
   /** To what plays: a command of `media_command`. */
@@ -34,7 +36,9 @@ export type Action =
   | { do: "open"; path: string }
   | { do: "window"; id: number }
   | { do: "clip"; id: number }
-  | { do: "snippet"; id: number };
+  | { do: "snippet"; id: number }
+  /** Only says something. */
+  | { do: "none" };
 
 export interface Suggestion {
   /** The same thing keeps the same key from one search to the next. */
@@ -43,10 +47,14 @@ export interface Suggestion {
   icon: ColorIconName;
   /** Sign shown instead of the icon. */
   sign?: string;
-  /** Prefix key shown as a badge in the help list. */
-  prefix?: string;
   /** Colour shown instead of the icon. */
   swatch?: string;
+  /** Sign typed first to search only there, shown at the end of the row. */
+  prefix?: string;
+  /** Copied image shown instead of the icon. */
+  clip?: number;
+  /** Rows of the same program are shown together. */
+  group?: string;
   /** Application whose own icon is shown. */
   app?: string;
   title: string;
@@ -89,6 +97,8 @@ export interface Context {
   config: Config;
   language: string;
   os: string;
+  /** Modules turned off from the administration. */
+  hidden?: string[];
   /** Radios of the computer; `null`: it cannot switch this one. */
   radios?: Record<Radio, boolean | null>;
 }
@@ -143,6 +153,7 @@ const PAGES: { page: ColorIconName; title: Key; toggle?: (config: Config) => boo
   { page: "disk", title: "disk.title" },
   { page: "memory", title: "memory.title" },
   { page: "hotcoffee", title: "hotcoffee.title", toggle: (config) => config.hotCoffee.enabled },
+  { page: "colorpicker", title: "colorpicker.title" },
   { page: "general", title: "general.title" },
 ];
 
@@ -176,7 +187,26 @@ const SITES = /^(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|ai|co|eu|info|me|tv|e
 
 type Answer = (query: string, context: Context) => Omit<Suggestion, "plugin">[];
 
+/** Recycle Bin or Trash: a folder without a path. */
+export const trashFolder = (os: string) => (os === "windows" ? "shell:RecycleBinFolder" : "trash:///");
+
 const ANSWERS: Partial<Record<PluginId, Answer>> = {
+  files(query, { os }) {
+    const title = t("folder.trash");
+    const score = match(query, title, "corbeille trash recycle bin poubelle papelera lixeira deleted supprimes");
+    if (score === undefined) return [];
+    return [{ key: "trash", icon: "trash", title, detail: t("folder.trashAbout"), score: score + 200, action: { do: "open", path: trashFolder(os) } }];
+  },
+
+  // Its items come from Rust; here, the way to all of them.
+  clipboard(query, { config }) {
+    if (!query || !config.clipboard.enabled) return [];
+    const title = t("plugin.clipboard");
+    const score = match(query, title, "clipboard history copy paste presse papiers historique copier coller copies portapapeles transferencia الحافظة");
+    if (score === undefined) return [];
+    return [{ key: "clips", icon: "clipboard", title, detail: t("plugin.clipboard.about"), score: score + 40, action: { do: "fill", text: "," } }];
+  },
+
   units(query, { language }) {
     const { chosen, results } = convert(query);
     return results.map(({ value, unit }, index) => ({
@@ -351,10 +381,11 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
     });
   },
 
-  modules(query, { config }) {
+  modules(query, { config, hidden }) {
     return PAGES.flatMap(({ page, title, toggle }) => {
+      if (hidden?.includes(page)) return [];
       const name = t(title);
-      const score = match(query, name, `little-box ${page}`);
+      const score = match(query, name, `little-box ${page}${page === "colorpicker" ? ` ${t("colorpicker.pick")} color pipette` : ""}`);
       if (score === undefined) return [];
       const rows: Omit<Suggestion, "plugin">[] = [
         { key: `page:${page}`, icon: page, title: name, detail: t("modules.open"), score, action: { do: "page", page } },
@@ -369,6 +400,9 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
           score: score + 20,
           action: { do: "module", module: page },
         });
+      }
+      if (page === "colorpicker") {
+        rows.push({ key: "pick", icon: page, title: t("colorpicker.pick"), detail: "little-box", score: score + 20, action: { do: "pick" } });
       }
       return rows;
     });
@@ -399,6 +433,39 @@ export function parse(query: string, { config, os }: Context): { scope: Scope; t
 
 /** Plugins asked in Rust; the other scopes need no search there. */
 export const NATIVE: readonly Scope[] = [null, "files", "windows", "calculator", "clipboard", "snippets"];
+
+/** Windows of one program: one row, or two when there are only two. */
+const WINDOW_GROUPS = 4;
+
+/** Brings the rows of a same program together, where the best of them is: its
+ * windows, then the way to the other ones, then the application itself. */
+export function together(rows: Suggestion[]) {
+  const done = new Set<string>();
+  let programs = 0;
+  return rows.flatMap((row) => {
+    if (!row.group) return [row];
+    if (done.has(row.group)) return [];
+    done.add(row.group);
+    const all = rows.filter(({ group }) => group === row.group);
+    const apps = all.filter(({ plugin }) => plugin !== "windows");
+    const windows = all.filter(({ plugin }) => plugin === "windows");
+    if (!windows.length) return apps;
+    if (++programs > WINDOW_GROUPS) return apps;
+    if (windows.length < 3) return [...windows, ...apps];
+    const [first] = windows;
+    const program = first.detail.replace(/\.exe$/i, "");
+    const others: Suggestion = {
+      key: `windows:${row.group}`,
+      plugin: "windows",
+      icon: "window",
+      title: t("launcher.otherWindows", String(windows.length - 1)),
+      detail: apps[0]?.title ?? program,
+      score: first.score,
+      action: { do: "fill", text: `<${program}` },
+    };
+    return [first, others, ...apps];
+  });
+}
 
 /** Answers of the plugins of this page, in no order. */
 export function suggest(scope: Scope, text: string, context: Context): Suggestion[] {

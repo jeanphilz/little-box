@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { installIcons } from "./icons";
 import { initAccents } from "./modules/accents";
+import { initArrange, isHidden } from "./modules/arrange";
 import { initCustomKeys } from "./modules/custom-keys";
 import { initDemos, syncDemos } from "./modules/demos";
 import { initDashboard } from "./modules/dashboard";
@@ -23,9 +24,10 @@ import { initRemap } from "./modules/remap";
 // import { initSounds } from "./modules/sounds";
 import { initLauncherPlugins } from "./modules/launcher-plugins";
 import { initSnippets } from "./modules/snippets";
+import { initColorPicker } from "./modules/color-picker";
 import { initClipboard, initLauncher } from "./modules/tools";
 import { initTour } from "./modules/tour";
-import { initWidgets } from "./modules/widgets";
+import { initWidgets, openWidget } from "./modules/widgets";
 import { spring } from "./motion";
 import { clearPageError, element, load, renderers, showError } from "./state";
 import { installTitleBar } from "./titlebar";
@@ -116,17 +118,30 @@ initLauncherPlugins();
 pages.disk = initDisk();
 pages.memory = initMemory();
 initHotCoffee();
+pages.colorpicker = initColorPicker();
 initDemos();
 initStatus();
 initTour(termsSettled);
+const arranged = initArrange(() => {
+  if (isHidden(current)) open("");
+  else followMenu(true);
+});
 listen("config-changed", load);
 
 /** Page asked by the launcher, at opening or later. */
 function openPage(page: string) {
-  if (buttons.some((button) => button.dataset.module === page)) open(page);
+  // A tile opens what it shows, on the page of the widgets.
+  const [spot, kind] = ({ widgetsnote: ["widgets-note", "notes"], widgetsphotos: ["widgets-photos-pick", "photos"] } as const)[page] ?? [];
+  if (spot && kind && !isHidden("widgets")) {
+    open("widgets");
+    openWidget(kind);
+    return element(spot).focus();
+  }
+  if (!isHidden(page) && buttons.some((button) => button.dataset.module === page)) open(page);
 }
 listen<string>("open-page", ({ payload }) => openPage(payload));
 load()
+  .then(() => arranged)
   .then(() => openPage(new URLSearchParams(location.search).get("page") ?? ""))
   .catch((error) => {
     element("shell").classList.remove("is-held");

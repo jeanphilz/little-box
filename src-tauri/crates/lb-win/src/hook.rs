@@ -854,7 +854,7 @@ fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         let found = c
             .shortcuts
             .key(key_id(data), pressed, data.time, || held_modifiers(altgr));
-        if matches!(found, Match::Trigger(_)) {
+        if matches!(found, Match::Trigger(_) | Match::Tap(_)) {
             c.withdraw_offer();
             let out = c.machine.cancel();
             queue(c, out.effects);
@@ -862,9 +862,13 @@ fn handle_shortcut(data: &KBDLLHOOKSTRUCT, message: u32) -> bool {
         (found, c.shortcut_window)
     });
     match found {
-        Some((Match::Trigger(action), window)) => {
+        Some((found @ (Match::Trigger(action) | Match::Tap(action)), window)) => {
             // The context is released: the neutral key goes back through our hook.
-            inject::mask();
+            if matches!(found, Match::Tap(_)) {
+                inject::release_win(data.vkCode);
+            } else {
+                inject::mask();
+            }
             unsafe {
                 let _ = PostMessageW(
                     Some(HWND(window as *mut c_void)),

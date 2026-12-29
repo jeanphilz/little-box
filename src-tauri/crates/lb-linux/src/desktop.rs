@@ -112,6 +112,7 @@ fn bmp_to_png(bytes: &[u8]) -> Option<Vec<u8>> {
 pub enum Shortcut {
     Clipboard = 0,
     Launcher = 1,
+    Color = 2,
 }
 
 #[derive(Debug)]
@@ -158,6 +159,7 @@ enum Owned {
 pub struct DesktopSettings {
     pub clipboard: Option<Vec<u32>>,
     pub launcher: Option<Vec<u32>>,
+    pub color: Option<Vec<u32>>,
     /// Also keep copied images.
     pub images: bool,
 }
@@ -295,6 +297,7 @@ impl Desktop {
         for (shortcut, ids) in [
             (Shortcut::Clipboard, &settings.clipboard),
             (Shortcut::Launcher, &settings.launcher),
+            (Shortcut::Color, &settings.color),
         ] {
             let Some(ids) = ids else { continue };
             let parsed = Combo::parse(ids)

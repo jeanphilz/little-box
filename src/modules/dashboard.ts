@@ -79,6 +79,10 @@ const cards: Record<string, Card> = {
     title: "memory.title",
     detail: () => t("dashboard.onDemand"),
   },
+  colorpicker: {
+    title: "colorpicker.title",
+    detail: () => (state.config.colorPicker.enabled ? shortcut(state.config.colorPicker.hotkey) : t("dashboard.onDemand")),
+  },
   hotcoffee: {
     title: "hotcoffee.title",
     toggle: () => state.config.hotCoffee,

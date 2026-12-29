@@ -1,5 +1,5 @@
-// "Widgets" module: which tiles stand on the desktop, on which side of which
-// screen, the city of the weather, and the purchase of those that the ready-made versions sell. Their sizes and
+// "Widgets" module: which tiles stand on the desktop, on which screen,
+// the city of the weather, and the purchase of those that the ready-made versions sell. Their sizes and
 // their order are chosen on the desktop itself.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -7,13 +7,20 @@ import { listen } from "@tauri-apps/api/event";
 
 import { joinColon, t } from "../i18n";
 import { iconElement } from "../icons";
-import { element, renderers, save, state, type Config } from "../state";
-import { KINDS, room, SIZES, type Kind } from "../widgets/layout";
+import { element, renderers, save, state, type Capsule, type Config } from "../state";
+import { KINDS, room, SIZES, type Kind, type Size } from "../widgets/layout";
 import { sample } from "../widgets/samples";
+import { cityOf, ZONES } from "../widgets/extras";
+import { battery } from "../capsule/icons";
+import type { Chosen, Face } from "../widgets/face";
+import { isHidden } from "./arrange";
 import { createFace } from "../widgets/tiles";
+import { drawBeams, drawPrice, goldWindow } from "./premium";
 
 type Place = NonNullable<Config["widgets"]["place"]>;
 interface Offer {
+  /** The capsule is sold too. */
+  capsule: boolean;
   /** Sold, bought or not. */
   premium: Kind[];
   owned: boolean;
@@ -40,15 +47,23 @@ interface Screens {
 }
 
 /** Until it is known, nothing is refused. */
-let offer: Offer = { premium: [], owned: false, price: null };
+let offer: Offer = { premium: [], capsule: false, owned: false, price: null };
 const locked = (kind: Kind) => !offer.owned && offer.premium.includes(kind);
 /** At least one can be used. */
 export const widgetsAllowed = () => !KINDS.every(locked);
+const isCapsuleLocked = () => !offer.owned && offer.capsule;
+/** Asks for the purchase: the small player goes with the music. */
+export const isPaid = (name: string) => (name === "capsule" ? isCapsuleLocked() : name === "player" && locked("music"));
+
+/** The page of one widget, or of the capsule. */
+type Page = Kind | "capsule";
+let turnTo: (page: Page | null) => void = () => {};
+/** Opens the page of this widget, asked for from the desktop. */
+export const openWidget = (page: Page) => turnTo(page);
 
 export function initWidgets() {
   const enabled = element<HTMLInputElement>("widgets-enabled");
   const list = element("widgets-list");
-  const sides = document.querySelectorAll<HTMLButtonElement>("[data-widgets-side]");
   const form = element<HTMLFormElement>("widgets-city-form");
   const query = element<HTMLInputElement>("widgets-city");
   const found = element("widgets-cities");
@@ -58,8 +73,16 @@ export function initWidgets() {
   const shop = element("widgets-shop");
   const buy = element<HTMLButtonElement>("widgets-buy");
   const thanks = element("widgets-owned");
-  const refused = element("widgets-shop-status");
+  const refusals = [element("widgets-shop-status"), element("gold-status")];
+  const reward = goldWindow(purchase);
+  let lit = false;
+  let buying = false;
   const nothing = element("widgets-nothing");
+  const note = element<HTMLTextAreaElement>("widgets-note");
+  const folder = element("widgets-photos-folder");
+  const forgetFolder = element<HTMLButtonElement>("widgets-photos-forget");
+  const zoneList = element("widgets-zones");
+  const zone = element<HTMLSelectElement>("widgets-zone");
   const restart = element("widgets-restart");
   const unsupported = element("widgets-unsupported");
   const full = element("widgets-full");
@@ -71,26 +94,17 @@ export function initWidgets() {
   const widgets = () => state.config.widgets;
   const has = (kind: Kind) => widgets().tiles.some((tile) => tile.kind === kind);
 
-  // Each choice is the tile itself, in small.
-  const choices = KINDS.map((kind) => {
-    const size = SIZES[kind][0];
-    const choice = document.createElement("label");
-    choice.className = "widget-choice";
-    const toggle = document.createElement("input");
-    toggle.type = "checkbox";
-    toggle.addEventListener("change", async () => {
-      if (locked(kind)) {
-        toggle.checked = false;
-        await purchase();
-        if (locked(kind)) return;
-        toggle.checked = true;
-      }
-      const others = widgets().tiles.filter((tile) => tile.kind !== kind);
-      widgets().tiles = toggle.checked ? [...others, { kind, size }] : others;
-      save();
-    });
+  function chosenFor(): Chosen {
+    return {
+      city: widgets().place?.name ?? t("widgets.city"),
+      note: widgets().note || t("widgets.noteSample"),
+      zones: widgets().zones,
+    };
+  }
+
+  function picturing(kind: Kind, size: Size) {
     const desk = document.createElement("div");
-    desk.className = "desk";
+    desk.className = state.platform?.os === "linux" ? "desk is-plain" : "desk";
     desk.inert = true;
     const tile = document.createElement("div");
     tile.className = "tile";
@@ -100,17 +114,246 @@ export function initWidgets() {
     tile.style.width = `${width}px`;
     tile.style.height = `${height}px`;
     desk.append(tile);
-    const premium = document.createElement("span");
-    premium.className = "premium";
-    const mark = document.createElement("span");
+    return { desk, tile };
+  }
+
+  /** What every card has: its button opens the page, its mark is a switch. */
+  function card(page: Page) {
+    const choice = document.createElement("div");
+    choice.className = "widget-choice";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "widget-open";
+    open.addEventListener("click", () => turn(page));
+    const mark = document.createElement("label");
     mark.className = "mark";
     mark.append(iconElement("check"));
     const name = document.createElement("span");
-    choice.append(toggle, desk, premium, mark, name);
+    choice.append(open, mark);
+    return { choice, open, mark, name };
+  }
+
+  // Each choice is the tile itself, in small.
+  const choices = KINDS.map((kind) => {
+    const size = SIZES[kind][0];
+    const { choice, open, name, mark } = card(kind);
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.addEventListener("change", async () => {
+      const wanted = toggle.checked;
+      toggle.checked = has(kind);
+      await put(kind, wanted);
+    });
+    const { desk, tile } = picturing(kind, size);
+    const premium = document.createElement("span");
+    premium.className = "premium";
+    mark.prepend(toggle);
+    open.append(desk, name);
+    choice.append(premium);
     list.append(choice);
-    const city = () => widgets().place?.name ?? t("widgets.city");
-    return { kind, size, choice, premium, name, toggle, face: createFace(kind, tile, city, sample) };
+    return { kind, size, choice, premium, name, mark, toggle, face: createFace(kind, tile, chosenFor, sample) };
   });
+
+  /** On the desktop, or off it. The first one also turns the widgets on. */
+  async function put(kind: Kind, wanted: boolean) {
+    if (wanted && locked(kind)) {
+      await showOffer(kind);
+      if (locked(kind)) return draw();
+    }
+    const others = widgets().tiles.filter((tile) => tile.kind !== kind);
+    if (wanted && !widgets().tiles.length) widgets().enabled = true;
+    widgets().tiles = wanted ? [...others, { kind, size: size(kind) }] : others;
+    save();
+  }
+
+  // The capsule has its card among them.
+  const pill = card("capsule");
+  const pillToggle = document.createElement("input");
+  pillToggle.type = "checkbox";
+  pillToggle.addEventListener("change", () => putCapsule(pillToggle.checked));
+  pill.mark.prepend(pillToggle);
+  pill.open.append(pillPicture(), pill.name);
+  const pillPremium = document.createElement("span");
+  pillPremium.className = "premium";
+  pill.choice.append(pillPremium);
+  list.append(pill.choice);
+
+  async function putCapsule(wanted: boolean) {
+    if (wanted && isCapsuleLocked()) {
+      await showOffer();
+      if (isCapsuleLocked()) return draw();
+    }
+    widgets().capsule.enabled = wanted;
+    if (wanted) widgets().enabled = true;
+    save();
+  }
+
+  function pillPicture() {
+    const box = document.createElement("div");
+    box.className = "pill-picture";
+    box.innerHTML = `<div>${battery(64)}<b>64 %</b></div>`;
+    return box;
+  }
+
+  /* ---------- The page of one widget ---------- */
+
+  const gallery = element("widgets-gallery");
+  const sheet = element("widget-page");
+  const look = element("widget-look");
+  const switched = element<HTMLInputElement>("widget-shown");
+  const sizes = element("widget-sizes");
+  const player = element<HTMLInputElement>("widgets-player");
+  const chime = element<HTMLInputElement>("capsule-sound");
+  let page: Page | null = null;
+  /** Of the tile drawn on its page. */
+  let large: { kind: Kind; size: Size; face: Face } | null = null;
+  /** Sizes chosen before the widget is on the desktop. */
+  const planned = new Map<Kind, Size>();
+  const size = (kind: Kind) => widgets().tiles.find((tile) => tile.kind === kind)?.size ?? planned.get(kind) ?? SIZES[kind][0];
+
+  function turn(next: Page | null) {
+    const from = page;
+    page = next;
+    gallery.hidden = page !== null;
+    sheet.hidden = page === null;
+    drawPage();
+    if (page) element("widget-back").focus({ preventScroll: true });
+    else if (from) (from === "capsule" ? pill : choices.find(({ kind }) => kind === from))?.choice.querySelector("button")?.focus();
+    if (page) element("content").scrollTop = 0;
+  }
+  turnTo = turn;
+  element("widget-back").addEventListener("click", () => turn(null));
+  sheet.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") turn(null);
+  });
+  switched.addEventListener("change", () => {
+    const wanted = switched.checked;
+    if (page === "capsule") putCapsule(wanted);
+    else if (page) {
+      if (wanted && !locked(page)) widgets().enabled = true;
+      put(page, wanted);
+    }
+  });
+  player.addEventListener("change", async () => {
+    if (player.checked && locked("music")) {
+      await showOffer("music");
+      if (locked("music")) return draw();
+    }
+    widgets().player.enabled = player.checked;
+    if (player.checked) widgets().enabled = true;
+    save();
+  });
+  chime.addEventListener("change", () => {
+    widgets().capsule.sound = chime.checked;
+    save();
+  });
+
+  /** Buttons of which one is chosen. */
+  function options<T>(holder: HTMLElement, all: [T, string][], now: T, choose: (value: T) => void) {
+    holder.replaceChildren(
+      ...all.map(([value, label]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = value === now ? "lb-btn lb-btn-solid" : "lb-btn";
+        button.setAttribute("aria-pressed", String(value === now));
+        button.textContent = label;
+        button.addEventListener("click", () => {
+          const at = [...holder.children].indexOf(button);
+          choose(value);
+          (holder.children[at] as HTMLElement).focus();
+        });
+        return button;
+      }),
+    );
+  }
+
+  function resize(kind: Kind, next: Size) {
+    planned.set(kind, next);
+    const tile = widgets().tiles.find((tile) => tile.kind === kind);
+    if (tile) tile.size = next;
+    save();
+    drawPage();
+  }
+
+  function drawPage() {
+    // Switched off by the service while its page was open.
+    if (page === "capsule" && isHidden("capsule")) return turn(null);
+    if (!page) {
+      large?.face.pause?.();
+      large = null;
+      look.replaceChildren();
+      return;
+    }
+    const isCapsule = page === "capsule";
+    element("widget-name").textContent = t(isCapsule ? "capsule.title" : `widgets.${page as Kind}`);
+    element("widget-about").textContent = t(isCapsule ? "capsule.about" : page === "usage" ? "widgets.usageHint" : "widgets.moveHint");
+    switched.checked = widgets().enabled && (isCapsule ? widgets().capsule.enabled && !isCapsuleLocked() : has(page as Kind) && !locked(page as Kind));
+    for (const [kind, panel] of [["notes", "note"], ["photos", "photos"], ["world", "zones"], ["weather", "weather"], ["music", "player"], ["capsule", "capsule"], ["capsule", "tells"]]) {
+      element(`widgets-${panel}-panel`).hidden = page !== kind;
+    }
+    if (isHidden("player")) element("widgets-player-panel").hidden = true;
+    player.checked = widgets().player.enabled && !locked("music");
+    if (page === "capsule") {
+      element("widget-size-panel").hidden = true;
+      large = null;
+      look.replaceChildren(pillPicture());
+      return drawCapsule();
+    }
+    const kind = page;
+    element("widget-size-panel").hidden = SIZES[kind].length < 2;
+    const inOrder = (["small", "medium", "large"] as const).filter((one) => SIZES[kind].includes(one));
+    options(sizes, inOrder.map((one) => [one, t(`widgets.${one}`)] as [Size, string]), size(kind), (next) => resize(kind, next));
+    if (large?.kind !== kind || large.size !== size(kind)) {
+      large?.face.pause?.();
+      const { desk, tile } = picturing(kind, size(kind));
+      look.replaceChildren(desk);
+      large = { kind, size: size(kind), face: createFace(kind, tile, chosenFor, sample) };
+    }
+    large.face.draw(large.size);
+    large.face.refresh();
+  }
+
+  function drawCapsule() {
+    const { capsule } = widgets();
+    const change = <K extends keyof Capsule>(key: K) => (value: Capsule[K]) => {
+      capsule[key] = value;
+      save();
+      drawPage();
+    };
+    const corners = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+    options(element("capsule-corners"), corners.map((corner) => [corner, ""]), capsule.corner, change("corner"));
+    corners.forEach((corner, at) => {
+      const button = element("capsule-corners").children[at] as HTMLElement;
+      button.className = `corner-point is-${corner}`;
+      button.title = t(`capsule.${corner}`);
+      button.setAttribute("aria-label", button.title);
+    });
+    options(element("capsule-level"), [[true, t("capsule.front")], [false, t("capsule.behind")]], capsule.front, change("front"));
+    options(element("capsule-when"), [[false, t("capsule.events")], [true, t("capsule.always")]], capsule.stays, change("stays"));
+    chime.checked = capsule.sound;
+    const told = ["charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
+    const holder = element("capsule-tells");
+    if (!holder.childElementCount) {
+      for (const name of told) {
+        const label = document.createElement("label");
+        label.className = "check";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.addEventListener("change", () => {
+          const others = widgets().capsule.without.filter((other) => other !== name);
+          widgets().capsule.without = box.checked ? others : [...others, name];
+          save();
+        });
+        label.append(box, document.createElement("span"));
+        holder.append(label);
+      }
+    }
+    told.forEach((name, at) => {
+      const label = holder.children[at];
+      label.querySelector("input")!.checked = !capsule.without.includes(name);
+      label.querySelector("span")!.textContent = t(`capsule.act.${name}`);
+    });
+  }
 
   /** Drawn only while they are on screen. */
   let shown = false;
@@ -178,27 +421,104 @@ export function initWidgets() {
 
   function draw() {
     drawScreens();
-    nothing.hidden = !widgets().enabled || !widgetsAllowed() || widgets().tiles.some(({ kind }) => !locked(kind));
+    nothing.hidden = !widgets().enabled || !widgetsAllowed() || widgets().capsule.enabled || widgets().player.enabled || widgets().tiles.some(({ kind }) => !locked(kind));
     enabled.checked = widgets().enabled && widgetsAllowed();
     enabled.disabled = !widgetsAllowed();
-    for (const { kind, choice, premium, name, toggle } of choices) {
+    for (const { kind, choice, premium, name, mark, toggle } of choices) {
       choice.classList.toggle("is-locked", locked(kind));
       premium.hidden = !offer.premium.includes(kind);
       premium.replaceChildren(...(locked(kind) ? [iconElement("lock")] : []), t("widgets.premium"));
       name.textContent = t(`widgets.${kind}`);
       toggle.checked = has(kind) && !locked(kind);
+      mark.title = t("widgets.shown");
+      toggle.setAttribute("aria-label", `${name.textContent} · ${mark.title}`);
     }
-    for (const side of sides) {
-      const active = side.dataset.widgetsSide === widgets().side;
-      side.setAttribute("aria-pressed", String(active));
-    }
+    pill.choice.hidden = isHidden("capsule");
+    pill.name.textContent = t("capsule.title");
+    pill.mark.title = t("widgets.shown");
+    pillToggle.setAttribute("aria-label", `${pill.name.textContent} · ${pill.mark.title}`);
+    pillToggle.checked = widgets().capsule.enabled && !isCapsuleLocked();
+    pill.choice.classList.toggle("is-locked", isCapsuleLocked());
+    pillPremium.hidden = !offer.capsule;
+    pillPremium.replaceChildren(...(isCapsuleLocked() ? [iconElement("lock")] : []), t("widgets.premium"));
+    drawContents();
     const { place } = widgets();
     chosen.textContent = place ? joinColon(t("widgets.city"), [place.name, place.region].filter(Boolean).join(", ")) : t("widgets.noPlace");
     forget.hidden = !place;
-    shop.hidden = offer.owned || !offer.premium.length;
+    shop.hidden = offer.owned || !(offer.premium.length || offer.capsule);
     thanks.hidden = !offer.owned;
-    buy.textContent = offer.price ? t("widgets.buyFor", offer.price) : t("widgets.buy");
+    drawPrice(buy, offer.price);
+    if (!shop.hidden && !lit) {
+      lit = true;
+      drawBeams(element<HTMLCanvasElement>("shop-beams"));
+    }
   }
+
+  /** What some of the widgets show, once they are chosen. */
+  function drawContents() {
+    drawPage();
+    // Not under the hand of who writes.
+    if (document.activeElement !== note) note.value = widgets().note;
+    folder.textContent = widgets().photos;
+    folder.hidden = forgetFolder.hidden = !widgets().photos;
+    const chosen = widgets().zones.length ? widgets().zones : ZONES;
+    zoneList.replaceChildren(
+      ...chosen.map((name) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "lb-btn";
+        button.append(cityOf(name), iconElement("close"));
+        button.title = t("widgets.remove", cityOf(name));
+        button.setAttribute("aria-label", button.title);
+        // Without any, the big cities would be back.
+        button.disabled = chosen.length === 1;
+        button.addEventListener("click", () => zones(chosen.filter((other) => other !== name)));
+        return button;
+      }),
+    );
+    zone.disabled = chosen.length > 3;
+    if (!zone.options.length) {
+      const names = Intl.supportedValuesOf("timeZone").filter((name) => name.includes("/") && !name.startsWith("Etc/"));
+      const known = names.map((name) => ({ name, city: cityOf(name) })).sort((a, b) => a.city.localeCompare(b.city));
+      zone.add(new Option("", ""));
+      for (const { name, city } of known) zone.add(new Option(`${city} (${name.split("/")[0]})`, name));
+    }
+    zone.options[0].text = t("widgets.zonesAdd");
+    zone.value = "";
+  }
+
+  function zones(next: string[]) {
+    widgets().zones = next;
+    save();
+  }
+  zone.addEventListener("change", () => {
+    const chosen = widgets().zones.length ? widgets().zones : ZONES;
+    if (zone.value && !chosen.includes(zone.value)) zones([...chosen, zone.value]);
+  });
+
+  let writing: ReturnType<typeof setTimeout> | undefined;
+  const keep = () => {
+    clearTimeout(writing);
+    if (widgets().note === note.value) return;
+    widgets().note = note.value;
+    save();
+  };
+  note.addEventListener("input", () => {
+    clearTimeout(writing);
+    writing = setTimeout(keep, 600);
+  });
+  note.addEventListener("change", keep);
+
+  element("widgets-photos-pick").addEventListener("click", async () => {
+    const path = await invoke<string | null>("disk_pick");
+    if (!path) return;
+    widgets().photos = path;
+    save();
+  });
+  forgetFolder.addEventListener("click", () => {
+    widgets().photos = "";
+    save();
+  });
 
   async function readOffer() {
     offer = await invoke<Offer>("widgets_offer").catch(() => offer);
@@ -209,13 +529,6 @@ export function initWidgets() {
     widgets().enabled = enabled.checked;
     save();
   });
-  for (const side of sides) {
-    side.addEventListener("click", () => {
-      widgets().side = side.dataset.widgetsSide as "left" | "right";
-      widgets().tiles = widgets().tiles.map(({ kind, size }) => ({ kind, size }));
-      save();
-    });
-  }
 
   restart.querySelector("button")?.addEventListener("click", () => invoke("widgets_restart"));
 
@@ -254,20 +567,32 @@ export function initWidgets() {
     }
   });
 
+  /** What is sold, the one that was asked for in the middle of the hand. */
+  function showOffer(wanted?: Kind) {
+    for (const refused of refusals) refused.hidden = true;
+    const sold = KINDS.filter((kind) => locked(kind) && kind !== wanted);
+    if (wanted) sold.splice(Math.min(2, Math.ceil(sold.length / 2)), 0, wanted);
+    return reward.open(sold, offer.price);
+  }
+
+  /** Whether the widgets can be used now. */
   async function purchase() {
-    if (buy.disabled) return;
-    buy.disabled = true;
-    refused.hidden = true;
+    if (buying) return false;
+    buying = true;
+    for (const refused of refusals) refused.hidden = true;
     try {
       await invoke("widgets_buy");
       await readOffer();
     } catch {
-      refused.textContent = t("widgets.buyFailed");
-      refused.hidden = false;
+      for (const refused of refusals) {
+        refused.textContent = t("widgets.buyFailed");
+        refused.hidden = false;
+      }
     }
-    buy.disabled = false;
+    buying = false;
+    return offer.owned;
   }
-  buy.addEventListener("click", purchase);
+  buy.addEventListener("click", () => showOffer());
   // The administration has changed what is sold.
   listen("status-changed", readOffer);
   // A screen was plugged in, or unplugged.
@@ -288,6 +613,7 @@ export function initWidgets() {
     },
     hide() {
       shown = false;
+      turn(null);
       clearInterval(ticking);
     },
   };

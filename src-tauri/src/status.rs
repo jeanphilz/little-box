@@ -111,6 +111,12 @@ struct Store {
     /// What the ready-made versions sell, as the service said last.
     #[serde(default)]
     premium: Vec<String>,
+    /// Modules turned off for everyone, as the service said last.
+    #[serde(default)]
+    hidden: Vec<String>,
+    /// Modules put together under "Others", as the service said last.
+    #[serde(default)]
+    other: Vec<String>,
 }
 
 /// Compares this run with the last one. Returns whether the window has to come
@@ -176,6 +182,15 @@ impl StatusState {
     pub fn premium(&self) -> Vec<String> {
         if active() {
             lock(&self.inner).premium.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Modules turned off from the administration, known from the last answer.
+    pub fn hidden(&self) -> Vec<String> {
+        if active() {
+            lock(&self.inner).hidden.clone()
         } else {
             Vec::new()
         }
@@ -342,6 +357,24 @@ pub fn status_view(app: AppHandle) -> StatusView {
     view_of(&app, &lock(&app.state::<StatusState>().inner))
 }
 
+/// How the administration arranges the modules.
+#[derive(Serialize)]
+pub struct ModulesView {
+    hidden: Vec<String>,
+    other: Vec<String>,
+}
+
+#[tauri::command]
+pub fn modules_view(app: AppHandle) -> ModulesView {
+    let state = app.state::<StatusState>();
+    let store = lock(&state.inner);
+    let known = |list: &Vec<String>| if active() { list.clone() } else { Vec::new() };
+    ModulesView {
+        hidden: known(&store.hidden),
+        other: known(&store.other),
+    }
+}
+
 /// The news were opened: they are not announced again.
 #[tauri::command]
 pub fn news_seen(app: AppHandle) {
@@ -437,6 +470,10 @@ struct RemoteStatus {
     beta: bool,
     #[serde(default)]
     premium: Vec<String>,
+    #[serde(default)]
+    hidden: Vec<String>,
+    #[serde(default)]
+    other: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -460,6 +497,14 @@ pub fn client() -> Result<reqwest::blocking::Client, reqwest::Error> {
         .timeout(Duration::from_secs(12))
         .user_agent(concat!("little-box/", env!("CARGO_PKG_VERSION")))
         .build()
+}
+
+/// Names of modules or products that the service sent: as many as there can be.
+fn names(sent: Vec<String>) -> Vec<String> {
+    sent.into_iter()
+        .filter(|name| name.len() <= 40)
+        .take(40)
+        .collect()
 }
 
 const MAX_NOTE_LINE_BYTES: usize = 600;
@@ -550,7 +595,7 @@ fn tick(app: &AppHandle, extras: bool) {
             .and_then(|response| response.error_for_status()?.json::<RemoteTerms>())
     });
 
-    let (required, changed, sold) = {
+    let (required, changed, sold, hidden) = {
         let state = app.state::<StatusState>();
         let mut store = lock(&state.inner);
         let before = store.clone();
@@ -571,12 +616,9 @@ fn tick(app: &AppHandle, extras: bool) {
                 store.features = clip_lines(remote.features);
                 store.fixes = clip_lines(remote.fixes);
                 store.beta = remote.beta;
-                store.premium = remote
-                    .premium
-                    .into_iter()
-                    .filter(|name| name.len() <= 40)
-                    .take(40)
-                    .collect();
+                store.premium = names(remote.premium);
+                store.hidden = names(remote.hidden);
+                store.other = names(remote.other);
                 store.offline_while_required = false;
             }
             Err(error) => {
@@ -593,8 +635,14 @@ fn tick(app: &AppHandle, extras: bool) {
         if changed {
             save(&state.path, &store);
         }
-        (blocks(&store), changed, store.premium != before.premium)
+        (
+            blocks(&store),
+            changed,
+            store.premium != before.premium,
+            store.hidden.clone(),
+        )
     };
+    gate::hide(app, hidden);
     gate::apply(app, active() && required);
     if sold {
         crate::widgets::configure(app);

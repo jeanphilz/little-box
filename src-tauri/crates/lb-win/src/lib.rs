@@ -19,10 +19,12 @@ mod hook;
 mod icons;
 mod inject;
 mod layout;
+mod links;
 mod media;
 mod memory;
 mod overlay;
 mod package;
+mod picker;
 mod pinned;
 mod popup;
 mod process;
@@ -34,27 +36,32 @@ mod volume;
 mod winsettings;
 
 pub use awake::Awake;
-pub use batteries::{batteries, battery_saver};
+pub use batteries::{batteries, battery_saver, computer_battery};
 pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
-    clipboard_text, cursor_area, open_target, paste_into, reveal, store_apps,
+    clipboard_text, cursor_area, open_target, paste_into, reveal, shortcut_target, store_apps,
 };
 pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, Place, drives, pick_folder, places, recycle, user_folders};
 pub use focus::dismiss_shell_panel;
-pub use foreground::{OpenWindow, RunningApp, is_fullscreen, open_windows, running_apps};
+pub use foreground::{
+    OpenWindow, RunningApp, is_fullscreen, is_maximized_at, open_windows, running_apps,
+};
+pub use foreground::{active_program, idle};
 pub use hook::{Engine, KeyReport, Listener, Options};
 pub use icons::icon_png;
 pub use layout::{Layout, key_chars, layouts};
+pub use links::{connected, links, links_access, set_link};
 pub use media::{media_command, media_cover, media_seek, now_playing};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, lower, memory_status, own_mark,
-    priority, processes, restore_priority, resume, running_services, suspend, system_folders,
-    wait_for_exit,
+    priority, processes, processor_time, restore_priority, resume, running_services, suspend,
+    system_folders, wait_for_exit,
 };
 pub use package::{is_packaged, set_startup, startup_enabled};
-pub use pinned::pin_to_desktop;
+pub use picker::pick_color;
+pub use pinned::{PinnedEvent, let_clicks_through, pin_to_desktop};
 pub use popup::animations_enabled;
 pub use process::is_running;
 pub use radios::{radios, set_radio};

@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
 
@@ -48,6 +49,19 @@ fn active_pid() -> Option<u32> {
     } else {
         active_pid_x11()
     }
+}
+
+/// Path of the program in front.
+pub fn active_program() -> Option<String> {
+    let link = fs::read_link(format!("/proc/{}/exe", active_pid()?)).ok()?;
+    let raw = link.to_string_lossy();
+    Some(raw.strip_suffix(" (deleted)").unwrap_or(&raw).into())
+}
+
+/// Since the last key or move of the mouse. Desktops do not agree on how to ask:
+/// someone is always there.
+pub fn idle() -> Duration {
+    Duration::ZERO
 }
 
 fn exe_name_of(pid: u32) -> Option<String> {
@@ -97,6 +111,28 @@ pub fn is_fullscreen() -> bool {
         }
         return false;
     }
+    ask_display(|display| active_has(display, &["_NET_WM_STATE_FULLSCREEN"]))
+}
+
+/// The window in front is maximized on the screen where this point is. Hyprland
+/// already answers for its own in `is_fullscreen`.
+pub fn is_maximized_at(x: i32, y: i32) -> bool {
+    if is_wayland() && hyprland::is_active() {
+        return false;
+    }
+    ask_display(|display| {
+        let maximized = active_has(
+            display,
+            &[
+                "_NET_WM_STATE_MAXIMIZED_VERT",
+                "_NET_WM_STATE_MAXIMIZED_HORZ",
+            ],
+        )?;
+        Some(maximized && active_contains(display, x, y))
+    })
+}
+
+fn ask_display(question: impl FnOnce(&Display) -> Option<bool>) -> bool {
     // Asked every other second by the widgets: the connection is kept.
     thread_local! {
         static DISPLAY: RefCell<Option<Display>> = const { RefCell::new(None) };
@@ -108,19 +144,41 @@ pub fn is_fullscreen() -> bool {
         let Some(display) = kept.as_ref() else {
             return false;
         };
-        let full = active_is_fullscreen(display);
-        if full.is_none() {
+        let answer = question(display);
+        if answer.is_none() {
             // The server is gone: another connection next time.
             *kept = None;
         }
-        full.unwrap_or(false)
+        answer.unwrap_or(false)
     })
 }
 
-/// `None` if the server does not answer.
-fn active_is_fullscreen(display: &Display) -> Option<bool> {
+/// This point of the desktop is under the active window.
+fn active_contains(display: &Display, x: i32, y: i32) -> bool {
+    let active = display.active_window();
+    let place = || {
+        let size = display.connection.get_geometry(active).ok()?.reply().ok()?;
+        let corner = display
+            .connection
+            .translate_coordinates(active, size.root, 0, 0)
+            .ok()?
+            .reply()
+            .ok()?;
+        let (left, top) = (i32::from(corner.dst_x), i32::from(corner.dst_y));
+        let (width, height) = (i32::from(size.width), i32::from(size.height));
+        Some((left..left + width).contains(&x) && (top..top + height).contains(&y))
+    };
+    place().unwrap_or(false)
+}
+
+/// Whether the active window has all these states. `None` if the server does not
+/// answer.
+fn active_has(display: &Display, names: &[&str]) -> Option<bool> {
     let state = display.atom("_NET_WM_STATE")?;
-    let fullscreen = display.atom("_NET_WM_STATE_FULLSCREEN")?;
+    let wanted = names
+        .iter()
+        .map(|name| display.atom(name))
+        .collect::<Option<Vec<_>>>()?;
     let active = display.active_window();
     if active == 0 {
         return Some(false);
@@ -132,9 +190,8 @@ fn active_is_fullscreen(display: &Display) -> Option<bool> {
         .ok()?
         .reply();
     Some(states.is_ok_and(|reply| {
-        reply
-            .value32()
-            .is_some_and(|mut atoms| atoms.any(|atom| atom == fullscreen))
+        let atoms: Vec<u32> = reply.value32().into_iter().flatten().collect();
+        wanted.iter().all(|atom| atoms.contains(atom))
     }))
 }
 

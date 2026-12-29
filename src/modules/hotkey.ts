@@ -7,12 +7,15 @@ import { element, renderers, save, showError, state } from "../state";
 
 const MODIFIERS = [0x1d, 0x11d, 0x2a, 0x36, 0x38, 0x138, 0x15b, 0x15c];
 const SHIFTS = [0x2a, 0x36];
+const WIN = [0x15b, 0x15c];
 const ESCAPE = 0x01;
 const ALTGR_CONTROL = 0x21d;
 
 export function hotkeyField(
   id: string,
-  tool: "clipboard" | "launcher",
+  tool: "clipboard" | "launcher" | "colorPicker",
+  /** The Windows key was pressed alone. */
+  alone?: () => void,
 ): { show(): void; hide(): void } {
   const button = element<HTMLButtonElement>(`${id}-hotkey`);
   const refused = element(`${id}-refused`);
@@ -40,6 +43,11 @@ export function hotkeyField(
   function onKey({ key, pressed }: KeyEvent) {
     if (key === ALTGR_CONTROL) return;
     if (!pressed) {
+      if (alone && WIN.includes(key) && held.length === 1 && held[0] === key) {
+        finish();
+        alone();
+        return;
+      }
       held = held.filter((k) => k !== key);
     } else if (MODIFIERS.includes(key)) {
       if (!held.includes(key) && held.length < 3) held.push(key);

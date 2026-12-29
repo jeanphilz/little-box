@@ -97,6 +97,15 @@
             <svg class="color-icon" data-tone="hotcoffee" aria-hidden="true"><use href="#c-hotcoffee" /></svg>
             <span data-i18n="hotcoffee.title"></span>
           </button>
+          <button type="button" class="nav-item" data-module="colorpicker" data-tone="colorpicker" data-i18n-label="colorpicker.title">
+            <svg class="color-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
+            <span data-i18n="colorpicker.title"></span>
+          </button>
+        </div>
+
+        <!-- Filled from the administration (arrange.ts). -->
+        <div class="nav-group" id="nav-other" role="group" aria-labelledby="group-other" hidden>
+          <p class="nav-title" id="group-other" data-i18n="group.other"></p>
         </div>
 
         <!-- Not a module: the application settings, at the bottom. -->
@@ -230,7 +239,17 @@
                   <span data-i18n="hotcoffee.about"></span>
                 </button>
               </div>
+              <div class="module" data-for="colorpicker" data-tone="colorpicker">
+                <button type="button" class="card-open" data-module="colorpicker">
+                  <svg class="color-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
+                  <strong data-i18n="colorpicker.title"></strong>
+                  <span data-i18n="colorpicker.about"></span>
+                </button>
+              </div>
             </div>
+
+            <h2 class="cards-title" data-i18n="group.other" hidden></h2>
+            <div class="cards" id="cards-other" hidden></div>
           </section>
 
           <section class="view" id="view-accents" hidden>
@@ -762,6 +781,10 @@
                     <button type="button" id="launcher-hotkey" class="lb-btn"></button>
                   </div>
                   <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <label id="launcher-win-line" class="line" hidden>
+                    <span data-i18n="launcher.win"></span>
+                    <input id="launcher-win" type="checkbox" class="switch" role="switch" />
+                  </label>
                   <div data-shortcuts="manual" hidden>
                     <p class="hint" data-i18n="tool.wayland"></p>
                     <code class="command" data-command="--launcher" dir="ltr"></code>
@@ -1045,7 +1068,70 @@
             </div>
           </section>
 
+          <section class="view" id="view-colorpicker" hidden>
+            <header class="view-header" data-tone="colorpicker">
+              <div class="view-title">
+                <svg class="color-icon title-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
+                <h1 data-i18n="colorpicker.title"></h1>
+              </div>
+              <div class="with-demo">
+                <div>
+                  <p data-i18n="colorpicker.about"></p>
+                  <p class="actions">
+                    <button type="button" id="colorpicker-pick" class="lb-btn lb-btn-solid" data-i18n="colorpicker.pick"></button>
+                  </p>
+                  <p id="colorpicker-failed" class="error" role="alert" data-i18n="colorpicker.failed" hidden></p>
+                </div>
+                <div class="demo" data-demo="colorpicker" aria-hidden="true"></div>
+              </div>
+              <p id="colorpicker-refused" class="error" role="alert" data-i18n="tool.refused" hidden></p>
+            </header>
+
+            <div class="columns">
+              <div class="column">
+                <section class="panel">
+                  <h2 data-i18n="colorpicker.recent"></h2>
+                  <p id="colorpicker-none" class="hint" data-i18n="colorpicker.none"></p>
+                  <div id="colorpicker-recent" class="picked-colors"></div>
+                  <p id="colorpicker-said" class="hint" role="status" aria-live="polite"></p>
+                  <button type="button" id="colorpicker-forget" class="lb-btn" data-i18n="colorpicker.forget"></button>
+                </section>
+              </div>
+
+              <div class="column">
+                <section class="panel">
+                  <h2 data-i18n="tool.hotkey"></h2>
+                  <label class="line" data-shortcuts="direct">
+                    <span data-i18n="colorpicker.enabled"></span>
+                    <input id="colorpicker-enabled" type="checkbox" class="switch" role="switch" />
+                  </label>
+                  <div class="line" data-shortcuts="direct">
+                    <span data-i18n="tool.hotkey"></span>
+                    <button type="button" id="colorpicker-hotkey" class="lb-btn"></button>
+                  </div>
+                  <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <div data-shortcuts="manual" hidden>
+                    <p class="hint" data-i18n="tool.wayland"></p>
+                    <code class="command" data-command="--color" dir="ltr"></code>
+                  </div>
+                  <p id="colorpicker-overridden" class="hint" data-i18n="tool.overridden" hidden></p>
+                </section>
+
+                <section class="panel">
+                  <h2 data-i18n="colorpicker.format"></h2>
+                  <div id="colorpicker-formats" class="segmented" role="group" data-i18n-label="colorpicker.format">
+                    <button type="button" class="lb-btn" data-format="hex" dir="ltr">HEX</button>
+                    <button type="button" class="lb-btn" data-format="rgb" dir="ltr">RGB</button>
+                    <button type="button" class="lb-btn" data-format="hsl" dir="ltr">HSL</button>
+                  </div>
+                  <p id="colorpicker-example" class="hint" dir="ltr"></p>
+                </section>
+              </div>
+            </div>
+          </section>
+
           <section class="view" id="view-widgets" hidden>
+            <div id="widgets-gallery">
             <header class="view-header" data-tone="widgets">
               <div class="view-title">
                 <svg class="color-icon title-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
@@ -1063,10 +1149,13 @@
               </div>
             </header>
 
-            <section class="panel" id="widgets-shop" hidden>
-              <h2 data-i18n="widgets.shop"></h2>
-              <p class="hint" data-i18n="widgets.shopHint"></p>
-              <p class="actions"><button type="button" id="widgets-buy" class="lb-btn lb-btn-solid"></button></p>
+            <section class="panel gold" id="widgets-shop" hidden>
+              <canvas id="shop-beams" class="gold-beams" width="900" height="260" aria-hidden="true"></canvas>
+              <div>
+                <h2 data-i18n="widgets.shopTitle"></h2>
+                <p data-i18n="widgets.shopHint"></p>
+              </div>
+              <button type="button" id="widgets-buy" class="gold-plate"></button>
               <p class="error" id="widgets-shop-status" role="status" hidden></p>
             </section>
 
@@ -1080,19 +1169,58 @@
                 </section>
               </div>
               <div class="column">
-                <section class="panel">
-                  <h2 data-i18n="widgets.side"></h2>
-                  <div class="icon-looks">
-                    <button type="button" class="icon-look shape" data-widgets-side="left"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect y="86" width="160" height="10" class="shape-rail"/><g class="shape-mark"><rect x="10" y="12" width="20" height="20" rx="5"/><rect x="34" y="12" width="20" height="20" rx="5"/><rect x="10" y="36" width="44" height="20" rx="5"/><rect x="10" y="60" width="20" height="20" rx="5"/><rect x="34" y="60" width="20" height="20" rx="5"/></g></svg><span data-i18n="widgets.left"></span></button>
-                    <button type="button" class="icon-look shape" data-widgets-side="right"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect y="86" width="160" height="10" class="shape-rail"/><g class="shape-mark"><rect x="106" y="12" width="20" height="20" rx="5"/><rect x="130" y="12" width="20" height="20" rx="5"/><rect x="106" y="36" width="44" height="20" rx="5"/><rect x="106" y="60" width="20" height="20" rx="5"/><rect x="130" y="60" width="20" height="20" rx="5"/></g></svg><span data-i18n="widgets.right"></span></button>
-                  </div>
-                </section>
                 <section class="panel" id="widgets-screen" hidden>
                   <h2 data-i18n="widgets.screen"></h2>
                   <div class="icon-looks" id="widgets-screens"></div>
                   <p class="hint" id="widgets-screen-gone" role="status" data-i18n="widgets.screenGone" hidden></p>
                 </section>
-                <section class="panel">
+              </div>
+            </div>
+            </div>
+
+            <div id="widget-page" hidden>
+              <header class="view-header" data-tone="widgets">
+                <button type="button" class="lb-btn" id="widget-back"><svg class="line-icon" aria-hidden="true"><use href="#i-back" /></svg><span data-i18n="widgets.all"></span></button>
+                <div class="view-title">
+                  <h1 id="widget-name"></h1>
+                  <input id="widget-shown" type="checkbox" class="switch" role="switch" data-i18n-label="widgets.shown" />
+                </div>
+                <p id="widget-about"></p>
+              </header>
+              <div class="columns">
+                <div class="column">
+                  <section class="panel widget-look" id="widget-look"></section>
+                </div>
+                <div class="column">
+                  <section class="panel" id="widget-size-panel">
+                    <h2 data-i18n="widgets.size"></h2>
+                    <div class="segmented" id="widget-sizes" role="group" data-i18n-label="widgets.size"></div>
+                  </section>
+                  <section class="panel" id="widgets-player-panel" hidden>
+                    <label class="check"><input id="widgets-player" type="checkbox" class="switch" role="switch" /><span data-i18n="player.title"></span></label>
+                    <p class="hint" data-i18n="player.hint"></p>
+                  </section>
+                <section class="panel" id="widgets-note-panel" hidden>
+                  <h2><label for="widgets-note" data-i18n="widgets.notes"></label></h2>
+                  <textarea id="widgets-note" class="lb-input" rows="4" maxlength="2000" dir="auto" data-i18n-placeholder="widgets.noteEmpty"></textarea>
+                  <p class="hint" data-i18n="widgets.noteHint"></p>
+                </section>
+                <section class="panel" id="widgets-photos-panel" hidden>
+                  <h2 data-i18n="widgets.photos"></h2>
+                  <p id="widgets-photos-folder" dir="ltr"></p>
+                  <div class="actions">
+                    <button type="button" class="lb-btn" id="widgets-photos-pick" data-i18n="widgets.photosEmpty"></button>
+                    <button type="button" class="lb-btn" id="widgets-photos-forget" data-i18n="widgets.photosForget" hidden></button>
+                  </div>
+                  <p class="hint" data-i18n="widgets.photosHint"></p>
+                </section>
+                <section class="panel" id="widgets-zones-panel" hidden>
+                  <h2 data-i18n="widgets.world"></h2>
+                  <div class="actions" id="widgets-zones"></div>
+                  <select id="widgets-zone" class="lb-input" data-i18n-label="widgets.zonesAdd"></select>
+                  <p class="hint" data-i18n="widgets.zonesHint"></p>
+                </section>
+                <section class="panel" id="widgets-weather-panel">
                   <h2 data-i18n="widgets.weather"></h2>
                   <p id="widgets-place" dir="auto"></p>
                   <form class="actions" id="widgets-city-form">
@@ -1104,6 +1232,20 @@
                   <button type="button" class="lb-btn" id="widgets-city-forget" data-i18n="widgets.cityForget" hidden></button>
                   <p class="hint" data-i18n="widgets.cityHint"></p>
                 </section>
+                  <section class="panel" id="widgets-capsule-panel" hidden>
+                    <h2 data-i18n="capsule.place"></h2>
+                    <div class="corners" id="capsule-corners" role="group" data-i18n-label="capsule.place"></div>
+                    <h2 data-i18n="capsule.level"></h2>
+                    <div class="segmented" id="capsule-level" role="group" data-i18n-label="capsule.level"></div>
+                    <h2 data-i18n="capsule.when"></h2>
+                    <div class="segmented" id="capsule-when" role="group" data-i18n-label="capsule.when"></div>
+                  </section>
+                  <section class="panel" id="widgets-tells-panel" hidden>
+                    <h2 data-i18n="capsule.tells"></h2>
+                    <div class="capsule-tells" id="capsule-tells"></div>
+                    <label class="check"><input id="capsule-sound" type="checkbox" /><span data-i18n="capsule.sound"></span></label>
+                  </section>
+                </div>
               </div>
             </div>
           </section>
@@ -1253,29 +1395,53 @@
       </p>
     </dialog>
 
+    <dialog id="win-warning" class="confirm is-warning" aria-labelledby="win-warning-title">
+      <form method="dialog">
+        <h2 id="win-warning-title" data-i18n="launcher.winTitle"></h2>
+        <p data-i18n="launcher.winWarning"></p>
+        <p class="hint" data-i18n="launcher.winKept"></p>
+        <div class="segmented">
+          <button class="lb-btn" value="cancel" data-i18n="launcher.winKeep" autofocus></button>
+          <button class="lb-btn lb-btn-solid" value="on" data-i18n="launcher.winUse"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="gold" class="confirm gold" tabindex="-1" aria-labelledby="gold-title">
+      <div class="gold-body">
+        <canvas id="gold-beams" class="gold-beams" width="640" height="560" aria-hidden="true"></canvas>
+        <button type="button" id="gold-close" data-i18n-label="widgets.later"></button>
+        <div id="gold-hand" aria-hidden="true" inert></div>
+        <h2 id="gold-title" data-i18n="widgets.shopTitle"></h2>
+        <p data-i18n="widgets.shopHint"></p>
+        <button type="button" id="gold-buy" class="gold-plate"></button>
+        <p class="gold-error" id="gold-status" role="status" hidden></p>
+        <button type="button" id="gold-later" data-i18n="widgets.later"></button>
+      </div>
+    </dialog>
+
     <dialog id="tour" class="confirm" data-i18n-label="tour.open">
       <header id="tour-titlebar" class="titlebar" data-tauri-drag-region="deep"></header>
-      <div class="tour-body">
-        <div id="tour-hero">
-          <div class="tour-glow"></div>
-          <svg id="tour-logo" class="tour-logo" viewBox="16 14 218 218" fill="currentColor" role="img" aria-label="little-box"><path fill="currentColor" fill-rule="evenodd" d="M 52 14 H 160 A 36 36 0 0 1 196 50 V 158 A 36 36 0 0 1 160 194 H 52 A 36 36 0 0 1 16 158 V 50 A 36 36 0 0 1 52 14 Z M 66 48 H 146 A 16 16 0 0 1 162 64 V 144 A 16 16 0 0 1 146 160 H 66 A 16 16 0 0 1 50 144 V 64 A 16 16 0 0 1 66 48 Z"/><path fill="currentColor" d="M 172 152 H 216 A 18 18 0 0 1 234 170 V 214 A 18 18 0 0 1 216 232 H 172 A 18 18 0 0 1 154 214 V 170 A 18 18 0 0 1 172 152 Z"/></svg>
-          <div id="tour-demos"></div>
+      <div class="tour-glow" aria-hidden="true"></div>
+      <div id="tour-welcome" class="tour-page">
+        <svg id="tour-logo" class="tour-logo" viewBox="16 14 218 218" fill="currentColor" role="img" aria-label="little-box"><path fill="currentColor" fill-rule="evenodd" d="M 52 14 H 160 A 36 36 0 0 1 196 50 V 158 A 36 36 0 0 1 160 194 H 52 A 36 36 0 0 1 16 158 V 50 A 36 36 0 0 1 52 14 Z M 66 48 H 146 A 16 16 0 0 1 162 64 V 144 A 16 16 0 0 1 146 160 H 66 A 16 16 0 0 1 50 144 V 64 A 16 16 0 0 1 66 48 Z"/><path fill="currentColor" d="M 172 152 H 216 A 18 18 0 0 1 234 170 V 214 A 18 18 0 0 1 216 232 H 172 A 18 18 0 0 1 154 214 V 170 A 18 18 0 0 1 172 152 Z"/></svg>
+        <h2 data-i18n="tour.welcome"></h2>
+        <p data-i18n="tour.tagline"></p>
+      </div>
+      <div id="tour-features" class="tour-page">
+        <div class="tour-side">
+          <span id="tour-tag"></span>
+          <h2 id="tour-title"></h2>
+          <p id="tour-text"></p>
+          <p id="tour-line"></p>
         </div>
-        <div id="tour-pages">
-          <div id="tour-welcome" class="tour-page">
-            <h2 data-i18n="tour.welcome"></h2>
-            <p data-i18n="tour.tagline"></p>
-          </div>
-          <div id="tour-modules" class="tour-page">
-            <p id="tour-line" aria-live="polite"></p>
-            <div id="tour-grid"></div>
-          </div>
-        </div>
-        <div class="tour-bar">
-          <button type="button" id="tour-skip" class="lb-btn" data-i18n="tour.skip"></button>
-          <button type="button" id="tour-back" class="lb-btn" data-i18n="tour.back"></button>
-          <button type="button" id="tour-next" class="lb-btn lb-btn-solid"></button>
-        </div>
+        <div id="tour-cards"></div>
+      </div>
+      <div class="tour-bar">
+        <button type="button" id="tour-back" class="lb-btn" data-i18n-label="tour.back"><svg class="line-icon" aria-hidden="true"><use href="#i-back" /></svg></button>
+        <div id="tour-steps" aria-hidden="true"></div>
+        <button type="button" id="tour-skip" class="lb-btn" data-i18n="tour.skip"></button>
+        <button type="button" id="tour-next" class="lb-btn lb-btn-solid"></button>
       </div>
     </dialog>
 

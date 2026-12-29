@@ -106,16 +106,42 @@ export interface Config {
     enabled: boolean;
     keepDisplay: boolean;
   };
+  colorPicker: {
+    /** Its shortcut only: the button of the page always works. */
+    enabled: boolean;
+    hotkey: number[];
+    format: "hex" | "rgb" | "hsl";
+    /** "#rrggbb", the latest first. */
+    recent: string[];
+  };
   widgets: {
     enabled: boolean;
     /** In their order in the grid. */
     tiles: Tile[];
-    side: "left" | "right";
     /** Name of the chosen screen; empty for the main one. */
     screen: string;
     /** City of the weather. */
     place: { name: string; region: string; latitude: number; longitude: number } | null;
+    note: string;
+    /** Folder of the pictures; empty until one is chosen. */
+    photos: string;
+    /** Time zones of the world clock; a few big cities without any. */
+    zones: string[];
+    capsule: Capsule;
+    /** The small player above the windows. */
+    player: { enabled: boolean; place: [number, number] | null };
   };
+}
+
+/** As `CapsuleConfig` in src-tauri/crates/lb-core/src/capsule.rs. */
+export interface Capsule {
+  enabled: boolean;
+  corner: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  front: boolean;
+  stays: boolean;
+  sound: boolean;
+  /** Activities that are not told. */
+  without: string[];
 }
 
 /** What differs from one system to another. */

@@ -29,6 +29,7 @@ export const COLOR_ICONS = {
   disk: `<circle ${b} cx="11.3" cy="12.7" r="8.8"/><path ${a} d="M13.3 2.2a.9.9 0 0 1 1-.9 9 9 0 0 1 8.4 8.4.9.9 0 0 1-.9 1h-7a1.5 1.5 0 0 1-1.5-1.5z"/><path ${line("c", 2)} d="M11.3 12.7 5.6 17.4"/>`,
   memory: `<path ${line("b", 2.2)} d="M8.5 2.5v19M12 2.5v19M15.5 2.5v19M2.5 8.5h19M2.5 12h19M2.5 15.5h19"/><rect ${a} x="5" y="5" width="14" height="14" rx="3.5"/><rect ${c} x="9" y="9" width="6" height="6" rx="1.7"/>`,
   hotcoffee: `<path ${line("b", 2.2)} d="M16.5 11h1.3a3 3 0 0 1 0 6h-1.3M7.5 2.5c-1 1.2 1 2 0 3.5M12 2.5c-1 1.2 1 2 0 3.5"/><path ${a} d="M3.5 9.5A1.5 1.5 0 0 1 5 8h10.5A1.5 1.5 0 0 1 17 9.5V16a5.5 5.5 0 0 1-5.5 5.5H9A5.5 5.5 0 0 1 3.5 16z"/><path ${line("c", 1.8)} d="M7 12v3.5"/>`,
+  colorpicker: `<path ${b} d="m13.2 7.2 3.6 3.6-8.6 8.6c-.5.5-1.1.8-1.8.9l-2.6.3a.8.8 0 0 1-.9-.9l.4-2.5c.1-.7.4-1.3.9-1.8z"/><path ${a} d="M14.6 4.1a3.7 3.7 0 0 1 5.3 5.3l-1.7 1.7.4.4a1.2 1.2 0 0 1-1.7 1.7l-6.1-6.1a1.2 1.2 0 0 1 1.7-1.7l.4.4z"/>`,
   general: `<g ${b}><rect x="9.9" y="1.5" width="4.2" height="21" rx="1.9"/><rect x="9.9" y="1.5" width="4.2" height="21" rx="1.9" transform="rotate(45 12 12)"/><rect x="9.9" y="1.5" width="4.2" height="21" rx="1.9" transform="rotate(90 12 12)"/><rect x="9.9" y="1.5" width="4.2" height="21" rx="1.9" transform="rotate(135 12 12)"/></g><circle ${a} cx="12" cy="12" r="7"/><circle ${c} cx="12" cy="12" r="2.8"/>`,
 
   // Launcher results and plugins
@@ -54,6 +55,7 @@ export const COLOR_ICONS = {
   emoji: `<circle ${b} cx="12" cy="12" r="9.7"/><path ${a} d="M7 13.5h10a.5.5 0 0 1 .5.6 5.6 5.6 0 0 1-11 0 .5.5 0 0 1 .5-.6z"/><circle ${a} cx="8.5" cy="9.2" r="1.5"/><circle ${a} cx="15.5" cy="9.2" r="1.5"/>`,
   tools: `<path ${line("a", 2.8)} d="M4 7V4.5h11V7M9.5 4.5v15M7 19.5h5"/><path ${line("b", 2.5)} d="M16.5 12H21M16.5 16H21M16.5 20H21"/>`,
   link: `<path ${line("b", 2.8)} d="M10 13.5a4.5 4.5 0 0 0 6.7.5l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.5 1.5"/><path ${line("a", 2.8)} d="M14 10.5a4.5 4.5 0 0 0-6.7-.5l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5"/>`,
+  trash: `<path ${b} d="M5 7.5h14l-1 11.3a3 3 0 0 1-3 2.7H9a3 3 0 0 1-3-2.7z"/><path ${line("a", 2.4)} d="M3.5 6.5h17M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/><path ${line("c", 1.8)} d="M10 11.5v5.5M14 11.5v5.5"/>`,
   window: `<rect ${b} x="2" y="3.5" width="20" height="17" rx="3.5"/><path ${a} d="M5.5 3.5h13A3.5 3.5 0 0 1 22 7v1.5H2V7a3.5 3.5 0 0 1 3.5-3.5z"/><path ${line("a", 2)} d="M6.5 13h6"/>`,
 } as const;
 

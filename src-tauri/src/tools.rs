@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use lb_core::clipboard::{History, Item};
 use lb_core::config::Config;
-use lb_core::controls::{Radio, Radios, Sound};
+use lb_core::controls::{Access, Connected, Link, Radio, Radios, Sound};
 use lb_core::lyrics::{self, Lyrics};
 use lb_core::media::Playing;
 use lb_core::picture;
@@ -30,6 +30,8 @@ use crate::settings::AppState;
 
 pub const CLIPBOARD: &str = "clipboard";
 pub const LAUNCHER: &str = "launcher";
+/// Not a window: the name of its shortcut in the settings.
+const COLOR: &str = "colorPicker";
 
 const LAUNCHER_WIDTH: f64 = 640.0;
 /// Search bar alone, then with its results.
@@ -44,6 +46,9 @@ const LEAVING: Duration = Duration::from_millis(190);
 /// Results of each kind.
 const MAX_ENTRIES: usize = 8;
 const MAX_OTHERS: usize = 4;
+/// Windows given to the page, which shows those of a same program together.
+const MAX_WINDOWS: usize = 40;
+const MAX_CLIPS: usize = 60;
 
 #[derive(Default)]
 pub struct Tools {
@@ -170,6 +175,10 @@ pub fn configure(app: &AppHandle, config: &Config) {
             .launcher
             .enabled
             .then(|| config.launcher.hotkey.clone()),
+        color: config
+            .color_picker
+            .enabled
+            .then(|| config.color_picker.hotkey.clone()),
         images: config.clipboard.images,
     };
     let refused_by_windows = desktop.configure(&settings);
@@ -179,6 +188,7 @@ pub fn configure(app: &AppHandle, config: &Config) {
     let combos: Vec<(usize, Combo)> = [
         (Shortcut::Clipboard, &settings.clipboard),
         (Shortcut::Launcher, &settings.launcher),
+        (Shortcut::Color, &settings.color),
     ]
     .into_iter()
     .filter_map(|(shortcut, ids)| {
@@ -215,6 +225,7 @@ fn label(shortcut: Shortcut) -> &'static str {
     match shortcut {
         Shortcut::Clipboard => CLIPBOARD,
         Shortcut::Launcher => LAUNCHER,
+        Shortcut::Color => COLOR,
     }
 }
 
@@ -244,6 +255,16 @@ fn to_png(copied: Picture) -> Option<picture::Png> {
         Picture::Dib(dib) => picture::dib_to_png(&dib)?,
     };
     (png.data.len() <= picture::MAX_PNG).then_some(png)
+}
+
+/// Puts a text in the clipboard.
+pub fn copy_text(app: &AppHandle, text: &str) -> bool {
+    app.try_state::<Tools>().is_some_and(|tools| {
+        tools
+            .desktop
+            .as_ref()
+            .is_some_and(|desktop| desktop.copy(Content::Text(text)))
+    })
 }
 
 /// Closes the floating windows, shown or kept ready.
@@ -282,6 +303,10 @@ fn on_event(app: &AppHandle, event: DesktopEvent) {
             }
             let _ = app.emit_to(CLIPBOARD, "history-changed", ());
         }
+        DesktopEvent::Shortcut {
+            shortcut: Shortcut::Color,
+            ..
+        } => crate::picker::start(app),
         DesktopEvent::Shortcut { shortcut, window } => toggle(app, label(shortcut), window),
     }
 }
@@ -292,7 +317,7 @@ pub fn request(app: &AppHandle, label: &'static str) {
         crate::status::open(app);
         return;
     }
-    let config = app.state::<AppState>().config();
+    let config = gate::effective(&app.state::<AppState>().config());
     let enabled = if label == CLIPBOARD {
         config.clipboard.enabled
     } else {
@@ -594,6 +619,10 @@ fn close(app: &AppHandle, label: &'static str) {
     leave(app, label, false);
 }
 
+pub fn close_launcher(app: &AppHandle) {
+    close(app, LAUNCHER);
+}
+
 /// The page plays its way out, then the window goes. `back`: the window used
 /// before takes the keyboard back at once, nothing typed is lost meanwhile.
 fn leave(app: &AppHandle, label: &'static str, back: bool) {
@@ -659,6 +688,8 @@ fn finish(app: &AppHandle, label: &str) {
 #[serde(rename_all = "camelCase")]
 pub struct PopupState {
     config: Config,
+    /// Modules turned off from the administration.
+    hidden: Vec<String>,
     language: &'static str,
 }
 
@@ -667,6 +698,7 @@ pub fn popup_state(state: State<'_, AppState>) -> PopupState {
     let config = state.config();
     PopupState {
         language: crate::i18n::language(&config),
+        hidden: gate::hidden(),
         config,
     }
 }
@@ -783,10 +815,10 @@ pub fn clip_clear(tools: State<'_, Tools>) -> Vec<Item> {
     clip_list(tools)
 }
 
-/// Text found in the history or among the snippets.
+/// Text found among the snippets.
 #[derive(Serialize)]
 pub struct Text {
-    /// History id, or position of the snippet.
+    /// Position of the snippet.
     id: u64,
     title: String,
     detail: String,
@@ -798,6 +830,22 @@ pub struct Window {
     id: isize,
     title: String,
     path: String,
+    /// Its application, when it is among the results.
+    app: Option<String>,
+    score: i32,
+}
+
+/// An item of the clipboard history.
+#[derive(Serialize)]
+pub struct Clip {
+    id: u64,
+    /// Empty for an image.
+    title: String,
+    copied_at: u64,
+    /// Name of the first file, for its icon; empty for a text.
+    file: String,
+    /// Its size, for an image.
+    image: Option<(u32, u32)>,
     score: i32,
 }
 
@@ -806,7 +854,7 @@ pub struct Results {
     calculation: Option<String>,
     entries: Vec<Found>,
     windows: Vec<Window>,
-    clips: Vec<Text>,
+    clips: Vec<Clip>,
     snippets: Vec<Text>,
     indexing: bool,
 }
@@ -825,41 +873,80 @@ fn keep_best<T>(mut list: Vec<T>, limit: usize, score: impl Fn(&T) -> i32) -> Ve
     list
 }
 
-fn search_windows(tools: &Tools, terms: &[String], limit: usize) -> Vec<Window> {
+/// What the application found opens, to know its windows.
+#[cfg(windows)]
+fn target_of(tools: &Tools, app: &str) -> Option<String> {
+    app.to_lowercase()
+        .ends_with(".lnk")
+        .then(|| tools.index.target(app, desktop::shortcut_target))
+        .flatten()
+}
+
+/// The windows do not give their program there.
+#[cfg(target_os = "linux")]
+fn target_of(_tools: &Tools, _app: &str) -> Option<String> {
+    None
+}
+
+/// Windows whose title matches, and those of the applications found.
+fn search_windows(tools: &Tools, terms: &[String], entries: &[Found]) -> Vec<Window> {
     let open = desktop::open_windows();
     tools
         .index
         .allow(open.iter().map(|window| window.path.clone()));
+    let apps: Vec<(&Found, Option<String>)> = entries
+        .iter()
+        .filter(|entry| entry.kind == "app" && !open.is_empty())
+        .map(|entry| (entry, target_of(tools, &entry.path)))
+        .collect();
     let found = open
         .into_iter()
         .filter_map(|window| {
             let program = window.path.rsplit('\\').next().unwrap_or_default();
             let name = search::fold(&format!("{} {program}", window.title));
-            let score = search::score(&name, terms, search::Reach::Close)?;
+            let score = search::score(&name, terms, search::Reach::Close);
+            let app = apps.iter().find(|(entry, target)| {
+                lb_core::apps::is_program(&entry.path, target.as_deref(), &window.path)
+            });
+            // An application adds 500 to its own score.
+            let of_app = app.map(|(entry, _)| entry.score - 500);
             Some(Window {
+                score: score.max(of_app)?,
+                app: app.map(|(entry, _)| entry.path.clone()),
                 id: window.id,
                 title: window.title,
                 path: window.path,
-                score,
             })
         })
         .collect();
-    keep_best(found, limit, |window: &Window| window.score)
+    keep_best(found, MAX_WINDOWS, |window: &Window| window.score)
 }
 
-fn search_clips(tools: &Tools, terms: &[String], limit: usize) -> Vec<Text> {
+fn search_clips(tools: &Tools, terms: &[String], limit: usize) -> Vec<Clip> {
     lock(&tools.history)
         .items()
         .iter()
-        .filter(|item| !item.text.is_empty() && item.image.is_none())
+        // An image has no word to be found with: only in the whole history.
+        .filter(|item| terms.is_empty() || item.image.is_none())
         .filter_map(|item| {
+            let names: Vec<&str> = item
+                .files
+                .iter()
+                .map(|path| path.rsplit(['\\', '/']).next().unwrap_or(path))
+                .collect();
             // The beginning is enough: some items are very long.
-            let start: String = item.text.chars().take(2_000).collect();
+            let start: String = if names.is_empty() {
+                item.text.chars().take(2_000).collect()
+            } else {
+                names.join(", ")
+            };
             let score = search::score(&search::fold(&start), terms, search::Reach::Exact)?;
-            Some(Text {
+            Some(Clip {
                 id: item.id,
-                title: one_line(&item.text),
-                detail: String::new(),
+                title: one_line(&start),
+                copied_at: item.copied_at,
+                file: names.first().copied().unwrap_or_default().to_string(),
+                image: item.image.as_ref().map(|image| (image.width, image.height)),
                 score,
             })
         })
@@ -956,24 +1043,28 @@ pub async fn launcher_search(app: AppHandle, query: String, scope: Option<String
     } else {
         HashMap::new()
     };
+    let entries = if wanted("files") {
+        tools.index.search(&query, most, |path| {
+            habits.get(path).copied().unwrap_or_default()
+        })
+    } else {
+        Vec::new()
+    };
     Results {
         calculation: wanted("calculator")
             .then(|| lb_core::calc::evaluate(&query))
             .flatten(),
-        entries: if wanted("files") {
-            tools.index.search(&query, most, |path| {
-                habits.get(path).copied().unwrap_or_default()
-            })
-        } else {
-            Vec::new()
-        },
         windows: if wanted("windows") {
-            search_windows(&tools, &terms, others)
+            search_windows(&tools, &terms, &entries)
         } else {
             Vec::new()
         },
         clips: if wanted("clipboard") && config.clipboard.enabled {
-            search_clips(&tools, &terms, others)
+            search_clips(
+                &tools,
+                &terms,
+                if scope.is_some() { MAX_CLIPS } else { others },
+            )
         } else {
             Vec::new()
         },
@@ -982,6 +1073,7 @@ pub async fn launcher_search(app: AppHandle, query: String, scope: Option<String
         } else {
             Vec::new()
         },
+        entries,
         indexing: tools.index.is_building(),
     }
 }
@@ -1131,16 +1223,19 @@ static PLAYERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 async fn with_players<T: Send + 'static>(
     ask: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _one = match PLAYERS.try_lock() {
-            Ok(guard) => guard,
-            Err(std::sync::TryLockError::Poisoned(guard)) => guard.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => return Err("busy".to_string()),
-        };
-        Ok(ask())
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || players(ask).ok_or_else(|| "busy".to_string()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// The same, from a thread that may block. `None`: another question still runs.
+pub fn players<T>(ask: impl FnOnce() -> T) -> Option<T> {
+    let _one = match PLAYERS.try_lock() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::Poisoned(guard)) => guard.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    Some(ask())
 }
 
 /// Music or video being played, for the home screen of the launcher.
@@ -1270,6 +1365,81 @@ pub async fn launcher_radio(radio: String, on: bool) -> bool {
     tauri::async_runtime::spawn_blocking(move || desktop::set_radio(radio, on))
         .await
         .unwrap_or(false)
+}
+
+/// Name of the network and of a device that are connected.
+#[tauri::command]
+pub async fn launcher_connected() -> Connected {
+    tauri::async_runtime::spawn_blocking(desktop::connected)
+        .await
+        .unwrap_or_default()
+}
+
+/// Whether `launcher_links` would make the system ask something first.
+#[tauri::command]
+pub async fn launcher_links_access(radio: String) -> Option<Access> {
+    let radio = Radio::parse(&radio)?;
+    tauri::async_runtime::spawn_blocking(move || desktop::links_access(radio))
+        .await
+        .ok()
+}
+
+/// Networks in reach, or paired devices.
+#[tauri::command]
+pub async fn launcher_links(radio: String) -> Vec<Link> {
+    let Some(radio) = Radio::parse(&radio) else {
+        return Vec::new();
+    };
+    tauri::async_runtime::spawn_blocking(move || desktop::links(radio))
+        .await
+        .unwrap_or_default()
+}
+
+/// Connects or leaves one of them, looked for again among those in reach.
+#[tauri::command]
+pub async fn launcher_radio_link(radio: String, id: String, on: bool) -> bool {
+    let Some(radio) = Radio::parse(&radio) else {
+        return false;
+    };
+    let run = move || {
+        let links = desktop::links(radio);
+        let link = links.iter().find(|link| link.id == id && link.ready);
+        link.is_some_and(|link| desktop::set_link(radio, link, on))
+    };
+    tauri::async_runtime::spawn_blocking(run)
+        .await
+        .unwrap_or(false)
+}
+
+/// The panel of the system, which asks for the passwords and pairs the devices.
+#[tauri::command]
+pub async fn launcher_link_settings(app: AppHandle, radio: String) -> bool {
+    let Some(radio) = Radio::parse(&radio) else {
+        return false;
+    };
+    close(&app, LAUNCHER);
+    tauri::async_runtime::spawn_blocking(move || open_link_settings(radio))
+        .await
+        .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn open_link_settings(radio: Radio) -> bool {
+    desktop::open_target(match radio {
+        Radio::Wifi => "ms-availablenetworks:",
+        Radio::Bluetooth => "ms-settings:bluetooth",
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn open_link_settings(radio: Radio) -> bool {
+    let names: &[&str] = match radio {
+        Radio::Wifi => &["gnome-wifi-panel", "kcm_networkmanagement"],
+        Radio::Bluetooth => &["gnome-bluetooth-panel", "kcm_bluetooth"],
+    };
+    crate::widgets::installed(names)
+        .or_else(|| crate::widgets::installed(&["org.gnome.settings", "systemsettings"]))
+        .is_some_and(|path| desktop::open_target(&path))
 }
 
 /// Volume of the computer, after `command` (see `lb_core::controls::change`).

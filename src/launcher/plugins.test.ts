@@ -7,11 +7,11 @@ import type { Config } from "../state";
 import { colorTexts, parseColor } from "./colors";
 import { emoji } from "./emoji";
 import { fold, match } from "./match";
-import { type Context, parse, plugins, suggest } from "./plugins";
+import { type Context, parse, plugins, suggest, type Suggestion, together } from "./plugins";
 import { password, useTool } from "./text-tools";
 import { readTime, week } from "./time";
 import { convert } from "./units";
-import { emptyStateKey, HINTS } from "./view";
+import { HINTS } from "./view";
 
 function context(disabledPlugins: string[] = [], os = "windows"): Context {
   const links = [{ keyword: "yt", name: "YouTube", url: "https://example.com/?q={query}" }];
@@ -21,8 +21,26 @@ function context(disabledPlugins: string[] = [], os = "windows"): Context {
     remap: enabled,
     keyDisplay: enabled,
     snippets: enabled,
+    clipboard: { enabled: true },
     hotCoffee: { enabled: true },
-    widgets: { enabled: false, tiles: [], side: "right", screen: "", place: null },
+    widgets: {
+      enabled: false,
+      tiles: [],
+      screen: "",
+      place: null,
+      note: "",
+      photos: "",
+      zones: [],
+      capsule: {
+        enabled: false,
+        corner: "top-right",
+        front: true,
+        stays: false,
+        sound: true,
+        without: [],
+      },
+      player: { enabled: false, place: null },
+    },
     launcher: { disabledPlugins, links },
   } as unknown as Config;
   return { config, language: "en", os };
@@ -32,6 +50,63 @@ const best = (query: string, about = context()) => {
   const { scope, text } = parse(query, about);
   return suggest(scope, text, about).sort((a, b) => b.score - a.score)[0];
 };
+
+describe("rows of the system", () => {
+  it("finds the Recycle Bin, in every language", () => {
+    for (const query of ["trash", "recycle bin", "corbeille", "papelera", "/recycle"]) {
+      expect(best(query)?.action, query).toEqual({ do: "open", path: "shell:RecycleBinFolder" });
+    }
+    expect(best("trash", context([], "linux")).action).toEqual({ do: "open", path: "trash:///" });
+  });
+
+  it("leads to the clipboard history, unless it is off", () => {
+    const leads = (about: Context) =>
+      suggest(null, "presse papiers", about).some(
+        ({ action }) => action.do === "fill" && action.text === ",",
+      );
+    expect(leads(context())).toBe(true);
+    const off = context();
+    off.config.clipboard.enabled = false;
+    expect(leads(off)).toBe(false);
+    expect(leads(context(["clipboard"]))).toBe(false);
+  });
+
+  const row = (
+    key: string,
+    group?: string,
+    plugin: Suggestion["plugin"] = "files",
+  ): Suggestion => ({
+    key,
+    group,
+    plugin,
+    icon: "app",
+    title: key,
+    detail: "Discord.exe",
+    score: 0,
+    action: { do: "none" },
+  });
+  const keys = (rows: Suggestion[]) => together(rows).map(({ key }) => key);
+
+  it("shows the windows of a program with it, first", () => {
+    const [first, second, third] = ["w1", "w2", "w3"].map((key) => row(key, "discord", "windows"));
+    const app = row("discord", "discord");
+    expect(keys([app, row("file"), first])).toEqual(["w1", "discord", "file"]);
+    expect(keys([first, row("file"), second, app])).toEqual(["w1", "w2", "discord", "file"]);
+    expect(keys([row("file"), first, app, second, third])).toEqual([
+      "file",
+      "w1",
+      "windows:discord",
+      "discord",
+    ]);
+    expect(together([first, second, third])[1].action).toEqual({ do: "fill", text: "<Discord" });
+    expect(keys([app, row("file")])).toEqual(["discord", "file"]);
+  });
+
+  it("leaves room to the other results", () => {
+    const many = Array.from({ length: 9 }, (_, index) => row(`w${index}`, `p${index}`, "windows"));
+    expect(keys([...many, row("file")])).toEqual(["w0", "w1", "w2", "w3", "file"]);
+  });
+});
 
 describe("matching", () => {
   it("ignores accents and case, and wants every word", () => {
@@ -189,13 +264,6 @@ describe("plugins", () => {
     expect(HINTS.web).toBe("launcher.keys.search");
     expect(HINTS.link).toBe("launcher.keys.search");
     expect(HINTS.session).toBe("launcher.keys.run");
-  });
-
-  it("shows empty-state message key for open windows only when empty", () => {
-    expect(emptyStateKey("windows", 0)).toBe("launcher.noWindows");
-    expect(emptyStateKey("windows", 1)).toBeNull();
-    expect(emptyStateKey("files", 0)).toBeNull();
-    expect(emptyStateKey(null, 0)).toBeNull();
   });
 
   it("uses consistent icons and separate prefix badges in help list", () => {

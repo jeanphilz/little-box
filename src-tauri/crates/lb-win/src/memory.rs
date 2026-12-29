@@ -29,11 +29,12 @@ use windows::Win32::System::SystemInformation::{
     GetSystemDirectoryW, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, GetPriorityClass, GetProcessTimes, IDLE_PRIORITY_CLASS,
-    INFINITE, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_CREATION_FLAGS, PROCESS_NAME_WIN32,
-    PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-    PROCESS_POWER_THROTTLING_STATE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION,
-    PROCESS_SET_QUOTA, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE, ProcessPowerThrottling,
+    GetCurrentProcess, GetCurrentProcessId, GetPriorityClass, GetProcessTimes, GetSystemTimes,
+    IDLE_PRIORITY_CLASS, INFINITE, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_CREATION_FLAGS,
+    PROCESS_NAME_WIN32, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_SET_QUOTA,
+    PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE, ProcessPowerThrottling,
     QueryFullProcessImageNameW, SetPriorityClass, SetProcessInformation, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
@@ -164,6 +165,20 @@ pub fn processes() -> Vec<Process> {
         more = unsafe { Process32NextW(snapshot.0, &mut entry) }.is_ok();
     }
     found
+}
+
+/// (busy, total) since the computer started, all processors together.
+pub fn processor_time() -> (u64, u64) {
+    let [mut idle, mut kernel, mut user] = [FILETIME::default(); 3];
+    let read = unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) };
+    if read.is_err() {
+        return (0, 0);
+    }
+    let [idle, kernel, user] = [idle, kernel, user]
+        .map(|time| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime));
+    // The kernel counts the time spent doing nothing.
+    let total = kernel + user;
+    (total.saturating_sub(idle), total)
 }
 
 /// (installed memory, available memory), in bytes.

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::colors::ColorFormat;
 use crate::snippets::{Snippet, Trigger};
 use crate::widgets::WidgetsConfig;
 
@@ -59,6 +60,7 @@ pub struct Config {
     pub hot_coffee: HotCoffeeConfig,
     pub snippets: SnippetsConfig,
     pub widgets: WidgetsConfig,
+    pub color_picker: ColorPickerConfig,
 }
 
 /// Text expander: an abbreviation typed anywhere becomes a longer text.
@@ -89,6 +91,32 @@ impl Default for SnippetsConfig {
                 .iter()
                 .map(|app| (*app).into())
                 .collect(),
+        }
+    }
+}
+
+/// Left Alt + Left Shift + C.
+const COLOR_HOTKEY: [u32; 3] = [0x38, 0x2A, 0x2E];
+
+/// Colour picker: copies the colour of a point of the screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ColorPickerConfig {
+    /// Its shortcut; the button of its page always works.
+    pub enabled: bool,
+    pub hotkey: Vec<u32>,
+    pub format: ColorFormat,
+    /// Last colours, as "#rrggbb", the latest first.
+    pub recent: Vec<String>,
+}
+
+impl Default for ColorPickerConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            hotkey: COLOR_HOTKEY.into(),
+            format: ColorFormat::default(),
+            recent: Vec::new(),
         }
     }
 }
@@ -671,7 +699,37 @@ impl Config {
         config.clipboard.enabled = false;
         config.launcher.enabled = false;
         config.hot_coffee.enabled = false;
+        config.color_picker.enabled = false;
         config.widgets.enabled = false;
+        config
+    }
+
+    /// The same settings without the modules that the administration turned off.
+    /// The saved settings are not touched: they come back with the module.
+    pub fn without(&self, hidden: &[String]) -> Self {
+        let mut config = self.clone();
+        for module in hidden {
+            match module.as_str() {
+                "accents" => config.accents.enabled = false,
+                "sounds" => config.sound.enabled = false,
+                "remap" => {
+                    config.remap.enabled = false;
+                    // The Linux engine loads the rules whatever the switch says.
+                    config.remap.rules.clear();
+                }
+                "keydisplay" => config.key_display.enabled = false,
+                "snippets" => config.snippets.enabled = false,
+                "clipboard" => config.clipboard.enabled = false,
+                "launcher" => config.launcher.enabled = false,
+                "hotcoffee" => config.hot_coffee.enabled = false,
+                "widgets" => config.widgets.enabled = false,
+                "capsule" => config.widgets.capsule.enabled = false,
+                "player" => config.widgets.player.enabled = false,
+                "colorpicker" => config.color_picker.enabled = false,
+                // Nothing of theirs runs by itself: only their page goes.
+                _ => {}
+            }
+        }
         config
     }
 
@@ -739,7 +797,15 @@ impl Config {
             self.clipboard.hotkey = CLIPBOARD_HOTKEY.into();
         }
         self.clipboard.max_items = self.clipboard.max_items.clamp(5, 200);
-        if !crate::keys::is_hotkey(&self.launcher.hotkey) {
+        let picker = &mut self.color_picker;
+        if !crate::keys::is_hotkey(&picker.hotkey) {
+            picker.hotkey = COLOR_HOTKEY.into();
+        }
+        picker.recent.retain(|color| crate::colors::is_hex(color));
+        picker.recent.truncate(crate::colors::MAX_RECENT);
+        // The Windows key alone opens the launcher, in place of the Start menu.
+        let lone_win = cfg!(windows) && self.launcher.hotkey == crate::keys::LONE_WIN;
+        if !lone_win && !crate::keys::is_hotkey(&self.launcher.hotkey) {
             self.launcher.hotkey = LAUNCHER_HOTKEY.into();
         }
         self.launcher
@@ -952,6 +1018,20 @@ mod tests {
         assert_eq!(off.launcher.hotkey, config.launcher.hotkey);
         // The settings themselves are left as they were.
         assert!(config.accents.enabled && config.remap.rules.len() == 1);
+    }
+
+    #[test]
+    fn a_module_turned_off_from_the_administration_leaves_the_others_alone() {
+        let mut config = Config::default();
+        config.accents.enabled = true;
+        config.launcher.enabled = true;
+        config.key_display.enabled = true;
+        let hidden = ["keydisplay", "keytest", "unknown"].map(String::from);
+        let left = config.without(&hidden);
+        assert!(!left.key_display.enabled);
+        assert!(left.accents.enabled && left.launcher.enabled);
+        assert!(config.key_display.enabled);
+        assert_eq!(config.without(&[]), config);
     }
 
     #[test]

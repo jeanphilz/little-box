@@ -19,6 +19,7 @@ mod keyboard;
 mod layout;
 mod media;
 mod memory;
+mod picker;
 mod portal_shortcuts;
 mod region;
 mod session;
@@ -27,8 +28,8 @@ mod x11;
 
 pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
-pub use batteries::{batteries, battery_saver};
-pub use controls::{computer_sound, radios, set_radio};
+pub use batteries::{batteries, battery_saver, computer_battery};
+pub use controls::{computer_sound, connected, links, links_access, radios, set_link, set_radio};
 pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, OpenWindow, Picture,
@@ -37,15 +38,16 @@ pub use desktop::{
     reveal,
 };
 pub use files::{Drive, drives, recycle};
-pub use foreground::is_fullscreen;
+pub use foreground::{active_program, idle, is_fullscreen, is_maximized_at};
 pub use keyboard::{Engine, KeyReport, Listener, Options};
 pub use layout::{Layout, evdev_to_scancode, key_chars, layouts, scancode_to_evdev};
 pub use media::{media_command, media_cover, media_raise, media_seek, media_volume, now_playing};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, knows_foreground, listing, lower,
-    memory_status, own_mark, priority, restore_priority, resume, running_apps, running_services,
-    suspend, wait_for_exit,
+    memory_status, own_mark, priority, processor_time, restore_priority, resume, running_apps,
+    running_services, suspend, wait_for_exit,
 };
+pub use picker::pick_color;
 pub use portal_shortcuts::available as portal_shortcuts_available;
 pub use region::{fahrenheit, hour24, week_start};
 pub use session::{is_wayland, local_time, own_command, own_program, session_command};

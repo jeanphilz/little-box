@@ -298,6 +298,25 @@ pub fn file_description(path: &str) -> Option<String> {
         .map(|app| app.name)
 }
 
+/// (busy, total) since the computer started, all processors together.
+pub fn processor_time() -> (u64, u64) {
+    let text = fs::read_to_string("/proc/stat").unwrap_or_default();
+    let times: Vec<u64> = text
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .split_ascii_whitespace()
+        .skip(1)
+        // The last two, for the guests, are already in the first ones.
+        .take(8)
+        .filter_map(|time| time.parse().ok())
+        .collect();
+    let total: u64 = times.iter().sum();
+    // Idle, and waiting for a disk.
+    let idle: u64 = times.iter().skip(3).take(2).sum();
+    (total - idle, total)
+}
+
 /// (installed memory, available memory), in bytes.
 pub fn memory_status() -> (u64, u64) {
     let text = fs::read_to_string("/proc/meminfo").unwrap_or_default();

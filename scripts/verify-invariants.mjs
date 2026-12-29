@@ -121,7 +121,14 @@ function checkI18n() {
     }
   }
 
-  for (const htmlFile of ["index.html", "popup.html", "update.html", "widgets.html"]) {
+  for (const htmlFile of [
+    "index.html",
+    "popup.html",
+    "update.html",
+    "widgets.html",
+    "capsule.html",
+    "player.html",
+  ]) {
     const html = read(htmlFile);
     for (const match of html.matchAll(/data-i18n(?:-(?:placeholder|label))?="([^"]+)"/g)) {
       const key = match[1];

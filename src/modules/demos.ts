@@ -248,7 +248,72 @@ const hotcoffee: Scene = async (box, clock) => {
   await clock.hold(2600);
 };
 
+/** The pointer goes over a few colours; the plate next to it takes them. */
+const colorpicker: Scene = async (box, clock) => {
+  const colors = ["#ff8800", "#1463f3", "#22a06b", "#c026d3"];
+  const swatches = colors.map((color) => {
+    const swatch = node("demo-swatch");
+    swatch.style.background = color;
+    return swatch;
+  });
+  const name = words("");
+  const plate = node("demo-plate", name);
+  box.append(node("demo-swatches", ...swatches), plate);
+  await clock.wait(500);
+  for (const index of [0, 2, 3, 1]) {
+    for (const swatch of swatches) swatch.classList.toggle("is-pointed", swatch === swatches[index]);
+    plate.style.background = colors[index];
+    name.textContent = colors[index];
+    plate.classList.add("is-shown");
+    await clock.wait(650);
+  }
+  name.textContent = `✓ ${colors[1]}`;
+  await clock.hold(1800);
+};
+
+const widgets: Scene = async (box, { wait, hold }) => {
+  const time = new Intl.DateTimeFormat(document.documentElement.lang, { hour: "2-digit", minute: "2-digit", hour12: false });
+  const tiles = [node("", time.format(new Date())), node("", "19°"), node("", colorIcon("music"))];
+  box.append(node("demo-tiles", ...tiles));
+  await wait(200);
+  for (const tile of tiles) {
+    tile.classList.add("is-in");
+    await wait(260);
+  }
+  await hold(2600);
+  for (const tile of tiles) tile.classList.remove("is-in");
+  await wait(400);
+};
+
+const capsule: Scene = async (box, { wait, hold }, round) => {
+  const [icon, text]: [ColorIconName, string] = [
+    ["bluetooth", t("capsule.deviceOn")] as [ColorIconName, string],
+    ["time", `${t("widgets.timer")} 4:59`] as [ColorIconName, string],
+    ["wifi", t("capsule.online")] as [ColorIconName, string],
+  ][round % 3];
+  const pill = node("demo-pill", colorIcon(icon), words("", text));
+  box.append(pill);
+  await wait(250);
+  pill.classList.add("is-in");
+  await hold(1900);
+  pill.classList.remove("is-in");
+  await wait(500);
+};
+
+const player: Scene = async (box, { wait, hold }) => {
+  const passed = node("demo-passed");
+  box.append(node("demo-player", colorIcon("music"), words("", "Evening Light"), iconElement("pause"), passed));
+  await wait(200);
+  for (let part = 1; part <= 4; part++) {
+    passed.style.width = `${part * 25}%`;
+    await hold(900);
+  }
+};
+
 const SCENES: Record<string, Scene> = {
+  widgets,
+  capsule,
+  player,
   accents,
   keytest,
   remap,
@@ -259,6 +324,7 @@ const SCENES: Record<string, Scene> = {
   disk,
   memory,
   hotcoffee,
+  colorpicker,
 };
 
 /** Plays `scene` in `box` while it is on screen. `update` looks again at whether it

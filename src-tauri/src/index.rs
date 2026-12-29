@@ -87,6 +87,8 @@ struct State {
     full: bool,
     /// Icons already read, by application path (`None`: it has none).
     icons: HashMap<String, Option<Arc<Vec<u8>>>>,
+    /// Programs that the shortcuts open, already read.
+    targets: HashMap<String, Option<String>>,
     /// Programs of the open windows: their icon can be read too.
     programs: HashSet<String>,
     /// Programs of the memory list: their icon can be read too.
@@ -136,6 +138,8 @@ impl Index {
                 state.full = full;
                 state.built = Some(Instant::now());
                 state.building = false;
+                // A shortcut can open another program since.
+                state.targets.clear();
             }
             on_ready();
         });
@@ -186,6 +190,24 @@ impl Index {
         let icon = read(path).map(Arc::new);
         self.lock().icons.insert(path.to_string(), icon.clone());
         icon
+    }
+
+    /// Program that a shortcut opens. Read once, then kept.
+    #[cfg(windows)]
+    pub fn target(
+        &self,
+        shortcut: &str,
+        read: impl FnOnce(&str) -> Option<String>,
+    ) -> Option<String> {
+        if let Some(known) = self.lock().targets.get(shortcut) {
+            return known.clone();
+        }
+        // Read outside of the lock: the shell can be slow.
+        let target = read(shortcut);
+        self.lock()
+            .targets
+            .insert(shortcut.to_string(), target.clone());
+        target
     }
 
     /// The `limit` best entries. `habit` is a bonus by path.

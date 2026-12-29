@@ -3,7 +3,9 @@
 
 import type { Playing } from "../launcher/media";
 import type { Battery } from "../launcher/quick";
-import type { Ask, Weather } from "./tiles";
+import type { TimerState, Usage } from "./extras";
+import type { Ask } from "./face";
+import type { Weather } from "./tiles";
 
 /** Drawn for little-box: nobody's album. */
 const COVER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e2a47"/><stop offset=".55" stop-color="#d9603b"/><stop offset="1" stop-color="#f5b35c"/></linearGradient></defs><rect width="300" height="300" fill="url(#a)"/><circle cx="150" cy="158" r="62" fill="#ffe3b0"/><path d="M0 196c50-22 96-20 150-4s104 14 150-8v116H0z" fill="#7c2f3c"/><path d="M0 232c60-18 110-8 160 2s96 6 140-8v74H0z" fill="#3a1b34"/></svg>`;
@@ -39,6 +41,17 @@ function answer(command: string, args: Record<string, unknown> = {}): unknown {
   switch (command) {
     case "computer_batteries":
       return batteries;
+    case "usage_today":
+      return {
+        total: 15_900,
+        apps: ["Studio", "Browser", "Music", "Mail", "Notes"].map((name, at) => ({ path: name, name, seconds: [7200, 4500, 2400, 1200, 600][at] })),
+      } satisfies Usage;
+    case "timer_state":
+      return { total: 600_000, kept: 215_000, since: null } satisfies TimerState;
+    case "widgets_photo":
+      return new TextEncoder().encode(COVER).buffer;
+    case "computer_load":
+      return { processor: 18, memory: 54, disk: 71 };
     case "media_now":
       return { ...playing };
     case "media_picture":

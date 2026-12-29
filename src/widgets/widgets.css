@@ -35,6 +35,13 @@ html:has(body.desk) {
   initial-value: 0px;
 }
 
+@keyframes tile-over {
+  to {
+    scale: 0.93;
+    opacity: 0.55;
+  }
+}
+
 @keyframes tile-in {
   from {
     opacity: 0;
@@ -188,6 +195,36 @@ html:has(body.desk) {
   scale: 1;
 }
 
+/* After a right click: takes the widget off the desktop. */
+.tile .close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  color: #ffffff;
+  pointer-events: none;
+  background: rgb(20 24 34 / 88%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 22%);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 140ms ease-out,
+    scale 420ms var(--spring);
+}
+
+.tile .close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tile.is-closing .close {
+  pointer-events: auto;
+  opacity: 1;
+  scale: 1;
+}
+
 /* Where the tile that is held would go. */
 .landing {
   position: absolute;
@@ -235,8 +272,9 @@ html:has(body.desk) {
   will-change: transform;
 }
 
-/* Behind a full screen, only the minutes go on. */
-.is-paused .seconds {
+/* Behind an application that fills the screen, and on the battery saver, only the
+   minutes go on. */
+.is-calm .seconds {
   opacity: 0;
 }
 
@@ -273,10 +311,14 @@ html:has(body.desk) {
   opacity: 1;
 }
 
-/* Behind a full screen only the minutes go on. */
-.is-paused .rim path {
+.is-calm .rim path {
   stroke: var(--lb-ink-primary);
   opacity: 0.16;
+}
+
+/* The controls of the music only come with the pointer. */
+.is-calm .tile:not(:hover, :has(:focus-visible)) :is(.song input, .song-buttons) {
+  display: none;
 }
 
 .digits strong {
@@ -587,6 +629,446 @@ html:has(body.desk) {
   width: 21px;
   height: 21px;
   margin: 2px auto;
+}
+
+/* ---------- Timer ---------- */
+
+.timer {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px;
+}
+
+.dial {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 138px;
+  height: 138px;
+  padding-top: 8px;
+}
+
+.dial > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.dial .ring {
+  stroke-width: 7;
+}
+
+.dial .is-level {
+  stroke: var(--low);
+}
+
+.dial strong {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A stopwatch that waits says its name. */
+.dial strong.is-name {
+  font-size: 19px;
+  letter-spacing: 0;
+}
+
+.dial small {
+  margin-top: -14px;
+  color: var(--lb-ink-secondary);
+  font-size: 10.5px;
+}
+
+.dial-buttons {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  margin-top: 5px;
+}
+
+.dial-buttons button {
+  width: 26px;
+  height: 26px;
+}
+
+.dial-buttons .is-main {
+  width: 32px;
+  height: 32px;
+  color: var(--lb-bg-canvas);
+  background: var(--lb-ink-primary);
+}
+
+.dial-buttons .line-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.offers {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tile .offers button {
+  height: 40px;
+  padding: 0 4px;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--tile-line);
+  border-radius: 13px;
+}
+
+.tile .offers button[aria-pressed="true"] {
+  color: var(--lb-bg-canvas);
+  background: var(--lb-ink-primary);
+}
+
+.is-over .dial {
+  animation: tile-over 700ms ease-in-out 8 alternate;
+}
+
+/* ---------- Note ---------- */
+
+[data-kind="notes"] {
+  color: #3d3210;
+  background: linear-gradient(#ffeb9c, #ffdf73);
+}
+
+.note p {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note[data-long="true"] p {
+  font-size: 15px;
+}
+
+.note[data-long="very"] p {
+  font-size: 12.5px;
+}
+
+[data-size="large"] .note p {
+  font-size: 27px;
+}
+
+[data-size="large"] .note[data-long="true"] p {
+  font-size: 21px;
+}
+
+[data-size="large"] .note[data-long="very"] p {
+  font-size: 16px;
+}
+
+.note.is-empty p {
+  opacity: 0.6;
+}
+
+/* ---------- Pictures ---------- */
+
+.photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+[data-kind="photos"].has-photo .corner::before {
+  border-color: #ffffff;
+}
+
+/* ---------- System ---------- */
+
+.loads {
+  display: grid;
+  align-content: center;
+  gap: 11px;
+}
+
+.load {
+  --tone: #2f8fe8;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 8px;
+  align-items: baseline;
+  font-size: 12.5px;
+}
+
+.load[data-load="memory"] {
+  --tone: #9a5cf0;
+}
+
+.load[data-load="disk"] {
+  --tone: #12a594;
+}
+
+.load.is-full {
+  --tone: var(--hot);
+}
+
+.load span {
+  overflow: hidden;
+  color: var(--lb-ink-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.load strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.load i {
+  grid-column: 1 / -1;
+  height: 7px;
+  overflow: hidden;
+  background: var(--lb-line-strong);
+  border-radius: 7px;
+}
+
+.load i::before {
+  display: block;
+  width: calc(var(--load) * 1%);
+  height: 100%;
+  content: "";
+  background: var(--tone);
+  border-radius: 7px;
+  transition: width 900ms ease-out;
+}
+
+.load svg {
+  display: none;
+}
+
+[data-size="medium"] .loads {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+[data-size="medium"] .load {
+  position: relative;
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
+[data-size="medium"] .load svg {
+  display: block;
+  width: 80px;
+}
+
+[data-size="medium"] .load i {
+  display: none;
+}
+
+[data-size="medium"] .load strong {
+  position: absolute;
+  inset: 0 0 auto;
+  font-size: 17px;
+  line-height: 80px;
+  text-align: center;
+}
+
+.load .is-level {
+  stroke: var(--tone);
+  stroke-dasharray: var(--load) 100;
+  transition: stroke-dasharray 900ms ease-out;
+}
+
+/* ---------- Screen time: one column for each application ---------- */
+
+.usage {
+  display: flex;
+  gap: 14px;
+  padding: 13px 14px 10px;
+}
+
+.time-total {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 92px;
+  padding-bottom: 2px;
+}
+
+.time-total :is(small, span) {
+  overflow: hidden;
+  color: var(--lb-ink-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.time-total strong {
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.columns-of-time {
+  display: grid;
+  flex: 1;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 7px;
+}
+
+.time-app {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+}
+
+.time-column {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 38px;
+  overflow: hidden;
+  background: var(--tile-line);
+  border-radius: 13px;
+}
+
+/* The icon stands at the top of its column; there is always room for it. */
+.time-level {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: calc(34px + (100% - 34px) * var(--level));
+  padding-top: 6px;
+  background: linear-gradient(var(--tone), color-mix(in srgb, var(--tone) 45%, var(--lb-bg-canvas)));
+  border-radius: 13px;
+}
+
+.time-level img {
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
+}
+
+.time-level b {
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.time-app small {
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- World clock ---------- */
+
+.cities {
+  display: grid;
+  align-content: center;
+  gap: 9px;
+  padding: 12px 14px;
+}
+
+.city {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.city > span {
+  min-width: 0;
+}
+
+.city b,
+.city small {
+  display: block;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.city small {
+  color: var(--lb-ink-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.city strong {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-size="medium"] .cities {
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+[data-size="medium"] .city {
+  flex-direction: column;
+  gap: 5px;
+  justify-content: flex-start;
+  height: 128px;
+  text-align: center;
+}
+
+[data-size="medium"] .city > span {
+  width: 100%;
+}
+
+[data-size="medium"] .city svg {
+  width: 62px;
+  height: 62px;
+}
+
+[data-size="medium"] .city strong {
+  order: 1;
+  font-size: 13.5px;
+}
+
+[data-size="medium"] .city > span {
+  order: 2;
+}
+
+.city svg {
+  color: #14171f;
+}
+
+.city-face {
+  fill: #ffffff;
+  stroke: var(--lb-line-strong);
+}
+
+.is-night svg {
+  color: #ffffff;
+}
+
+.is-night .city-face {
+  fill: #20242f;
 }
 
 /* ---------- Nothing to show ---------- */
@@ -988,6 +1470,78 @@ html:has(body.desk) {
 }
 }
 
+/* ---------- On Linux: plain widgets, in the colours of the theme ---------- */
+
+.desk.is-plain {
+  .tile,
+  .tile :is(button, .cover) {
+    transition: none;
+  }
+
+  .tile {
+    --tile-shadow: 0 0 0 0 transparent;
+  }
+
+  .tile[data-kind] {
+    color: var(--lb-ink-primary);
+    background: var(--lb-bg-canvas);
+  }
+
+  .tile:is(.has-sky, .has-media, .has-photo) .corner::before {
+    border-color: var(--lb-ink-secondary);
+  }
+
+  .rim,
+  .melt,
+  .seconds,
+  .source {
+    display: none;
+  }
+
+  /* The cover as a small picture, the title beside it or under it. */
+  .tile .cover:not(.is-icon) {
+    inset: 14px auto auto 14px;
+    width: 64px;
+    height: 64px;
+    mask-image: none;
+    border-radius: 12px;
+  }
+
+  [data-size="medium"] .cover:not(.is-icon) {
+    top: 47px;
+  }
+
+  [data-size="medium"] .cover.is-icon {
+    margin: 51px 19px;
+  }
+
+  [data-size="medium"] .song {
+    inset-inline-start: 94px;
+  }
+
+  [data-size="large"] .cover:not(.is-icon) {
+    width: 180px;
+    height: 180px;
+  }
+
+  .tile .song {
+    opacity: 1;
+    translate: none;
+  }
+
+  .song small {
+    color: var(--lb-ink-secondary);
+  }
+
+  .song input::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, currentcolor var(--at, 0%), var(--lb-line-strong) var(--at, 0%));
+  }
+
+  .song input::-webkit-slider-thumb {
+    background: currentcolor;
+  }
+}
+
 /* ---------- In the settings: the tiles to choose from, in small ---------- */
 
 .widget-choices {
@@ -999,16 +1553,150 @@ html:has(body.desk) {
 .widget-choice {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
-  padding: 12px 12px 9px;
-  font-weight: 500;
-  cursor: pointer;
   background: var(--lb-bg-canvas);
   border: 2px solid var(--lb-line, var(--lb-border));
   border-radius: 20px;
   transition: scale 420ms var(--spring);
+}
+
+.widget-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 9px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.widget-choice[hidden] {
+  display: none;
+}
+
+.pill-picture {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-width: 178px;
+}
+
+.pill-picture > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 46px;
+  padding: 0 15px;
+  color: #4ade80;
+  background: radial-gradient(120% 130% at 92% 0%, rgb(74 222 128 / 30%), transparent 62%), #0d0f15;
+  border-radius: 20px;
+}
+
+.pill-picture svg {
+  width: 24px;
+  height: 24px;
+}
+
+.pill-picture b {
+  color: #eef1f6;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The page of one widget. */
+#widget-back {
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.widget-look {
+  display: grid;
+  place-items: center;
+  min-height: 230px;
+  overflow: hidden;
+}
+
+.widget-look .tile {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--tile-line);
+}
+
+#widgets-capsule-panel h2:not(:first-child) {
+  margin-top: 20px;
+}
+
+.corners {
+  position: relative;
+  width: 168px;
+  height: 100px;
+  border: 2px solid var(--lb-border-strong);
+  border-radius: 14px;
+}
+
+.corner-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 40px;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+}
+
+.corner-point::before {
+  width: 13px;
+  height: 13px;
+  content: "";
+  background: var(--lb-border-strong);
+  border-radius: 6px;
+  transition:
+    width 320ms var(--spring),
+    background 160ms ease-out;
+}
+
+.corner-point:hover::before {
+  background: var(--lb-ink-secondary);
+}
+
+.corner-point[aria-pressed="true"]::before {
+  width: 30px;
+  background: var(--lb-accent);
+}
+
+.is-top-left {
+  top: 0;
+  left: 0;
+}
+
+.is-top-right {
+  top: 0;
+  right: 0;
+}
+
+.is-bottom-left {
+  bottom: 0;
+  left: 0;
+}
+
+.is-bottom-right {
+  right: 0;
+  bottom: 0;
+}
+
+.capsule-tells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 14px;
+  margin-bottom: 14px;
 }
 
 .widget-choice:hover {
@@ -1028,7 +1716,7 @@ html:has(body.desk) {
   outline-offset: 2px;
 }
 
-.widget-choices .widget-choice > input[type="checkbox"] {
+.widget-choices .mark > input[type="checkbox"] {
   position: absolute;
   opacity: 0;
 }
@@ -1070,9 +1758,9 @@ html:has(body.desk) {
   padding: 2px 9px;
   font-size: 0.72rem;
   font-weight: 600;
-  color: #3d2500;
+  color: #14110a;
   white-space: nowrap;
-  background: linear-gradient(100deg, #ffd66b, #ffb443);
+  background: linear-gradient(100deg, #f5e1a9, #d9b25e);
   border-radius: 99px;
   translate: -50% 0;
 }
@@ -1094,15 +1782,15 @@ html:has(body.desk) {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  color: var(--lb-bg-canvas);
-  background: var(--lb-accent);
+  width: 26px;
+  height: 26px;
+  color: transparent;
+  cursor: pointer;
+  background: var(--lb-bg-canvas);
+  border: 2px solid var(--lb-border-strong);
   border-radius: 50%;
-  opacity: 0;
-  scale: 0.4;
   transition:
-    opacity 140ms ease-out,
+    background 140ms ease-out,
     scale 420ms var(--spring);
 }
 
@@ -1112,7 +1800,299 @@ html:has(body.desk) {
   stroke-width: 3;
 }
 
+.widget-choice .mark:hover {
+  scale: 1.12;
+}
+
 .widget-choice:has(:checked) .mark {
-  opacity: 1;
-  scale: 1;
+  color: var(--lb-bg-canvas);
+  background: var(--lb-accent);
+  border-color: var(--lb-accent);
+}
+
+/* ---------- What can be bought: black, a little gold, in both themes ---------- */
+
+.gold {
+  position: relative;
+  overflow: hidden;
+  color: #f4efe4;
+  background: #0a0a0b;
+  border-color: rgb(224 188 112 / 38%);
+}
+
+.gold h2 {
+  margin: 0;
+  font-size: 1.55rem;
+  line-height: 1.15;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.gold p {
+  margin: 0;
+  color: rgb(244 239 228 / 78%);
+}
+
+.gold-beams {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+.gold,
+.gold-body {
+  isolation: isolate;
+}
+
+/* The price, in black. */
+.gold-plate {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 26px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #14110a;
+  cursor: pointer;
+  background: linear-gradient(176deg, #f7e6b6, #e6c778 55%, #d3a84e);
+  border: 0;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 60%),
+    0 10px 28px rgb(0 0 0 / 45%);
+  transition: scale 420ms var(--spring-bouncy);
+}
+
+.gold-plate span {
+  display: grid;
+  text-align: start;
+}
+
+.gold-plate small {
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.gold-plate strong {
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #000;
+  letter-spacing: -0.02em;
+}
+
+.gold-plate:hover {
+  scale: 1.03;
+}
+
+.gold-plate:active {
+  scale: 0.97;
+}
+
+.gold-plate:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/* A reflection crosses it when the pointer comes. */
+.gold-plate::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 55%) 50%, transparent 62%);
+  translate: -110% 0;
+}
+
+.gold-plate:hover::after {
+  translate: 110% 0;
+  transition: translate 700ms ease-out;
+}
+
+#widgets-shop:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 28px;
+}
+
+#widgets-shop > div {
+  flex: 1 1 260px;
+}
+
+#widgets-shop h2 {
+  margin-bottom: 6px;
+}
+
+/* The text stays readable over the light. */
+#widgets-shop::before,
+.gold-body::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: linear-gradient(90deg, rgb(10 10 11 / 94%) 30%, rgb(10 10 11 / 55%) 65%, transparent);
+}
+
+:dir(rtl) > #widgets-shop::before {
+  scale: -1 1;
+}
+
+.gold-body::before {
+  background: linear-gradient(transparent 16%, rgb(10 10 11 / 84%) 52%, rgb(10 10 11 / 80%) 78%, rgb(10 10 11 / 35%));
+}
+
+#gold {
+  width: min(33rem, calc(100vw - 32px));
+  max-width: none;
+  padding: 0;
+  outline: 0;
+  border-radius: 30px;
+  box-shadow:
+    0 30px 90px rgb(0 0 0 / 60%),
+    0 0 70px rgb(224 170 70 / 14%);
+}
+
+.gold-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  padding: 34px 32px 20px;
+  text-align: center;
+}
+
+/* Above the shadow of the cards. */
+.gold-body > :is(h2, p) {
+  position: relative;
+}
+
+.gold-body h2 {
+  font-size: 1.95rem;
+}
+
+.gold-body > p {
+  max-width: 25rem;
+}
+
+.gold-body .gold-plate {
+  width: min(100%, 23rem);
+  margin-top: 10px;
+}
+
+.gold p.gold-error {
+  font-weight: 600;
+  color: #ffd1c2;
+}
+
+#gold-later,
+#gold-close {
+  font: inherit;
+  color: rgb(244 239 228 / 75%);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+}
+
+#gold-later {
+  padding: 8px 18px;
+}
+
+#gold-close {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-end: 14px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: rgb(10 10 11 / 60%);
+}
+
+#gold-close .line-icon {
+  width: 16px;
+  height: 16px;
+}
+
+:is(#gold-later, #gold-close):is(:hover, :focus-visible) {
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
+}
+
+/* A hand of cards, dealt one after the other. */
+#gold-hand {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 176px;
+  margin-bottom: 30px;
+}
+
+.gold-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 112px;
+  height: 146px;
+  padding: 10px 8px;
+  margin-inline: -12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #e6dcc6;
+  background: linear-gradient(170deg, #1d1c1b, #0d0d0e);
+  border: 1px solid rgb(224 188 112 / 62%);
+  border-radius: 20px;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 55%);
+  transform: translateY(calc(var(--turn) * var(--turn) * 7px)) rotate(calc(var(--turn) * 5deg));
+  animation: gold-deal 620ms calc(140ms + (var(--turn) + 2) * 70ms) var(--spring) backwards;
+}
+
+.gold-card .desk {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+
+.gold-card .tile {
+  position: relative;
+}
+
+@keyframes gold-deal {
+  from {
+    opacity: 0;
+    transform: translateY(120px) rotate(0) scale(0.7);
+  }
+}
+
+#gold[open] .gold-beams {
+  animation: gold-light 900ms ease-out;
+}
+
+@keyframes gold-light {
+  from {
+    opacity: 0;
+    scale: 1.25;
+  }
+}
+
+#widgets-zones {
+  margin-bottom: 10px;
+}
+
+#widgets-zones .line-icon {
+  width: 13px;
+  height: 13px;
 }

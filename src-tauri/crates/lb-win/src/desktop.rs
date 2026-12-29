@@ -45,6 +45,7 @@ const WM_APP_WRITE: u32 = WM_APP + 2;
 pub enum Shortcut {
     Clipboard = 0,
     Launcher = 1,
+    Color = 2,
 }
 
 #[derive(Debug)]
@@ -85,6 +86,7 @@ pub enum Content<'a> {
 pub struct DesktopSettings {
     pub clipboard: Option<Vec<u32>>,
     pub launcher: Option<Vec<u32>>,
+    pub color: Option<Vec<u32>>,
     /// Also keep copied images.
     pub images: bool,
 }
@@ -154,7 +156,7 @@ impl Desktop {
     /// (already taken by another program).
     pub fn configure(&self, settings: &DesktopSettings) -> Vec<Shortcut> {
         let refused = self.send(WM_APP_HOTKEYS, (&raw const *settings).cast());
-        [Shortcut::Clipboard, Shortcut::Launcher]
+        [Shortcut::Clipboard, Shortcut::Launcher, Shortcut::Color]
             .into_iter()
             .filter(|&s| refused & (1 << s as isize) != 0)
             .collect()
@@ -240,6 +242,7 @@ fn apply(window: HWND, settings: &DesktopSettings) -> isize {
     for (shortcut, ids) in [
         (Shortcut::Clipboard, &settings.clipboard),
         (Shortcut::Launcher, &settings.launcher),
+        (Shortcut::Color, &settings.color),
     ] {
         let id = shortcut as i32;
         unsafe {
@@ -296,10 +299,10 @@ unsafe extern "system" fn window_proc(
             }
         }
         WM_HOTKEY => {
-            let shortcut = if wparam.0 == Shortcut::Clipboard as usize {
-                Shortcut::Clipboard
-            } else {
-                Shortcut::Launcher
+            let shortcut = match wparam.0 {
+                id if id == Shortcut::Clipboard as usize => Shortcut::Clipboard,
+                id if id == Shortcut::Color as usize => Shortcut::Color,
+                _ => Shortcut::Launcher,
             };
             let active = unsafe { GetForegroundWindow() }.0 as isize;
             emit(DesktopEvent::Shortcut {
@@ -662,7 +665,7 @@ pub(crate) fn shell_name(path: &str) -> Option<String> {
 
 /// Program that a shortcut opens. `None` if it is gone, or if the shortcut only
 /// names a file of the Windows installer.
-fn shortcut_target(path: &str) -> Option<String> {
+pub fn shortcut_target(path: &str) -> Option<String> {
     let shortcut = wide(path);
     let target = on_shell_thread(|| unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;

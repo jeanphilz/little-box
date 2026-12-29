@@ -9,8 +9,8 @@ import { iconElement, type IconName } from "../icons";
 import { slide } from "../motion";
 import { showAppIcon } from "./app-icons";
 import { mediaBar } from "./media";
-import type { Context } from "./plugins";
-import { quickLine, quickRow } from "./quick";
+import { trashFolder, type Context } from "./plugins";
+import { quickLine, quickRow, type Say } from "./quick";
 
 interface AppEntry {
   name: string;
@@ -117,18 +117,23 @@ function group(title: string | Node, ...children: Node[]) {
 }
 
 /** `changed`: the content, thus its height, is another one. `leaving`: what the
- * box holds is about to go. */
+ * box holds is about to go. `notify`: the bar says what was changed. `fill`:
+ * searches this. */
 export function home(
   box: HTMLElement,
   hint: HTMLElement,
   changed: (view: "home" | "apps") => void,
   leaving: (view: "home" | "apps" | null) => void,
+  notify: Say,
+  fill: (text: string) => void,
 ) {
   let view: "home" | "apps" | null = null;
   /** Power button waiting for its second click. */
   let armed: HTMLElement | null = null;
   /** Brings back the line that the power buttons replace. */
   let closePower: (() => void) | null = null;
+  /** Networks or devices, under the line of the controls. */
+  let links: HTMLElement | null = null;
   /** A slower answer of a view that was left is ignored. */
   let turn = 0;
 
@@ -173,6 +178,17 @@ export function home(
   function say(text: string, warning = false) {
     hint.textContent = text;
     hint.classList.toggle("is-warning", warning);
+  }
+
+  /** Shows this list under the line, instead of the one of another control. */
+  function unfold(panel: HTMLElement | null, owner?: HTMLElement) {
+    for (const radio of box.querySelectorAll(".quick-radio")) {
+      if (!panel || radio !== owner) radio.dispatchEvent(new Event("quick-fold"));
+    }
+    if (links !== panel) links?.remove();
+    links = panel;
+    if (panel && !panel.isConnected) box.querySelector(".quick")?.after(panel);
+    changed("home");
   }
 
   function disarm() {
@@ -228,6 +244,7 @@ export function home(
     back.setAttribute("aria-label", back.title);
     choices.append(back, ...POWER.map(power));
     open.addEventListener("click", () => {
+      if (links) unfold(null);
       line.replaceWith(choices);
       choices.classList.add("is-new");
       back.focus();
@@ -245,6 +262,7 @@ export function home(
 
   function show(next: "home" | "apps", ...children: Node[]) {
     closePower = null;
+    links = null;
     leaving(view);
     view = next;
     box.classList.remove("is-playing");
@@ -260,22 +278,33 @@ export function home(
     const [{ folders, apps }, bar, quick] = await Promise.all([
       invoke<HomeData>("launcher_home"),
       playing ? media.start(lyrics) : null,
-      disabledPlugins.includes("controls") ? null : quickRow(say),
+      disabledPlugins.includes("controls") ? null : quickRow(notify, unfold),
     ]);
     if (current !== turn) return;
     const line = disabledPlugins.includes("commands") ? quick : withPower(quick ?? quickLine());
     const parts: Node[] = [bar, line].filter((node) => node !== null);
+    const shortcuts = document.createElement("span");
+    shortcuts.className = "home-shortcuts";
+    if (context.config.clipboard.enabled && !disabledPlugins.includes("clipboard")) {
+      const clips = button("chip", colorIcon("clipboard"), label(t("clipboard.title")));
+      clips.title = t("plugin.clipboard");
+      clips.addEventListener("click", () => fill(","));
+      shortcuts.append(clips);
+    }
+    shortcuts.append(opens(button("chip", colorIcon("trash"), label(t("folder.trash"))), trashFolder(context.os)));
     if (folders.length && context.config.launcher.foldersShown) {
       const tiles = folders.map(({ id, path }) => {
         return opens(tile(FOLDER_ICONS[id] ?? "folder", t(`folder.${id}` as Key)), path);
       });
       parts.push(group(t("launcher.homeFolders"), ...tiles));
+      parts.at(-1)!.firstChild!.appendChild(shortcuts);
     }
     const all = tile("launcher", t("launcher.allApps"));
     all.addEventListener("click", openApps);
     const title = button("more-apps", label(t("launcher.apps"), ""), iconElement("next"));
     title.addEventListener("click", openApps);
     parts.push(group(title, ...apps.map(appTile), all));
+    if (!shortcuts.isConnected && !shortcuts.parentNode) parts.at(-1)!.firstChild!.appendChild(shortcuts);
     show("home", ...parts);
   }
 
@@ -312,6 +341,7 @@ export function home(
     view = null;
     armed = null;
     closePower = null;
+    links = null;
     seen.disconnect();
     box.classList.remove("is-playing");
     box.replaceChildren();
@@ -351,8 +381,12 @@ export function home(
     },
     /** Play or pause, from the large cover. */
     toggleMedia: () => media.toggle(),
-    /** Leaves the large cover, or the power buttons; `false` without them. */
+    /** Leaves the large cover, a list or the power buttons; `false` without them. */
     reduce() {
+      if (links) {
+        unfold(null);
+        return true;
+      }
       if (!closePower) return media.reduce();
       closePower();
       return true;
