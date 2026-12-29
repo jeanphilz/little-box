@@ -23,7 +23,7 @@ version. It can be changed later on the status service.
 - Capsule (Windows): it shows the volume when it changes, in place of the window of Windows.
 - Capsule: a button opens a screen saver with the time and the music, or your photos. It can be turned off.
 - Color picker: a small window shows the color that was picked, its codes and the last ones.
-- Settings (Windows): an activation key opens the paid features on one computer. It can be turned off, then on again.
+- Settings (Windows): an activation key opens the paid features on one computer. It can be turned off, then on again. The window of the purchase leads to it.
 - Updates (Windows): a small window says once that a new version is there, and installs it.
 - Purchases (Windows): the copy of the website leads to the one of the Microsoft Store. Once that one is installed, it removes itself and the settings stay.
 

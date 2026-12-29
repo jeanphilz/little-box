@@ -1971,7 +1971,7 @@ html:has(body.desk) {
   flex-direction: column;
   gap: 12px;
   align-items: center;
-  padding: 34px 32px 20px;
+  padding: 34px 32px 22px;
   text-align: center;
 }
 
@@ -1998,7 +1998,7 @@ html:has(body.desk) {
   color: #ffd1c2;
 }
 
-#gold-later,
+#gold-key,
 #gold-close {
   font: inherit;
   color: rgb(244 239 228 / 75%);
@@ -2008,8 +2008,9 @@ html:has(body.desk) {
   border-radius: 12px;
 }
 
-#gold-later {
+#gold-key {
   padding: 8px 18px;
+  color: #e9c987;
 }
 
 #gold-close {
@@ -2028,7 +2029,7 @@ html:has(body.desk) {
   height: 16px;
 }
 
-:is(#gold-later, #gold-close):is(:hover, :focus-visible) {
+#gold :is(#gold-key, #gold-close):is(:hover, :focus-visible) {
   color: #fff;
   background: rgb(255 255 255 / 10%);
 }

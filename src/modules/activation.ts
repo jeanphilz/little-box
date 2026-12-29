@@ -17,18 +17,21 @@ interface View {
 const EVERY = 32_000;
 const ERRORS = ["format", "wait", "failed"] as const;
 
-export function initActivation() {
+/** `openPage`: shows the settings, where the keys are. */
+export function initActivation(openPage: () => void) {
   const form = element<HTMLFormElement>("activation-form");
   const key = element<HTMLInputElement>("activation-key");
   const send = element<HTMLButtonElement>("activation-send");
   const check = element<HTMLButtonElement>("activation-check");
   const failure = element("activation-error");
+  /** In the golden window: another way than to pay. */
+  const have = element("gold-key");
   let view: View | null = null;
   let failed: (typeof ERRORS)[number] | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function draw() {
-    element("activation-panel").hidden = !view?.offered;
+    element("activation-panel").hidden = have.hidden = !view?.offered;
     if (!view) return;
     const { state, end } = view;
     const asking = state !== "pending" && state !== "active";
@@ -67,6 +70,15 @@ export function initActivation() {
   element("activation-other").addEventListener("click", async () => {
     await ask("activation_forget");
     key.focus();
+  });
+  have.addEventListener("click", () => {
+    element<HTMLDialogElement>("gold").close();
+    openPage();
+    const panel = element<HTMLDetailsElement>("activation-panel");
+    panel.open = true;
+    panel.scrollIntoView({ block: "center" });
+    // A key that waits is followed there.
+    (form.hidden ? check : key).focus({ preventScroll: true });
   });
   listen("status-changed", () => ask("activation_view", {}, true));
   renderers.push(draw);

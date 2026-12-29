@@ -108,7 +108,7 @@ pages[""] = initDashboard();
 initAccents();
 pages.accents = initCustomKeys();
 pages.general = initGeneral();
-initActivation();
+initActivation(() => open("general"));
 // initSounds();
 pages.keytest = initKeytest();
 pages.remap = initRemap();

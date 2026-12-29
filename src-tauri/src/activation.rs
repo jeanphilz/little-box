@@ -260,9 +260,10 @@ pub fn follow(app: &AppHandle) -> Result<(), String> {
     ask(app, &key)
 }
 
-/// This copy sells something, and can check an agreement.
+/// This copy sells something, and can check an agreement. Never on Linux, where
+/// everything is free.
 fn is_offered() -> bool {
-    widgets::sells() && status::active() && service().is_some()
+    cfg!(windows) && widgets::sells() && status::active() && service().is_some()
 }
 
 #[derive(Serialize)]

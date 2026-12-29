@@ -103,10 +103,9 @@ export function goldWindow(purchase: () => Promise<boolean>) {
   const hand = element("gold-hand");
   const buy = element<HTMLButtonElement>("gold-buy");
   const close = element<HTMLButtonElement>("gold-close");
-  const later = element("gold-later");
   let drawn = false;
   close.replaceChildren(iconElement("close"));
-  for (const button of [close, later]) button.addEventListener("click", () => dialog.close());
+  close.addEventListener("click", () => dialog.close());
   buy.addEventListener("click", async () => {
     if (await purchase()) dialog.close();
   });
