@@ -2,7 +2,7 @@
 // (shortcut, duration, chosen sound…).
 
 import { joinColon, soundName, t, type Key } from "../i18n";
-import { keyLabel, loadChars } from "../keyboard-layout";
+import { formatShortcut, loadChars } from "../keyboard-layout";
 import { renderers, save, showError, state } from "../state";
 import { widgetsAllowed } from "./widgets";
 
@@ -13,13 +13,11 @@ interface Card {
   detail: () => string;
 }
 
-const SPACE = 0x39;
-
-/** Short form, without the side: "Alt + ⇧ + V". */
+/** Short form, without the side: "Alt + Shift + V". */
 function shortcut(keys: number[]) {
   // On Wayland without the GlobalShortcuts portal, shortcuts are configured in system settings.
   if (state.platform.wayland && !state.platform.portalShortcuts) return t("dashboard.wayland");
-  return keys.map((id) => (id === SPACE ? t("keys.space") : keyLabel(id))).join(" + ");
+  return formatShortcut(keys);
 }
 
 /** One entry per `data-for` tile of the page. */
