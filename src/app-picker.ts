@@ -59,7 +59,7 @@ export function appPicker(host: HTMLElement, read: () => string[], write: (apps:
           choose.type = "button";
           choose.append(name, title);
           choose.addEventListener("click", () => {
-            choose.parentElement!.remove();
+            choose.parentElement?.remove();
             add(app.exe);
           });
           const item = document.createElement("li");

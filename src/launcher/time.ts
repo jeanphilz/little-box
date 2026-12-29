@@ -72,7 +72,7 @@ export type TimeAnswer =
 function zoneOf(city: string) {
   if (CITIES[city]) return CITIES[city];
   const zones = Intl.supportedValuesOf?.("timeZone") ?? [];
-  const name = (zone: string) => fold(zone.split("/").pop()!.replaceAll("_", " "));
+  const name = (zone: string) => fold((zone.split("/").pop() ?? zone).replaceAll("_", " "));
   return zones.find((zone) => name(zone) === city) ?? (city.length > 2 ? zones.find((zone) => name(zone).startsWith(city)) : undefined);
 }
 
@@ -115,5 +115,5 @@ export function readTime(query: string, now = new Date()): TimeAnswer | null {
   // "times" or "database" are not a question about the time.
   if (!city || !text.includes(" ")) return null;
   const zone = zoneOf(city);
-  return zone ? { kind: "city", date: now, city: zone.split("/").pop()!.replaceAll("_", " "), zone } : null;
+  return zone ? { kind: "city", date: now, city: (zone.split("/").pop() ?? zone).replaceAll("_", " "), zone } : null;
 }

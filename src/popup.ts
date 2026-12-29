@@ -243,7 +243,7 @@ async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElem
       time.dateTime = new Date(item.copiedAt).toISOString();
       time.textContent = copyTime(item.copiedAt);
       time.title = fullTime(item.copiedAt);
-      node.querySelector(".actions")!.before(time);
+      node.querySelector(".actions")?.before(time);
     }
     node.classList.toggle("is-full", full);
     node.classList.toggle("is-pinned", item.pinned);
@@ -278,9 +278,10 @@ async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElem
     move(lines);
     for (const [id, node] of before) {
       // What is removed leaves by the side, and the others close up.
-      if (lines.has(id) || from.get(id)! > list.scrollTop + list.clientHeight) continue;
+      const top = from.get(id);
+      if (lines.has(id) || top === undefined || top > list.scrollTop + list.clientHeight) continue;
       node.classList.add("is-gone");
-      node.style.top = `${from.get(id)}px`;
+      node.style.top = `${top}px`;
       list.append(node);
       fade(node, { transform: "translateX(24px)" });
     }
