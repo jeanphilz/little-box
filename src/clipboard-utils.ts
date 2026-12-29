@@ -1,6 +1,6 @@
 // Pure filtering helpers for the clipboard history popup.
 
-import { match } from "./launcher/match";
+import { fold } from "./launcher/match";
 
 export interface ClipItem {
   id: number;
@@ -14,17 +14,18 @@ export interface ClipItem {
 
 /** Filters clipboard items by case- and accent-insensitive multi-word query. */
 export function filterClips(items: ClipItem[], query: string, imageWord = "image"): ClipItem[] {
-  const trimmed = query.trim();
-  if (!trimmed) return items;
+  const terms = fold(query).split(/\s+/).filter(Boolean);
+  if (!terms.length) return items;
   return items.filter((item) => {
     if (item.image) {
       const { width, height } = item.image;
-      const haystack = `${width}x${height} ${width} × ${height} image ${imageWord}`;
-      return match(trimmed, haystack) !== undefined;
+      const haystack = fold(`${width}x${height} ${width} × ${height} image ${imageWord}`);
+      return terms.every((term) => haystack.includes(term));
     }
     if (item.files.length) {
-      return item.files.some((path) => match(trimmed, path) !== undefined);
+      const haystack = fold(item.files.join("\n"));
+      return terms.every((term) => haystack.includes(term));
     }
-    return match(trimmed, item.text) !== undefined;
+    return terms.every((term) => fold(item.text).includes(term));
   });
 }
