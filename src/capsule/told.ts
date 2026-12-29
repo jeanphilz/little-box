@@ -114,12 +114,26 @@ export function told(news: News): Activity | null {
   }
 }
 
-/** The volume of the computer, while it changes. */
-export function sounding({ level, muted }: Sound): Activity {
-  const heard = muted ? 0 : Math.round(level * 100);
-  const bar = `<span class="level" style="--level:${heard}%"></span><span class="num is-level">${percent(heard)}</span>`;
-  return say("volume", "#cfd6e4", heard ? ICONS.volume : ICONS.muted, "notice.volume", "", bar);
+/** Seen at a glance, while it changes. `level`: in hundredths. */
+export interface Gauge extends Activity {
+  level: number;
 }
+
+const gauge = (level: number, one: (bar: string) => Activity): Gauge => ({
+  ...one(`<span class="level" style="--level:${level}%"></span><span class="num is-level">${percent(level)}</span>`),
+  level,
+});
+
+export const isGauge = (one: Activity | null): one is Gauge => !!one && "level" in one;
+
+/** The volume of the computer. */
+export function sounding({ level, muted }: Sound): Gauge {
+  const heard = muted ? 0 : Math.round(level * 100);
+  return gauge(heard, (bar) => say("volume", "#cfd6e4", heard ? ICONS.volume : ICONS.muted, "notice.volume", "", bar));
+}
+
+/** The brightness of the screen. */
+export const lighting = (level: number): Gauge => gauge(level, (bar) => say("light", "#ffe9b0", ICONS.light, "capsule.act.light", "", bar));
 
 /** The timer, or the stopwatch. */
 export function timing(timer: TimerState, now = Date.now()): Activity {

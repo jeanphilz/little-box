@@ -20,7 +20,7 @@ version. It can be changed later on the status service.
 
 - Capsule: hold the pointer against the edge of the screen to pull it out. It shows the time, Wi-Fi and Bluetooth, the timer, the stopwatch and the music with its lyrics, one thing at a time.
 - Capsule: it can also stand at the top, in the middle.
-- Capsule (Windows): it shows the volume when it changes, in place of the window of Windows.
+- Capsule (Windows): it shows the volume when it changes, in place of the window of Windows, and the brightness of the screen.
 - Capsule: a button opens a screen saver with the time and the music, or your photos. It can be turned off.
 - Color picker: a small window shows the color that was picked, its codes and the last ones.
 - Settings (Windows): an activation key opens the paid features on one computer. It can be turned off, then on again. The window of the purchase leads to it.

@@ -330,12 +330,14 @@ export function initWidgets() {
     options(element("capsule-when"), [[false, t("capsule.events")], [true, t("capsule.always")]], capsule.stays, change("stays"));
     chime.checked = capsule.sound;
     rest.checked = capsule.saver;
-    const told = ["volume", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
+    const told = ["volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
     const holder = element("capsule-tells");
     if (!holder.childElementCount) {
       for (const name of told) {
         const label = document.createElement("label");
         label.className = "check";
+        // Only Windows tells it.
+        label.hidden = name === "light" && state.platform?.os === "linux";
         const box = document.createElement("input");
         box.type = "checkbox";
         box.addEventListener("change", () => {

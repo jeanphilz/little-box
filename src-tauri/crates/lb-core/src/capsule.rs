@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 /// What it can tell, each one with its switch.
-pub const ACTIVITIES: [&str; 9] = [
-    "volume", "charge", "low", "device", "wifi", "shot", "download", "timer", "music",
+pub const ACTIVITIES: [&str; 10] = [
+    "volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

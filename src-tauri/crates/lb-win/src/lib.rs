@@ -8,6 +8,7 @@
 mod audio;
 mod awake;
 mod batteries;
+mod brightness;
 mod caret;
 mod deskicons;
 mod desktop;
@@ -37,6 +38,7 @@ mod winsettings;
 
 pub use awake::Awake;
 pub use batteries::{batteries, battery_saver, computer_battery};
+pub use brightness::BrightnessWatch;
 pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,

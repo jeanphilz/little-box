@@ -13,7 +13,7 @@ import { applyAppearance, type Config } from "../state";
 import { blockReload } from "../webview-guard";
 import { ring as chimes, type TimerState } from "../widgets/extras";
 import { center } from "./center";
-import { cardOf, coming, idle, interrupts, playing, rung, safe, sounding, timing, told, type Activity, type Card, type News, type Song, type Sound } from "./told";
+import { cardOf, coming, idle, interrupts, isGauge, lighting, playing, rung, safe, sounding, timing, told, type Activity, type Card, type Gauge, type News, type Song, type Sound } from "./told";
 
 interface State {
   config: Config;
@@ -22,6 +22,7 @@ interface State {
   news: News[];
   pull: Pull | null;
   sound: Sound | null;
+  light: number | null;
   timer: TimerState | null;
   clock: TimerState;
   downloads: { name: string; size: number }[];
@@ -36,7 +37,7 @@ type Pull = "start" | "back" | "open";
 
 /** Time to read what does not last. */
 const READ = 4200;
-/** The volume is seen at a glance. */
+/** The volume and the brightness are seen at a glance. */
 const GLANCE = 1500;
 const OPEN = 7000;
 /** Open, once the pointer has left it. */
@@ -479,7 +480,7 @@ function later() {
       }
       next();
     },
-    form === "open" ? (entered ? LEFT : OPEN) : now?.id === "volume" ? GLANCE : READ,
+    form === "open" ? (entered ? LEFT : OPEN) : isGauge(now) ? GLANCE : READ,
   );
 }
 
@@ -528,7 +529,7 @@ function gone() {
   tell();
 }
 
-/** The card to come back to, after the volume. */
+/** The card to come back to, after the volume or the brightness. */
 let reopened: Card | null = null;
 /** It opens on the whole card, and not on its pill. */
 let whole = false;
@@ -540,22 +541,21 @@ function interrupt() {
   whole = !panel.folded;
 }
 
-/** The volume follows the keys: the same line is brought up to date. */
-function volume(sound: Sound) {
+/** It follows the keys: the same line is brought up to date. */
+function glance(one: Gauge) {
   if (state.full) return;
-  const one = sounding(sound);
   const view = cap.querySelector<HTMLElement>(".view:not(.out)");
-  if (now?.id === "volume" && form === "full" && shown.to && view) {
+  if (now?.id === one.id && form === "full" && shown.to && view) {
     now = one;
     view.querySelector(".ic")!.innerHTML = one.icon;
-    view.querySelector<HTMLElement>(".level")!.style.setProperty("--level", `${sound.muted ? 0 : sound.level * 100}%`);
+    view.querySelector<HTMLElement>(".level")!.style.setProperty("--level", `${one.level}%`);
     view.querySelector(".num")!.textContent = new DOMParser().parseFromString(one.end, "text/html").querySelector(".num")!.textContent;
     return later();
   }
   if (form === "pull") return;
   // What it interrupts comes back afterwards.
   if (form === "open") interrupt();
-  else if (now && !now.live && form === "full") waiting.unshift(now);
+  else if (now && !now.live && !isGauge(now) && form === "full") waiting.unshift(now);
   now = one;
   show("full");
 }
@@ -668,14 +668,15 @@ async function load() {
     }
     // Started from the open capsule, it is already seen.
     if (state.timer && !before?.timer && !card) announce(timing(state.timer));
-    if (state.sound) volume(state.sound);
+    if (state.sound) glance(sounding(state.sound));
+    if (state.light !== null) glance(lighting(state.light));
     if (state.pull) {
       pull(state.pull);
     }
     const moved = before && before.config.widgets.capsule.corner !== settings().corner;
     if (form === "pull") {
       // It opens first.
-    } else if (waiting.length && now?.id !== "volume") {
+    } else if (waiting.length && !isGauge(now)) {
       interrupt();
       next();
     } else if (moved && shown.to && form !== "none") {
@@ -761,7 +762,8 @@ async function start() {
   await listen("timer-changed", load);
   await listen<Pull>("capsule-pull", ({ payload }) => state && !state.full && pull(payload));
   await listen<boolean>("capsule-pointer", ({ payload }) => state && pointer(payload));
-  await listen<Sound>("capsule-volume", ({ payload }) => state && volume(payload));
+  await listen<Sound>("capsule-volume", ({ payload }) => state && glance(sounding(payload)));
+  await listen<number>("capsule-light", ({ payload }) => state && glance(lighting(payload)));
   await listen("timer-done", () => {
     // The widget of the timer rings itself.
     const tile = state.config.widgets.tiles.some(({ kind }) => kind === "timer");

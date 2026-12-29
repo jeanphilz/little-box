@@ -50,6 +50,9 @@ static LIFTED: AtomicBool = AtomicBool::new(false);
 static SOUND: Mutex<Option<desktop::SoundWatch>> = Mutex::new(None);
 /// Last volume told: hundredths, and 1000 more when it is muted.
 static HEARD: AtomicU32 = AtomicU32::new(u32::MAX);
+/// Says when the brightness changes, while the capsule shows it.
+#[cfg(windows)]
+static LIGHT: Mutex<Option<desktop::BrightnessWatch>> = Mutex::new(None);
 /// Where the capsule is on its page: the rest lets the clicks through.
 static HIT: Mutex<Option<Area>> = Mutex::new(None);
 static HELD: Mutex<Held> = Mutex::new(Held {
@@ -62,6 +65,7 @@ static HELD: Mutex<Held> = Mutex::new(Held {
     resting: None,
     pull: None,
     sound: None,
+    light: None,
 });
 
 struct Held {
@@ -79,6 +83,8 @@ struct Held {
     /// For a page that was not there yet.
     pull: Option<Pull>,
     sound: Option<Sound>,
+    /// Brightness of the screen, in hundredths.
+    light: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -118,6 +124,8 @@ pub fn configure(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         follow_sound(&app, wanted);
+        #[cfg(windows)]
+        follow_light(&app, wanted);
         if !wanted {
             let _opening = lock(&OPENING);
             if let Some(window) = app.get_webview_window(WINDOW) {
@@ -222,6 +230,36 @@ fn tell_sound(app: &AppHandle, sound: Sound) {
         let _ = app.emit_to(WINDOW, "capsule-volume", sound);
     } else {
         lock(&HELD).sound = Some(sound);
+        create(app);
+    }
+}
+
+/// The brightness of the screen. Windows sets it, and keeps its own panel.
+#[cfg(windows)]
+fn follow_light(app: &AppHandle, wanted: bool) {
+    let config = config(app);
+    let shows = wanted && config.front && config.tells("light");
+    let mut watch = lock(&LIGHT);
+    if watch.is_some() == shows {
+        return;
+    }
+    // The one before leaves first: there is one at a time.
+    *watch = None;
+    if shows {
+        let app = app.clone();
+        *watch = desktop::BrightnessWatch::new(move |level| tell_light(&app, level));
+    }
+}
+
+#[cfg(windows)]
+fn tell_light(app: &AppHandle, level: u8) {
+    if FULL.load(Ordering::Acquire) {
+        return;
+    }
+    if app.get_webview_window(WINDOW).is_some() {
+        let _ = app.emit_to(WINDOW, "capsule-light", level);
+    } else {
+        lock(&HELD).light = Some(level);
         create(app);
     }
 }
@@ -612,9 +650,10 @@ pub struct CapsuleState {
     os: &'static str,
     /// Told once: they are not in the next answer.
     news: Vec<News>,
-    /// Once too: what the edge of the screen and the volume did before the page was there.
+    /// Once too: what the edge of the screen, the volume and the brightness did before the page was there.
     pull: Option<Pull>,
     sound: Option<Sound>,
+    light: Option<u8>,
     timer: Option<Timer>,
     /// The same, even when nothing is counted.
     clock: Timer,
@@ -641,6 +680,7 @@ pub async fn capsule_state(app: AppHandle) -> CapsuleState {
         news: std::mem::take(&mut held.news),
         pull: held.pull.take(),
         sound: held.sound.take(),
+        light: held.light.take(),
         timer,
         clock: tiles::timer_state(),
         downloads: held.downloads.clone(),
