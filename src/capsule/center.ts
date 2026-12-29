@@ -397,7 +397,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     const language = document.documentElement.lang || "en";
     hour.textContent = new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", hour12: !hour24() }).format(at);
     // The name of what is connected is enough; a state needs to be told of which one.
-    const text = named ? ((!busy.has(named) && !refused.has(named) && radios[named] && connected[named]) || joinColon(t(`radio.${named}`), told(named))) : new Intl.DateTimeFormat(language, { weekday: "short", day: "numeric", month: "short" }).format(at);
+    const text = named ? ((!busy.has(named) && !refused.has(named) && radios[named] && connected[named]) || joinColon(t(`radio.${named}`), told(named))) : new Intl.DateTimeFormat(language, { weekday: "short", day: "numeric" }).format(at);
     if (said.textContent !== text) said.textContent = text;
   }
 

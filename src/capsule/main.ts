@@ -45,6 +45,8 @@ const LEFT = 900;
 const MARGIN = 14;
 const HEIGHT = 52;
 const WIDTH = 348;
+/** Open but folded, it is not larger than what it says by itself. */
+const SMALL = 252;
 /** What is seen of each capsule stacked behind the first. */
 const PEEK = 7;
 /** Side of the round button in the corner, as in capsule.css. */
@@ -332,10 +334,12 @@ let spoken = "";
 function resize() {
   if (form !== "open") return;
   dress();
+  wide.to = widest();
   high.to = tallest();
   stack();
   tell().then(wake);
 }
+const widest = () => (panel.folded ? SMALL : WIDTH);
 const tallest = () => Math.min(panel.height + PADDING, innerHeight - 2 * MARGIN);
 
 /** What the open capsule lists: what goes on, and what it was saying. */
@@ -445,7 +449,7 @@ function show(next: "full" | "mini" | "open") {
     reopened = null;
     whole = false;
     dress();
-    wide.to = WIDTH;
+    wide.to = widest();
     high.to = tallest();
   } else {
     // How many things go on, or how many besides the news.

@@ -60,6 +60,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Bought, or opened by an activation key.
+fn owned() -> bool {
+    OWNED.load(Ordering::Acquire) || crate::activation::is_active()
+}
+
+/// This copy sells what the administration chooses.
+pub fn sells() -> bool {
+    SELLS
+}
+
 /// The widgets that the ready-made versions sell, bought or not.
 fn sold(app: &AppHandle) -> Vec<Kind> {
     if !SELLS {
@@ -75,7 +85,7 @@ fn sold(app: &AppHandle) -> Vec<Kind> {
 /// Something of the collection that is not a tile, and has to be bought first.
 pub fn is_sold(app: &AppHandle, product: &str) -> bool {
     SELLS
-        && !OWNED.load(Ordering::Acquire)
+        && !owned()
         && app
             .state::<status::StatusState>()
             .premium()
@@ -102,11 +112,7 @@ pub fn covers(app: &AppHandle) -> bool {
 
 /// Those that have to be bought first.
 fn locked(app: &AppHandle) -> Vec<Kind> {
-    if OWNED.load(Ordering::Acquire) {
-        Vec::new()
-    } else {
-        sold(app)
-    }
+    if owned() { Vec::new() } else { sold(app) }
 }
 
 /// At least one widget can be used.
@@ -991,7 +997,7 @@ pub struct Offer {
 #[tauri::command]
 pub async fn widgets_offer(app: AppHandle) -> Offer {
     let premium = sold(&app);
-    let owned = OWNED.load(Ordering::Acquire);
+    let owned = owned();
     let capsule = SELLS
         && app
             .state::<status::StatusState>()

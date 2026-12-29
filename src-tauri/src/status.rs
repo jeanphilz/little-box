@@ -222,7 +222,7 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
-fn os_name() -> &'static str {
+pub fn os_name() -> &'static str {
     if cfg!(windows) { "windows" } else { "linux" }
 }
 
@@ -276,11 +276,11 @@ fn test_server() -> Option<String> {
         .flatten()
 }
 
-fn origin() -> String {
+pub fn origin() -> String {
     test_server().unwrap_or_else(|| ORIGIN.into())
 }
 
-fn active() -> bool {
+pub fn active() -> bool {
     !cfg!(debug_assertions) || test_server().is_some()
 }
 
@@ -651,6 +651,8 @@ fn tick(app: &AppHandle, extras: bool) {
     if changed {
         let _ = app.emit("status-changed", ());
     }
+    // Not an error to show: whoever opens the page of the keys sees it.
+    let _ = crate::activation::follow(app);
     if extras {
         flush(app);
     }

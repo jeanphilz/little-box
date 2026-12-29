@@ -5,12 +5,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use lb_core::colors::{self, Rgb};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use lb_core::config::Config;
+use serde::Serialize;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 
 use crate::settings::{self, AppState};
 use crate::{desktop, gate, tools};
 
 const MODULE: &str = "colorpicker";
+/// The small window that shows the colour just taken, and the ones before.
+const WINDOW: &str = "color";
+const SIZE: (f64, f64) = (296.0, 306.0);
+/// Between the point that was taken and this window.
+const ASIDE: f64 = 14.0;
 /// A window that closes or shrinks is still in the picture for this long.
 const AWAY: Duration = Duration::from_millis(320);
 
@@ -58,6 +67,9 @@ fn pick(app: &AppHandle) -> Result<(), String> {
         settings::change(app, |config| {
             colors::remember(&mut config.color_picker.recent, color);
         });
+        if let Err(error) = show(app) {
+            eprintln!("Colour picker: {error}");
+        }
     };
     #[cfg(windows)]
     desktop::pick_color(move |color| colors::text(color, format), picked)
@@ -67,6 +79,85 @@ fn pick(app: &AppHandle) -> Result<(), String> {
         picked(color);
     }
     Ok(())
+}
+
+/// Next to the pointer, without taking the keyboard from what the user does.
+/// Never on the thread of the interface.
+fn show(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        place(app, &window);
+        return window.emit("color-picked", ());
+    }
+    let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("color.html".into()))
+        .title("little-box")
+        .decorations(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .focused(false)
+        .focusable(false)
+        .resizable(false)
+        .shadow(false)
+        .transparent(true)
+        .inner_size(SIZE.0, SIZE.1)
+        // Shown by the page once it is drawn.
+        .visible(false)
+        .build()?;
+    place(app, &window);
+    Ok(())
+}
+
+/// Down to the right of the pointer, or on its other side near an edge.
+fn place(app: &AppHandle, window: &WebviewWindow) {
+    let Ok(at) = app.cursor_position() else {
+        return;
+    };
+    let Some(screen) = app.monitor_from_point(at.x, at.y).ok().flatten() else {
+        return;
+    };
+    let (corner, size, scale) = (screen.position(), screen.size(), screen.scale_factor());
+    let beside = |at: f64, start: i32, length: u32, wanted: f64| {
+        let (start, wanted, aside) = (f64::from(start), wanted * scale, ASIDE * scale);
+        let end = start + f64::from(length);
+        let after = at + aside;
+        let found = if after + wanted <= end {
+            after
+        } else {
+            at - aside - wanted
+        };
+        found.min(end - wanted).max(start).round() as i32
+    };
+    let _ = window.set_position(PhysicalPosition::new(
+        beside(at.x, corner.x, size.width, SIZE.0),
+        beside(at.y, corner.y, size.height, SIZE.1),
+    ));
+}
+
+#[derive(Serialize)]
+pub struct ColorState {
+    config: Config,
+    language: &'static str,
+}
+
+#[tauri::command]
+pub async fn color_state(app: AppHandle) -> ColorState {
+    let config = app.state::<AppState>().config();
+    ColorState {
+        language: crate::i18n::language(&config),
+        config,
+    }
+}
+
+/// Drawn, or no longer wanted.
+#[tauri::command]
+pub fn color_window(window: WebviewWindow, shown: bool) {
+    if window.label() != WINDOW {
+        return;
+    }
+    let _ = if shown {
+        window.show()
+    } else {
+        window.destroy()
+    };
 }
 
 /// The window that asks leaves the screen meanwhile: the launcher closes, the

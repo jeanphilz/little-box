@@ -1,6 +1,7 @@
 //! Application: notification icon, settings and startup of the features.
 //! No window at rest, hence no WebView2 process.
 
+mod activation;
 mod capsule;
 mod config_store;
 mod desktop;
@@ -287,6 +288,8 @@ pub fn run() {
             tools::clear_history,
             picker::color_pick,
             picker::color_copy,
+            picker::color_state,
+            picker::color_window,
             picker::color_forget,
             disk::disk_drives,
             disk::disk_pick,
@@ -301,6 +304,10 @@ pub fn run() {
             memory::memory_resume_all,
             memory::memory_profile,
             memory::memory_restart_services,
+            activation::activation_view,
+            activation::activation_send,
+            activation::activation_check,
+            activation::activation_forget,
             status::status_view,
             status::modules_view,
             status::news_seen,
@@ -356,6 +363,9 @@ pub fn run() {
             gate::init(status.blocks(), status.hidden());
             let updated = status.reopens();
             app.manage(status);
+            app.manage(activation::ActivationState::load(
+                folder.join("activation.json"),
+            ));
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);

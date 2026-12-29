@@ -78,7 +78,7 @@ html {
 }
 
 .has-options .center .pill:not(.home) {
-  margin-right: 24px;
+  margin-right: 22px;
 }
 
 /* The card that turns: its text does not move in it. */
@@ -671,17 +671,23 @@ html {
 
 .pill {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  height: 50px;
+  height: 32px;
   padding: 0 2px;
+}
+
+/* The song has three lines. */
+.pill:has(> .cover) {
+  gap: 9px;
+  height: 42px;
 }
 
 .pill .cover {
   flex: none;
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
 }
 
 .pill .going {
@@ -690,24 +696,37 @@ html {
 }
 
 .pill .row {
-  height: 48px;
+  height: 32px;
 }
 
+/* Only its arrow: what matters is beside it. */
 .center .rb.back {
-  width: 28px;
-  height: 40px;
+  width: 24px;
+  height: 32px;
+  margin-inline-start: -4px;
+  color: rgb(255 255 255 / 72%);
 }
 
-.pill .rb {
+.center .rb.back:is(:hover, :focus-visible) {
+  color: #ffffff;
+  background: none;
+}
+
+.center .rb.back svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pill .rb:not(.back) {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
 }
 
-.pill .rb svg {
-  width: 21px;
-  height: 21px;
+.pill .rb:not(.back) svg {
+  width: 17px;
+  height: 17px;
 }
 
 .center .rb.is-plain {
@@ -725,14 +744,19 @@ html {
 }
 
 .is-count .num {
-  font-size: 25px;
+  font-size: 21px;
   line-height: 1.2;
+}
+
+/* Its number says enough, there. */
+.pill .is-count small {
+  display: none;
 }
 
 /* The first one: the hour, then what is switched. */
 .home .num:first-child {
-  font-size: 22px;
-  line-height: 1.2;
+  font-size: 18px;
+  line-height: 1.1;
 }
 
 .pill.home {
@@ -740,8 +764,12 @@ html {
 }
 
 .center .home .rb:not(.back) {
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
+}
+
+.home .tx small {
+  font-size: 11.5px;
 }
 
 .home .rb {

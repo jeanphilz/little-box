@@ -123,8 +123,6 @@ Tick what works, note what does not.
 - [ ] Applications, your files, a calculation and web search respond.
 - [ ] An application opened by the launcher stays open after quitting little-box.
 - [ ] Moving the mouse opens the home screen (under Wayland, `↓` does it if the mouse does not).
-- [ ] A video in a browser, then a music player, show in the bar above the power buttons; pause,
-      next, the position and the name of the program work.
 - [ ] "Applications" shows them by group; `Esc` goes back.
 
 - [ ] `<` followed by a word lists the open windows (X11), and `Enter` brings one forward.
