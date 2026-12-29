@@ -82,12 +82,14 @@ function card(kind: Kind) {
   return node;
 }
 
-/** The plate of the price: black on gold. Without a price, only what it opens. */
-export function drawPrice(button: HTMLElement, price: string | null) {
+/** The plate of the price: black on gold. Without a price, only what it opens:
+ * the Store, or its copy when it is `installed` here. */
+export function drawPrice(button: HTMLElement, price: string | null, installed: boolean) {
   const label = document.createElement("span");
   const once = document.createElement("small");
   once.textContent = t("widgets.once");
-  label.append(t(price ? "widgets.unlock" : "widgets.buy"), once);
+  const opens = installed ? "move.switch" : "widgets.buy";
+  label.append(t(price ? "widgets.unlock" : opens), once);
   button.replaceChildren(label);
   if (!price) return;
   const amount = document.createElement("strong");
@@ -97,7 +99,8 @@ export function drawPrice(button: HTMLElement, price: string | null) {
   button.append(amount);
 }
 
-/** `purchase` resolves once Windows has answered: true closes the window. */
+/** `purchase` resolves once the purchase has answered or started: true closes
+ * the window. */
 export function goldWindow(purchase: () => Promise<boolean>) {
   const dialog = element<HTMLDialogElement>("gold");
   const hand = element("gold-hand");
@@ -118,13 +121,22 @@ export function goldWindow(purchase: () => Promise<boolean>) {
 
   return {
     /** Resolves once it is closed. */
-    open(kinds: Kind[], price: string | null) {
+    open(kinds: Kind[], price: string | null, capsule: boolean, installed: boolean) {
       if (!drawn) drawBeams(element<HTMLCanvasElement>("gold-beams"));
       drawn = true;
-      drawPrice(buy, price);
+      drawPrice(buy, price, installed);
       const cards = kinds.slice(0, HAND).map(card);
       for (const [index, node] of cards.entries()) node.style.setProperty("--turn", String(index - (cards.length - 1) / 2));
       hand.replaceChildren(...cards);
+      // The hand shows a few of them: all are named.
+      const names = [...kinds.map((kind) => t(`widgets.${kind}`)), ...(capsule ? [t("capsule.title")] : [])];
+      element("gold-list").replaceChildren(
+        ...names.map((name) => {
+          const item = document.createElement("li");
+          item.textContent = name;
+          return item;
+        }),
+      );
       dialog.showModal();
       // None of its buttons is chosen in advance.
       dialog.focus();

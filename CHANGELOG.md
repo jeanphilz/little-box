@@ -21,6 +21,8 @@ version. It can be changed later on the status service.
 - Capsule (Windows): it shows the notifications of the other applications, with their buttons, in place of the banner of Windows. Do not disturb still holds. It can be turned off.
 - Capsule (Windows): for a call, a green button to answer and a red one to decline, when the application offers them.
 - Settings: small animated screens show how to pull the capsule out, for each of its places.
+- Premium widgets: the version from the website can be paid for, once little-box.site takes payments.
+- Purchases: the window names everything that is sold, follows the light theme, and shows where the payment is.
 
 ### Changes
 
@@ -37,6 +39,8 @@ version. It can be changed later on the status service.
 - Capsule (Windows): the panel of Windows no longer shows the brightness a second time.
 - Capsule: the position in the song can be moved with Apple Music.
 - Capsule: a card that goes behind no longer flashes.
+- Purchases (Windows): with the copy of the Microsoft Store already installed, the one of the website offers to switch to it, also when "Open" is chosen in the Store.
+- Linux: nothing is ever locked or sold, however the program was built.
 
 ## 1.2.1
 

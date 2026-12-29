@@ -16,6 +16,7 @@ import type { Chosen, Face } from "../widgets/face";
 import { isHidden } from "./arrange";
 import { createFace } from "../widgets/tiles";
 import { storeMove } from "./moving";
+import { startCheckout } from "./activation";
 import { drawBeams, drawPrice, goldWindow } from "./premium";
 
 type Place = NonNullable<Config["widgets"]["place"]>;
@@ -26,8 +27,12 @@ interface Offer {
   premium: Kind[];
   owned: boolean;
   price: string | null;
-  /** This copy can sell: it comes from the Microsoft Store. */
+  /** This copy comes from the Microsoft Store, which sells by itself. */
   store: boolean;
+  /** Outside the Store, the service takes the payment. */
+  checkout: boolean;
+  /** The copy of the Store is also on this computer. */
+  installed: boolean;
 }
 
 /** As `Screen` in src-tauri/src/widgets.rs, in pixels of the desktop. */
@@ -50,7 +55,7 @@ interface Screens {
 }
 
 /** Until it is known, nothing is refused. */
-let offer: Offer = { premium: [], capsule: false, owned: false, price: null, store: true };
+let offer: Offer = { premium: [], capsule: false, owned: false, price: null, store: true, checkout: false, installed: false };
 const locked = (kind: Kind) => !offer.owned && offer.premium.includes(kind);
 /** At least one can be used. */
 export const widgetsAllowed = () => !KINDS.every(locked);
@@ -79,6 +84,10 @@ export function initWidgets() {
   const refusals = [element("widgets-shop-status"), element("gold-status")];
   const reward = goldWindow(purchase);
   const move = storeMove();
+  const gold = element<HTMLDialogElement>("gold");
+  /** For whoever bought in the Store, and for what it sends. */
+  const bought = element("gold-store");
+  const privacy = element("gold-privacy");
   let lit = false;
   let buying = false;
   const nothing = element("widgets-nothing");
@@ -449,7 +458,8 @@ export function initWidgets() {
     forget.hidden = !place;
     shop.hidden = offer.owned || !(offer.premium.length || offer.capsule);
     thanks.hidden = !offer.owned;
-    drawPrice(buy, offer.price);
+    drawPrice(buy, offer.price, offer.installed);
+    bought.hidden = privacy.hidden = offer.store || !offer.checkout;
     if (!shop.hidden && !lit) {
       lit = true;
       drawBeams(element<HTMLCanvasElement>("shop-beams"));
@@ -525,6 +535,8 @@ export function initWidgets() {
   async function readOffer() {
     offer = await invoke<Offer>("widgets_offer").catch(() => offer);
     if (state.config) draw();
+    // Paid, in the browser or with a key: nothing is left to sell.
+    if (offer.owned && gold.open) gold.close();
   }
 
   enabled.addEventListener("change", () => {
@@ -574,13 +586,18 @@ export function initWidgets() {
     for (const refused of refusals) refused.hidden = true;
     const sold = KINDS.filter((kind) => locked(kind) && kind !== wanted);
     if (wanted) sold.splice(Math.min(2, Math.ceil(sold.length / 2)), 0, wanted);
-    return reward.open(sold, offer.price);
+    return reward.open(sold, offer.price, isCapsuleLocked(), offer.installed);
   }
 
   /** Whether the widgets can be used now. */
   async function purchase() {
+    if (!offer.store && offer.checkout) {
+      // It stays open while the payment is made.
+      await startCheckout();
+      return false;
+    }
     if (!offer.store) {
-      move();
+      move(offer.installed);
       // The golden window gives its place.
       return true;
     }
@@ -600,6 +617,20 @@ export function initWidgets() {
     return offer.owned;
   }
   buy.addEventListener("click", () => showOffer());
+  bought.addEventListener("click", () => {
+    gold.close();
+    move(offer.installed);
+  });
+  /** "Open", in the Store, leads here while this copy runs: it offers the way. */
+  async function followStore() {
+    if (!(await invoke<boolean>("store_copy_opened").catch(() => false))) return;
+    await readOffer();
+    const sells = offer.premium.length > 0 || offer.capsule;
+    if (offer.store || offer.owned || !sells) return;
+    if (gold.open) gold.close();
+    move(offer.installed);
+  }
+  listen("store-copy-opened", followStore);
   // The administration has changed what is sold.
   listen("status-changed", readOffer);
   // A screen was plugged in, or unplugged.
@@ -607,6 +638,8 @@ export function initWidgets() {
 
   renderers.push(draw, picture);
   readOffer();
+  // It may have been started before this window was there.
+  followStore();
   return {
     show() {
       shown = true;

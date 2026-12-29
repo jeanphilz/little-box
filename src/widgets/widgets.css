@@ -1975,7 +1975,7 @@ html:has(body.desk) {
   border-color: var(--lb-accent);
 }
 
-/* ---------- What can be bought: black, a little gold, in both themes ---------- */
+/* ---------- What can be bought: a little gold, on black in the settings ---------- */
 
 .gold {
   position: relative;
@@ -2120,6 +2120,8 @@ html:has(body.desk) {
   width: min(33rem, calc(100vw - 32px));
   max-width: none;
   padding: 0;
+  /* Taller than a small window: it scrolls. */
+  overflow: hidden auto;
   outline: 0;
   border-radius: 30px;
   box-shadow:
@@ -2160,7 +2162,32 @@ html:has(body.desk) {
   color: #ffd1c2;
 }
 
+#gold-list {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  max-width: 27rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+#gold-list li {
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid rgb(224 188 112 / 45%);
+  border-radius: 999px;
+}
+
+.gold p#gold-privacy {
+  font-size: 0.74rem;
+}
+
 #gold-key,
+#gold-store,
 #gold-close {
   font: inherit;
   color: rgb(244 239 228 / 75%);
@@ -2170,8 +2197,9 @@ html:has(body.desk) {
   border-radius: 12px;
 }
 
-#gold-key {
-  padding: 8px 18px;
+#gold-key,
+#gold-store {
+  padding: 4px 18px;
   color: #e9c987;
 }
 
@@ -2191,7 +2219,7 @@ html:has(body.desk) {
   height: 16px;
 }
 
-#gold :is(#gold-key, #gold-close):is(:hover, :focus-visible) {
+#gold :is(#gold-key, #gold-store, #gold-close):is(:hover, :focus-visible) {
   color: #fff;
   background: rgb(255 255 255 / 10%);
 }
@@ -2251,6 +2279,62 @@ html:has(body.desk) {
   from {
     opacity: 0;
     scale: 1.25;
+  }
+}
+
+/* The golden window follows the theme: on paper in the light one. */
+:root:not(.dark) #gold {
+  color: #1f1a10;
+  background: #f8f6f1;
+  border-color: rgb(150 108 34 / 38%);
+  box-shadow:
+    0 30px 90px rgb(20 20 20 / 30%),
+    0 0 70px rgb(224 170 70 / 18%);
+
+  & h2 {
+    color: #14110a;
+  }
+
+  & p {
+    color: rgb(31 26 16 / 80%);
+  }
+
+  & p.gold-error {
+    color: var(--lb-danger);
+  }
+
+  /* The same picture, turned into light. */
+  & .gold-beams {
+    filter: invert(1) hue-rotate(180deg);
+    opacity: 0.4;
+  }
+
+  & .gold-body::before {
+    background: linear-gradient(transparent 16%, rgb(248 246 241 / 90%) 52%, rgb(248 246 241 / 86%) 78%, rgb(248 246 241 / 35%));
+  }
+
+  & .gold-card {
+    color: #3a2f18;
+    background: linear-gradient(170deg, #fff, #f1ebdd);
+    box-shadow: 0 12px 30px rgb(20 20 20 / 18%);
+  }
+
+  & :is(#gold-key, #gold-store) {
+    color: #755209;
+  }
+
+  & #gold-close {
+    color: rgb(31 26 16 / 75%);
+    background: rgb(255 255 255 / 70%);
+  }
+
+  & .gold-plate:focus-visible {
+    outline-color: #14110a;
+  }
+
+  & :is(#gold-key, #gold-store, #gold-close):is(:hover, :focus-visible) {
+    color: #14110a;
+    background: rgb(20 20 20 / 8%);
   }
 }
 
