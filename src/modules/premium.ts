@@ -86,10 +86,8 @@ function card(kind: Kind) {
  * the Store, or its copy when it is `installed` here. */
 export function drawPrice(button: HTMLElement, price: string | null, installed: boolean) {
   const label = document.createElement("span");
-  const once = document.createElement("small");
-  once.textContent = t("widgets.once");
   const opens = installed ? "move.switch" : "widgets.buy";
-  label.append(t(price ? "widgets.unlock" : opens), once);
+  label.textContent = t(price ? "widgets.unlock" : opens);
   button.replaceChildren(label);
   if (!price) return;
   const amount = document.createElement("strong");
