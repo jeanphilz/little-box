@@ -36,7 +36,9 @@ const best = (query: string, about = context()) => {
 describe("matching", () => {
   it("ignores accents and case, and wants every word", () => {
     expect(fold("Éteindre l'Œuvre")).toBe("eteindre l'oeuvre");
-    expect(match("eteindre", "Éteindre")).toBeGreaterThan(match("fen", "Autre fenêtre")!);
+    const fenScore = match("fen", "Autre fenêtre");
+    expect(fenScore).toBeDefined();
+    expect(match("eteindre", "Éteindre")).toBeGreaterThan(fenScore ?? -Infinity);
     expect(match("wifi", "Wi-Fi", "wifi")).toBeDefined();
     expect(match("shut now", "Shut down")).toBeUndefined();
   });
@@ -66,7 +68,9 @@ describe("units", () => {
 
 describe("colours", () => {
   it("reads the three notations", () => {
-    expect(colorTexts(parseColor("#f80")!)).toEqual({
+    const parsed = parseColor("#f80");
+    if (!parsed) throw new Error("expected #f80 to parse");
+    expect(colorTexts(parsed)).toEqual({
       hex: "#ff8800",
       rgb: "rgb(255, 136, 0)",
       hsl: "hsl(32, 100%, 50%)",

@@ -7,7 +7,8 @@ import { blockReload } from "./webview-guard";
 blockReload();
 
 // This window only exists while an update is required: it has no close button.
-installTitleBar(document.getElementById("titlebar")!, false, false);
+const titlebar = document.getElementById("titlebar");
+if (titlebar) installTitleBar(titlebar, false, false);
 
 // This window never loads the settings: follow the system theme.
 const dark = window.matchMedia("(prefers-color-scheme: dark)");

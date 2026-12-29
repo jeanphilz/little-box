@@ -33,9 +33,14 @@ describe("blockReload", () => {
   });
 
   it("keeps the menu of the webview only in fields", () => {
-    expect(rightClick(document.querySelector("p")!)).toBe(true);
-    expect(rightClick(document.querySelector("[type=checkbox]")!)).toBe(true);
-    expect(rightClick(document.querySelector("[type=text]")!)).toBe(false);
-    expect(rightClick(document.querySelector("textarea")!)).toBe(false);
+    const target = (selector: string) => {
+      const node = document.querySelector(selector);
+      if (!node) throw new Error(`missing element: ${selector}`);
+      return node;
+    };
+    expect(rightClick(target("p"))).toBe(true);
+    expect(rightClick(target("[type=checkbox]"))).toBe(true);
+    expect(rightClick(target("[type=text]"))).toBe(false);
+    expect(rightClick(target("textarea"))).toBe(false);
   });
 });

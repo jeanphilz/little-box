@@ -40,9 +40,10 @@ export function initImportSound() {
   const toSample = (ms: string) => Math.round((Number(ms) / 1000) * RATE);
 
   function clip(): Float32Array {
+    if (!audio) return new Float32Array(0);
     const from = toSample(start.value);
     const to = Math.min(toSample(end.value), from + MAX_SECONDS * RATE);
-    const part = audio!.slice(from, to);
+    const part = audio.slice(from, to);
     const fade = Math.min(FADE, part.length);
     for (let i = 0; i < fade; i++) part[part.length - 1 - i] *= i / fade;
     return part;
@@ -52,7 +53,8 @@ export function initImportSound() {
     if (!audio) return;
     startValue.textContent = `${start.value} ms`;
     endValue.textContent = `${end.value} ms`;
-    const context = canvas.getContext("2d")!;
+    const context = canvas.getContext("2d");
+    if (!context) return;
     const { width, height } = canvas;
     const ink = getComputedStyle(canvas).color;
     context.clearRect(0, 0, width, height);

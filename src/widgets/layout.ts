@@ -59,8 +59,8 @@ export interface Place {
 
 /** Whole cells of the screen, and where the first one is. */
 export function grid({ width, height, side }: Desk) {
-  const fit = (length: number) => Math.max(1, Math.floor((length - 2 * EDGE + GAP) / STEP));
-  const [columns, rows] = [fit(width), fit(height)];
+  const cells = (length: number) => Math.max(1, Math.floor((length - 2 * EDGE + GAP) / STEP));
+  const [columns, rows] = [cells(width), cells(height)];
   return { columns, rows, left: side === "left" ? EDGE : Math.max(EDGE, width - EDGE - span(columns)), top: EDGE };
 }
 
