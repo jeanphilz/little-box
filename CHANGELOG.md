@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Features
+
+- Clipboard: add a search bar to filter history items and widen the popup to reduce text truncation (#89).
+
 ## 1.1.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->
