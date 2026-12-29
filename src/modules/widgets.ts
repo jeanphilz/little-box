@@ -217,7 +217,7 @@ export function initWidgets() {
     });
   }
 
-  restart.querySelector("button")!.addEventListener("click", () => invoke("widgets_restart"));
+  restart.querySelector("button")?.addEventListener("click", () => invoke("widgets_restart"));
 
   function choose(place: Place | null) {
     widgets().place = place;

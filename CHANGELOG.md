@@ -14,6 +14,8 @@ version. It can be changed later on the status service.
 
 ### Fixes
 
+- Launcher: show an empty-state message when searching open windows (`<`) finds no matches (#86).
+- Launcher: show consistent plugin icons with prefix key badges in the `?` plugin list (#87).
 - Settings: format keyboard shortcuts consistently across Home cards and module settings pages (#88).
 
 ## 1.1.1

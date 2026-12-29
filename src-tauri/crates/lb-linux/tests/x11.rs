@@ -1,5 +1,13 @@
 //! End-to-end test on an X server: see `docker/x11-tests.sh`. Ignored by
 //! default, because it takes over the session's clipboard and shortcuts.
+//!
+//! Requires an EWMH-compliant window manager (such as `openbox`) because
+//! `paste_into` relies on `_NET_ACTIVE_WINDOW` focus activation. Running under
+//! bare `xvfb-run` fails with `Ctrl+V never received`.
+//!
+//! Run with:
+//! - `sh docker/x11-tests.sh` (recommended), or
+//! - `xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; cargo test -p lb-linux --test x11 -- --ignored --nocapture'`
 #![cfg(target_os = "linux")]
 
 use std::io::Write;
@@ -50,7 +58,7 @@ fn silence(events: &Receiver<DesktopEvent>) {
 }
 
 #[test]
-#[ignore = "needs an X server"]
+#[ignore = "needs an X server and an EWMH window manager (e.g. openbox); run via docker/x11-tests.sh"]
 fn the_desktop_functions_work_on_an_x_server() {
     let (sender, events) = channel();
     let desktop = Desktop::start(Box::new(move |event| {

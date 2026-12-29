@@ -29,7 +29,9 @@ runs always verify the full matrix:
   (unit + property tests) for `lb-core`
 - **rust-linux**: cached Linux deps + `mold` linker, `cargo fmt --check`,
   `cargo clippy --workspace`, `cargo nextest run --workspace`, and X11 E2E tests
-  under Xvfb (`docker/x11-tests.sh`)
+  under Xvfb (`docker/x11-tests.sh`). Running the ignored `lb-linux` `x11`
+  integration test locally requires an EWMH window manager (such as `openbox`)
+  inside Xvfb; prefer `sh docker/x11-tests.sh` over bare `xvfb-run`.
 - **rust-windows**: Defender exclusion, `cargo clippy --workspace`,
   `cargo nextest run --workspace`, and `lb-win` examples compile check
 - **gate**: aggregates all lanes into a single required status check

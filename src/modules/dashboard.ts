@@ -89,7 +89,7 @@ const cards: Record<string, Card> = {
 
 export function initDashboard() {
   const views = Array.from(document.querySelectorAll<HTMLElement>(".module"), (box) => {
-    const name = box.dataset.for!;
+    const name = box.dataset.for ?? "";
     const card = cards[name];
     const meta = document.createElement("div");
     meta.className = "module-meta";
@@ -106,7 +106,9 @@ export function initDashboard() {
           box.querySelector<HTMLElement>(".card-open")?.click();
           return;
         }
-        card.toggle!().enabled = toggle.checked;
+        const target = card.toggle?.();
+        if (!target) return;
+        target.enabled = toggle.checked;
         save();
       });
     }

@@ -43,6 +43,8 @@ export interface Suggestion {
   icon: ColorIconName;
   /** Sign shown instead of the icon. */
   sign?: string;
+  /** Prefix key shown as a badge in the help list. */
+  prefix?: string;
   /** Colour shown instead of the icon. */
   swatch?: string;
   /** Application whose own icon is shown. */
@@ -408,7 +410,7 @@ export function suggest(scope: Scope, text: string, context: Context): Suggestio
         key: `help:${id}`,
         plugin: id,
         icon,
-        sign: prefix || undefined,
+        prefix: prefix || undefined,
         title: t(`plugin.${id}`),
         detail: t(`plugin.${id}.about`),
         score: -index,

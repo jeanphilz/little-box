@@ -61,7 +61,12 @@ describe("grid of the widgets", () => {
       const places = settle(tiles, on);
       tidy(places, on);
       // The date goes back up next to the clock.
-      expect(places.map((place) => [(place!.x - first) / STEP, (place!.y - EDGE) / STEP])).toEqual([
+      expect(
+        places.map((place) => {
+          if (!place) throw new Error("expected placed tile");
+          return [(place.x - first) / STEP, (place.y - EDGE) / STEP];
+        }),
+      ).toEqual([
         [0, 0],
         [0, 1],
         [1, 0],
@@ -100,7 +105,8 @@ describe("grid of the widgets", () => {
     );
     expect(other).toMatchObject(there);
     tidy([dropped, other], on);
-    expect(Math.hypot(dropped!.x - there.x, dropped!.y - there.y)).toBe(STEP);
+    if (!dropped) throw new Error("expected dropped tile");
+    expect(Math.hypot(dropped.x - there.x, dropped.y - there.y)).toBe(STEP);
   });
 
   it("stays whole near the sides and after another resolution", () => {

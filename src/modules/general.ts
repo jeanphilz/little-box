@@ -34,16 +34,18 @@ export function initGeneral(): { show(): void; hide(): void } {
   const looks = document.querySelectorAll<HTMLButtonElement>("[data-icon-look]");
   const shown: ColorIconName[] = ["launcher", "snippets", "clipboard", "accents", "memory"];
   for (const button of looks) {
+    const look = button.dataset.iconLook;
+    if (!look) continue;
     const row = document.createElement("span");
     row.className = "icon-look-row";
     for (const name of shown) {
       const icon = colorIcon(name);
-      icon.setAttribute("data-look", button.dataset.iconLook!);
+      icon.setAttribute("data-look", look);
       row.append(icon);
     }
     button.prepend(row);
     button.addEventListener("click", () => {
-      state.config.general.icons = button.dataset.iconLook!;
+      state.config.general.icons = look;
       save();
     });
   }
@@ -57,7 +59,7 @@ export function initGeneral(): { show(): void; hide(): void } {
       const setting = settings.find((known) => known.id === checkbox.dataset.windows);
       checkbox.checked = setting?.held ?? false;
       // Turned off by someone else: nothing to do or to restore.
-      const already = setting !== undefined && setting.off && !setting.held;
+      const already = Boolean(setting?.off && !setting.held);
       checkbox.disabled = setting === undefined || already;
       const note = document.querySelector<HTMLElement>(`[data-windows-off="${checkbox.dataset.windows}"]`);
       if (note) note.hidden = !already;
@@ -147,7 +149,8 @@ export function initGeneral(): { show(): void; hide(): void } {
 
   for (const swatch of swatches) {
     swatch.addEventListener("click", () => {
-      state.config.general.accent = swatch.dataset.accentChoice!;
+      if (!swatch.dataset.accentChoice) return;
+      state.config.general.accent = swatch.dataset.accentChoice;
       save();
     });
   }
