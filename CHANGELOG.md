@@ -32,6 +32,7 @@ version. It can be changed later on the status service.
 - Launcher: Wi-Fi, Bluetooth, the volume and the player moved to the capsule. The words typed for them still work.
 - Capsule: it takes the place of the small music player, which is removed.
 - Capsule: black at every size, with the light of what it shows or the colors of the cover in its corner.
+- Linux: the capsule is plain and black, without the colors of the cover, the lyrics or the screen saver.
 - Settings: the explanations are behind a small icon, and the color picker is in Tools.
 - Widgets and capsule: they are also still when Windows saves energy, not only on battery saver.
 

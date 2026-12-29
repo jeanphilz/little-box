@@ -194,7 +194,7 @@ export function initWidgets() {
 
   function pillPicture() {
     const box = document.createElement("div");
-    box.className = "pill-picture";
+    box.className = state.platform?.os === "linux" ? "pill-picture is-plain" : "pill-picture";
     box.innerHTML = `<div>${battery(64)}<b>64 %</b></div>`;
     return box;
   }
@@ -288,7 +288,8 @@ export function initWidgets() {
     element("widget-about").textContent = t(isCapsule ? "capsule.about" : page === "usage" ? "widgets.usageHint" : "widgets.moveHint");
     switched.checked = widgets().enabled && (isCapsule ? widgets().capsule.enabled && !isCapsuleLocked() : has(page as Kind) && !locked(page as Kind));
     for (const [kind, panel] of [["notes", "note"], ["photos", "photos"], ["world", "zones"], ["weather", "weather"], ["music", "music"], ["capsule", "capsule"], ["capsule", "tells"]]) {
-      element(`widgets-${panel}-panel`).hidden = page !== kind;
+      // The lyrics are all there is to choose for the music, and Linux has none.
+      element(`widgets-${panel}-panel`).hidden = page !== kind || (kind === "music" && state.platform?.os === "linux");
     }
     if (page === "capsule") {
       element("widget-size-panel").hidden = true;

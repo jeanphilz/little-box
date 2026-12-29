@@ -68,6 +68,11 @@ html {
   background: radial-gradient(120% 130% at var(--from, 92% 0%), color-mix(in srgb, var(--tint, #ffffff) 34%, transparent), transparent 62%);
 }
 
+/* On Linux: black, and nothing else. */
+#capsule.is-plain #cap::before {
+  display: none;
+}
+
 [data-corner="top-left"] {
   --from: 8% 0%;
 }

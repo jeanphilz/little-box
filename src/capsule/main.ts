@@ -85,7 +85,10 @@ let cover = "";
 let tint = "";
 
 const settings = () => state.config.widgets.capsule;
-const calm = () => state.saving || state.os === "linux" || !moving();
+/** On Linux the capsule is plain: black, still, without the colours of the cover, the
+ * lyrics or the screen saver. */
+const plain = () => state.os === "linux";
+const calm = () => state.saving || plain() || !moving();
 
 /** Everything that lasts, the most pressing first. */
 function lasting(): Activity[] {
@@ -595,7 +598,7 @@ async function picture() {
   if (cover) URL.revokeObjectURL(cover);
   cover = bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : "";
   tint = "";
-  if (cover) {
+  if (cover && !plain()) {
     const image = new Image();
     image.src = cover;
     if (await image.decode().then(() => true, () => false)) {
@@ -643,10 +646,11 @@ async function load() {
     panel = center(resize, row, () => state.hour24, (lyrics) => {
       const { x, y, width, height } = cap.getBoundingClientRect();
       invoke("saver_open", { rect: [x, y, width, height], lyrics }).catch(console.error);
-    }, () => settings().saver, flip);
+    }, { saver: () => settings().saver && !plain(), lyrics: () => !plain() }, flip);
   }
   applyAppearance(state.config);
   root.classList.toggle("is-calm", calm() || state.still);
+  root.classList.toggle("is-plain", plain());
   if (state.full) {
     waiting.length = 0;
     leave();

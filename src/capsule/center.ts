@@ -57,8 +57,9 @@ function name(node: HTMLElement, label: string) {
   node.setAttribute("aria-label", label);
 }
 
-/** `changed`: another card, or its height is another one. `row`: the line of an activity. */
-export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, rests: () => boolean, flip: (change: () => void, way: number) => void) {
+/** `changed`: another card, or its height is another one. `row`: the line of an activity.
+ * `offers`: what it has here besides its cards. */
+export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, offers: { saver: () => boolean; lyrics: () => boolean }, flip: (change: () => void, way: number) => void) {
   let card: Card = "home";
   /** The pill, or the whole card. */
   let folded = true;
@@ -403,7 +404,8 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   }
 
   function drawHome() {
-    restHome.hidden = restSong.hidden = !rests();
+    restHome.hidden = restSong.hidden = !offers.saver();
+    words.hidden = !offers.lyrics();
     const number = going();
     // What was left, or what goes on now; without anything, there is nowhere to go.
     if (left === "home" || !offered().includes(left)) left = offered()[1] ?? "home";

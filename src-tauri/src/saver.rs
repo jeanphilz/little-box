@@ -1,5 +1,6 @@
 //! The screen saver: the capsule grows until it fills its screen, with the hour,
 //! what plays or a picture. Only started by hand. Nothing is left once it closes.
+//! Not on Linux, where little-box is lighter.
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -41,7 +42,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// be created from the thread that answers.
 #[tauri::command]
 pub async fn saver_open(window: WebviewWindow, rect: Area, lyrics: bool) -> Result<(), String> {
-    if window.label() != capsule::WINDOW {
+    if cfg!(target_os = "linux") || window.label() != capsule::WINDOW {
         return Ok(());
     }
     let app = window.app_handle();
@@ -135,8 +136,6 @@ pub fn saver_ready(window: WebviewWindow) {
         return;
     }
     let _ = window.show();
-    #[cfg(target_os = "linux")]
-    let _ = window.set_fullscreen(true);
     let _ = window.set_focus();
     let mut keep = engine::Inner::new();
     if let Err(error) = keep.set(true, true) {

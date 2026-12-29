@@ -1592,6 +1592,10 @@ html:has(body.desk) {
   border-radius: 20px;
 }
 
+.pill-picture.is-plain > div {
+  background: #0d0f15;
+}
+
 .pill-picture svg {
   width: 24px;
   height: 24px;
