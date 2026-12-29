@@ -12,12 +12,31 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.2.0
+
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
 ### Features
 
-- Clipboard: add a search bar to filter history items and widen the popup to reduce text truncation (#89).
+- Capsule: a small shape that comes when something happens, then leaves: charger, low battery, Bluetooth device, Wi-Fi, screenshot, download, timer or music. It takes the corner you choose, above the windows or on the desktop.
+- Widgets: timer and stopwatch, note, photos, system, world clock and screen time (#99). Screen time only counts while its widget is on the desktop, stays on the computer, and is erased with the widget.
+- Widgets: a small music player above the windows, on one line.
+- Widgets: each one has its own page of settings, and a right-click on the desktop takes it off (#92, #103).
+- Color picker: copies any color of the screen, and keeps the last ones (#101).
+- Launcher: it opens the clipboard history and the recycle bin, and can empty the bin (#81, #89).
+- Launcher (Windows): it can open with the Windows key alone.
+- Clipboard: a search bar to filter the history, in a wider window (#89).
+- A new getting started.
+
+### Changes
+
+- Widgets: the grid uses the whole screen, and its columns line up (#94).
+- Launcher: Wi-Fi, Bluetooth and volume are easier to reach, and an application found twice is shown once (#78, #96, #97).
 
 ### Fixes
 
+- Widgets: they come back to their place after sleep, and no longer vanish under the pointer (#100).
+- Widgets: nothing moves behind a full-screen application or on battery saver (#93).
 - Launcher: show an empty-state message when searching open windows (`<`) finds no matches (#86).
 - Launcher: show consistent plugin icons with prefix key badges in the `?` plugin list (#87).
 - Settings: format keyboard shortcuts consistently across Home cards and module settings pages (#88).

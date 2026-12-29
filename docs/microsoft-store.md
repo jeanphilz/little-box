@@ -90,14 +90,14 @@ Description:
 > you type stay on your computer. Little Box is open source, in English, French, Spanish,
 > Portuguese and Arabic.
 
-What's new in this version (1.1.1, for those who come from 1.0.3):
+What's new in this version (1.2.0, for those who come from 1.1.1):
 
-> - Widgets on the desktop: clocks, date, calendar, weather, batteries and music
-> - Lyrics in the music widget and in the launcher, one line at a time
-> - A digital clock: lines all around it light up as the seconds go by
-> - Widgets on any screen. They never cover your icons and pause behind a full screen
-> - Launcher: a music player in the colours of the cover, Wi-Fi, Bluetooth, volume and battery
-> - Light animations everywhere, with one option to turn them off
+> - Capsule: a small shape that tells you what just happened: charger, headphones, download, timer
+> - New widgets: timer, note, photos, system, world clock and screen time
+> - A small music player above your windows
+> - Color picker: copy any color you see on the screen
+> - Clipboard: search in your history
+> - Widgets come back to their place after sleep
 
 Features:
 
@@ -138,14 +138,14 @@ Description :
 > fichiers et ce que vous tapez restent sur votre ordinateur. Little Box est un logiciel libre, en
 > français, anglais, espagnol, portugais et arabe.
 
-Nouveautés de cette version (1.1.1, pour ceux qui viennent de la 1.0.3) :
+Nouveautés de cette version (1.2.0, pour ceux qui viennent de la 1.1.1) :
 
-> - Des widgets sur le bureau : horloges, date, calendrier, météo, batteries et musique
-> - Les paroles dans le widget de musique et dans le lanceur, une ligne à la fois
-> - Une horloge numérique : tout autour, des traits s'allument au fil des secondes
-> - Des widgets sur l'écran de votre choix, qui ne cachent jamais vos icônes et se mettent en pause derrière le plein écran
-> - Lanceur : un lecteur aux couleurs de la pochette, le Wi-Fi, le Bluetooth, le volume et la batterie
-> - Des animations légères partout, avec une option pour les couper
+> - La capsule : une petite forme qui dit ce qui vient de se passer : chargeur, casque, téléchargement, minuteur
+> - De nouveaux widgets : minuteur, note, photos, système, heure du monde et temps d'écran
+> - Un petit lecteur de musique au-dessus de vos fenêtres
+> - Une pipette : copiez n'importe quelle couleur de l'écran
+> - Presse-papiers : une recherche dans l'historique
+> - Les widgets reprennent leur place après la veille
 
 Fonctionnalités :
 
