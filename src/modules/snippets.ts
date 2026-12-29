@@ -183,7 +183,9 @@ export function initSnippets() {
   // Inserts a placeholder where the caret is.
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-insert]")) {
     button.addEventListener("click", () => {
-      text.setRangeText(button.dataset.insert!, text.selectionStart, text.selectionEnd, "end");
+      const snippet = button.dataset.insert;
+      if (!snippet) return;
+      text.setRangeText(snippet, text.selectionStart, text.selectionEnd, "end");
       text.focus();
       touched = true;
       verify();

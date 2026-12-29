@@ -44,7 +44,7 @@ export function installTitleBar(bar: HTMLElement, resizable = true, closable = t
     const size = button("maximize", "window.maximize", () => current.toggleMaximize());
     const follow = async () => {
       const full = await current.isMaximized();
-      size.querySelector("path")!.setAttribute("d", SHAPES[full ? "restore" : "maximize"]);
+      size.querySelector("path")?.setAttribute("d", SHAPES[full ? "restore" : "maximize"]);
       document.documentElement.classList.toggle("is-maximized", full);
     };
     buttons.append(size);

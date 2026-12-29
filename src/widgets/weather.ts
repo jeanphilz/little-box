@@ -35,14 +35,14 @@ const drops = (color: string, dots = false) =>
 
 const DRAWINGS: Record<Sky, (night: boolean) => string> = {
   clear: (night) => (night ? moon(12, 12, 1) : sun(12, 12, 5)),
-  fair: (night) => (night ? moon(11, 10, 0.85) : sun(11, 10, 4.6)) + `<g transform="translate(9 9.500) scale(.6)">${cloud()}</g>`,
+  fair: (night) => `${night ? moon(11, 10, 0.85) : sun(11, 10, 4.6)}<g transform="translate(9 9.500) scale(.6)">${cloud()}</g>`,
   partly: (night) => (night ? moon(16, 8, 0.6) : sun(16, 8, 3.6)) + cloud(),
-  cloudy: () => `<g transform="translate(6.500 -1) scale(.72)">${cloud(0, "#c3cfde")}</g>` + cloud(1),
-  fog: () => cloud(-4) + `<path stroke="#dfe6ef" stroke-width="2" stroke-linecap="round" d="M5 18.500h14M8 22h9"/>`,
+  cloudy: () => `<g transform="translate(6.500 -1) scale(.72)">${cloud(0, "#c3cfde")}</g>${cloud(1)}`,
+  fog: () => `${cloud(-4)}<path stroke="#dfe6ef" stroke-width="2" stroke-linecap="round" d="M5 18.500h14M8 22h9"/>`,
   rain: () => cloud(-3.5) + drops("#9fd2ff"),
-  sleet: () => cloud(-3.5) + `<path stroke="#9fd2ff" stroke-width="2" stroke-linecap="round" d="M8 18.500l-1.200 3M16 18.500l-1.200 3"/><path stroke="#fff" stroke-width="2.400" stroke-linecap="round" d="M12 20.500h.01"/>`,
+  sleet: () => `${cloud(-3.5)}<path stroke="#9fd2ff" stroke-width="2" stroke-linecap="round" d="M8 18.500l-1.200 3M16 18.500l-1.200 3"/><path stroke="#fff" stroke-width="2.400" stroke-linecap="round" d="M12 20.500h.01"/>`,
   snow: () => cloud(-3.5) + drops("#fff", true),
-  thunder: () => cloud(-3.5, "#dbe2ec") + `<path fill="${SUN}" d="M12.800 13.500 8.800 19h2.700l-1 4.200 4.500-6h-2.800z"/>`,
+  thunder: () => `${cloud(-3.5, "#dbe2ec")}<path fill="${SUN}" d="M12.800 13.500 8.800 19h2.700l-1 4.200 4.500-6h-2.800z"/>`,
 };
 
 export function drawSky(symbol: string) {
