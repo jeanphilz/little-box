@@ -193,6 +193,7 @@ impl Index {
     }
 
     /// Program that a shortcut opens. Read once, then kept.
+    #[cfg(windows)]
     pub fn target(
         &self,
         shortcut: &str,
