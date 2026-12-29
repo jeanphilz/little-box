@@ -61,6 +61,11 @@ const SAID = 1500;
 /** Row shown when nothing is found. */
 const NOWHERE = "nowhere";
 
+/** Empty-state message key for scopes that should stay unfolded with zero matches. */
+export function emptyStateKey(scope: Scope, count: number): Key | null {
+  return scope === "windows" && count === 0 ? "launcher.noWindows" : null;
+}
+
 function span(className: string, content = "") {
   const node = document.createElement("span");
   node.className = className;
@@ -161,6 +166,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   const section = element("launcher");
   const query = element<HTMLInputElement>("query");
   const list = element("found");
+  const emptyState = element("launcher-empty");
   const pill = element("pill");
   const scopeTag = element("scope");
   const hint = element("launcher-hint");
@@ -307,7 +313,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   function resize() {
     buttons();
     const shown = Math.min(rows.length, MAX_ROWS);
-    let height = rows.length ? BAR + shown * ROW + 8 + FOOT : BAR;
+    let height = rows.length ? BAR + shown * ROW + 8 + FOOT : !emptyState.hidden ? BAR + ROW + 8 + FOOT : BAR;
     if (section.classList.contains("is-saying")) height = BAR;
     else if (home.immersed) height = home.immersed;
     else if (home.view === "apps") height = TALLEST;
@@ -315,8 +321,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       // Its own height, whatever the one it has now.
       const last = Array.from(box.children as HTMLCollectionOf<HTMLElement>)
         .reverse()
-        .find((part) => part.offsetHeight)!;
-      height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
+        .find((part) => part.offsetHeight);
+      if (last) height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
     }
     // With a margin the window keeps its full size, and only the bar moves.
     if (glass && height !== tall.target) {
@@ -338,6 +344,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     query.setAttribute("aria-expanded", String(rows.length > 0));
     if (!line) {
       query.removeAttribute("aria-activedescendant");
+      hint.textContent = "";
+      hint.classList.remove("is-warning");
       return;
     }
     line.setAttribute("aria-selected", "true");
@@ -390,11 +398,13 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     }
     line.id = `found-${index}`;
     line.dataset.index = String(index);
-    line.querySelector(".name")!.textContent = row.title;
-    line.querySelector(".detail")!.textContent = row.detail;
+    const nameEl = line.querySelector(".name");
+    if (nameEl) nameEl.textContent = row.title;
+    const detailEl = line.querySelector(".detail");
+    if (detailEl) detailEl.textContent = row.detail;
     const kind = KIND[row.icon] ?? (row.plugin === "files" ? "kind.file" : (`plugin.${row.plugin}` as Key));
     // The list of plugins already says its kind in its titles; show its prefix key instead.
-    const kindNode = line.querySelector(".kind")!;
+    const kindNode = line.querySelector(".kind") as Element;
     if (row.key.startsWith("help:")) {
       if (row.prefix) {
         const key = document.createElement("kbd");
@@ -410,7 +420,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     return line;
   }
 
-  function show(next: Suggestion[]) {
+  function show(next: Suggestion[], emptyMessage = "") {
     clearTimeout(waiting);
     chosen = false;
     // The same result can come from two places.
@@ -418,7 +428,11 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     rows = next.filter(({ key }) => !known.has(key) && known.add(key));
     selected = 0;
     armed = "";
-    const compact = rows.length === 0;
+    emptyState.textContent = emptyMessage;
+    emptyState.hidden = !emptyMessage;
+    const isEmpty = rows.length === 0 && Boolean(emptyMessage);
+    section.classList.toggle("is-empty", isEmpty);
+    const compact = rows.length === 0 && !emptyMessage;
     const changes = section.classList.contains("is-home") || compact !== section.classList.contains("is-compact");
     if (changes) fold(compact ? "compact" : "results");
     replace();
@@ -490,7 +504,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       best.push({ key: NOWHERE, plugin: "modules", icon: "general", title: t("launcher.nothing"), detail: t("launcher.nothingHint"), score: 0, action: { do: "page", page: "launcher" } });
     }
     element("indexing").hidden = !results.indexing;
-    show(best);
+    const emptyKey = emptyStateKey(scope, best.length);
+    show(best, emptyKey ? t(emptyKey) : "");
     if (context.os === "windows" && context.config.launcher.everything && text && (!scope || scope === "files")) {
       waiting = setTimeout(() => searchEverything(text, scope === "files"), PAUSE);
     }

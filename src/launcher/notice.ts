@@ -27,8 +27,9 @@ export function drawNotice(box: HTMLElement, { icon, name, state, tone, level }:
   title.dir = "auto";
   // The gauge that is already there moves to its new level.
   let gauge = box.querySelector<HTMLElement>(".notice-level");
-  if (level !== undefined && gauge) {
-    box.querySelector("strong")!.replaceWith(title);
+  const existing = box.querySelector("strong");
+  if (level !== undefined && gauge && existing) {
+    existing.replaceWith(title);
   } else {
     box.replaceChildren(colorIcon(icon), title);
     gauge = null;

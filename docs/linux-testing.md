@@ -42,10 +42,16 @@ The `.deb` package depends on `librsvg2-common` (for GTK/Adwaita SVG icons) and
 recommends `xdotool`, `wtype`, `wl-clipboard`, and `xclip` for auto-pasting, text
 expansion, and Wayland clipboard access.
 
-Note on memory usage: the `< 10 MB` private memory figure in `README.md` is measured on
-Windows (Win32/WebView2). On Linux, GTK + AppIndicator use roughly 50 to 60 MB RSS at
-rest before a window opens, and WebKitGTK allocates additional web/network process memory
-while Settings or a popup is open.
+Note on memory usage: since v1.1.0, **Keep the launcher ready** (`launcher.keep_ready`) is enabled
+by default and pre-warms a hidden WebKitGTK launcher window at startup.
+
+- **Launcher kept ready (default):** the full process tree (`little-box` + `WebKitWebProcess` +
+  `WebKitNetworkProcess`) uses roughly 250-300 MB combined RSS at rest (measured ~302 MB combined on
+  an Ubuntu 24.04 X11 debug build: ~127 MB main process, ~132 MB `WebKitWebProcess`, ~43 MB
+  `WebKitNetworkProcess`). Release builds are typically somewhat lower.
+- **Keep the launcher ready off** (in Launcher settings): before any window opens, GTK +
+  AppIndicator use roughly 50-60 MB RSS for the main `little-box` process alone. WebKitGTK child
+  processes are only spawned while Settings or a popup is open.
 
 ## Shortcuts
 

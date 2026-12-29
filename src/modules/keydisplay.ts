@@ -104,7 +104,7 @@ export function initKeyDisplay() {
           ]
         : chosen.slice(0, 1).map((rule) => ({ caps: rule.map(screenLabel) }));
     drawGroups(preview, groups.length ? groups : [example]);
-    preview.parentElement!.dataset.at = position;
+    if (preview.parentElement) preview.parentElement.dataset.at = position;
     preview.style.zoom = String(display().scale / 100);
   }
 
@@ -233,7 +233,8 @@ export function initKeyDisplay() {
   }
   for (const button of positions) {
     button.addEventListener("click", () => {
-      display().position = button.dataset.position!;
+      if (!button.dataset.position) return;
+      display().position = button.dataset.position;
       save();
     });
   }

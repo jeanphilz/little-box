@@ -14,8 +14,11 @@
 }
 
 :root[data-motion="off"] :is(*, *::before, *::after, *::details-content, *::backdrop) {
+  /* biome-ignore lint/complexity/noImportantStyles: global motion opt-out must override all component transitions */
   transition: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: global motion opt-out must override all component animations */
   animation: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: global motion opt-out must override smooth scrolling */
   scroll-behavior: auto !important;
 }
 
