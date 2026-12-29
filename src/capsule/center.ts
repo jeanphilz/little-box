@@ -52,21 +52,19 @@ function button(className: string, icon: string, label: string, run: () => void)
   return node;
 }
 
+/** Without a title: its bubble would cover the capsule. */
 function name(node: HTMLElement, label: string) {
-  node.title = label;
   node.setAttribute("aria-label", label);
 }
 
 /** `changed`: another card, or its height is another one. `row`: the line of an activity. */
-export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean) {
+export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, flip: (change: () => void, way: number) => void) {
   let card: Card = "home";
   /** The pill, or the whole card. */
   let folded = true;
   let open = false;
   let polling: ReturnType<typeof setTimeout> | undefined;
 
-  /** In the corner of what goes on: the hour, Wi-Fi and Bluetooth. */
-  const logo = button("logo", ICONS.logo, t("capsule.home"), () => home());
   /** From a whole card: to where it was unfolded from. */
   const backs = () => button("rb is-plain back", ICONS.back, t("launcher.back"), () => (fromHome ? home() : unfold(false)));
   let fromHome = false;
@@ -109,6 +107,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     drawSong();
     sing();
   });
+  const restSong = button("rb", ICONS.saver, t("saver.start"), () => saver(wanting));
   const seek = make("input", "seek");
   seek.type = "range";
   seek.min = "0";
@@ -120,7 +119,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const next = button("sb", ICONS.next, t("media.next"), () => send("next"));
   const controls = make("div", "controls", seek, make("div", "times", passed, length), make("div", "song-main", previous, main, next));
   const stage = make("div", "stage", controls, pane.node);
-  const song = make("div", "song-card", make("div", "song-head", backs(), make("span", "cover"), make("span", "tx", title, artist, players[1].node), words), stage);
+  const song = make("div", "song-card", make("div", "song-head", backs(), make("span", "cover"), make("span", "tx", title, artist, players[1].node), words, restSong), stage);
 
   function along() {
     const total = Number(seek.max);
@@ -172,7 +171,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     words.setAttribute("aria-pressed", String(wanting));
     name(seek, t("media.position"));
     const label = t(now.playing ? "media.pause" : "media.play");
-    if (main.title !== label || !main.childElementCount) {
+    if (main.getAttribute("aria-label") !== label || !main.childElementCount) {
       for (const one of [main, pillPlay]) {
         one.innerHTML = now.playing ? ICONS.pause : ICONS.play;
         name(one, label);
@@ -369,7 +368,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const toTimer = button("rb", ICONS.watch, t("widgets.timer"), () => go("timer", true));
   /** From the first one: to what goes on. */
   const toActivity = button("rb is-plain back", ICONS.back, t("launcher.back"), () => go(left, false));
-  const homePill = make("div", "pill home", toActivity, make("span", "tx", hour, said), ...switches.map(({ flip }) => flip), toTimer);
+  const homePill = make("div", "pill home", toActivity, make("span", "tx", hour, said), ...switches.map(({ flip }) => flip), toTimer, button("rb", ICONS.saver, t("saver.start"), () => saver(false)));
 
   function say(radio: Radio | null, during = 0) {
     clearTimeout(naming);
@@ -398,7 +397,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     const language = document.documentElement.lang || "en";
     hour.textContent = new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", hour12: !hour24() }).format(at);
     // The name of what is connected is enough; a state needs to be told of which one.
-    const text = named ? ((!busy.has(named) && !refused.has(named) && radios[named] && connected[named]) || joinColon(t(`radio.${named}`), told(named))) : new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(at);
+    const text = named ? ((!busy.has(named) && !refused.has(named) && radios[named] && connected[named]) || joinColon(t(`radio.${named}`), told(named))) : new Intl.DateTimeFormat(language, { weekday: "short", day: "numeric", month: "short" }).format(at);
     if (said.textContent !== text) said.textContent = text;
   }
 
@@ -412,7 +411,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     for (const one of counts) {
       one.hidden = number < 2;
       one.textContent = String(number);
-      one.title = t("capsule.ongoing", String(number));
+      one.setAttribute("aria-label", t("capsule.ongoing", String(number)));
     }
   }
 
@@ -442,8 +441,6 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
       flip.setAttribute("aria-pressed", String(!!radios[radio]));
       flip.setAttribute("aria-busy", String(busy.has(radio)));
       name(flip, joinColon(t(`radio.${radio}`), told(radio)));
-      // The capsule says it itself, under the hour.
-      flip.removeAttribute("title");
     }
     drawHour();
   }
@@ -467,7 +464,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const pills: Record<Card, HTMLElement> = { home: homePill, music: songPill, coming: make("div", "pill", first, counter()), timer: timerPill };
   /** The first one has nothing more than its pill. */
   const cards: Partial<Record<Card, HTMLElement>> = { music: song, coming: make("div", "coming-card", make("div", "timer-head", backs(), make("b", "", t("capsule.downloading"))), coming), timer: counting };
-  const node = make("div", "center", ...Object.values(pills), ...Object.values(cards), logo);
+  const node = make("div", "center", ...Object.values(pills), ...Object.values(cards));
   /** The lines of what is coming. */
   let lines: string[] = [];
 
@@ -522,8 +519,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     }
     if (!unfolds()) folded = true;
     const one = shown();
-    for (const part of node.children as HTMLCollectionOf<HTMLElement>) if (part !== logo && !part.matches(".ghost")) part.hidden = part !== one;
-    logo.hidden = card === "home";
+    for (const part of node.children as HTMLCollectionOf<HTMLElement>) if (!part.matches(".ghost")) part.hidden = part !== one;
     const shape = [...all, card, folded, lines.length, now?.artist, now?.app].join();
     if (shape === drawn) return;
     drawn = shape;
@@ -597,11 +593,13 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     turn(way: 1 | -1) {
       const all = offered();
       if (!folded || all.length < 2) return;
-      replace(() => {
+      flip(() => {
         card = all[(all.indexOf(card) + way + all.length) % all.length];
+        arrange();
       }, way);
     },
     unfold,
+    home,
     async open(wanted: Card, whole: boolean) {
       if (open) return;
       open = true;

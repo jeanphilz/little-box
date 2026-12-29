@@ -33,44 +33,61 @@ html {
   visibility: hidden;
 }
 
-/* The logo, small and almost clear, against the corner of what goes on. */
-.logo {
+/* In the corner of what goes on, wholly inside: the hour, Wi-Fi and Bluetooth. */
+#options {
   position: absolute;
-  right: 0;
-  bottom: 0;
+  z-index: 5;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 22px;
-  padding: 0 4px 2px 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   color: #ffffff;
   cursor: pointer;
-  background: none;
+  background: rgb(255 255 255 / 20%);
   border: 0;
-  opacity: 0.45;
+  border-radius: 50%;
+  opacity: 0;
+  scale: 0.4;
+  pointer-events: none;
   transition:
+    background 160ms ease-out,
     opacity 160ms ease-out,
-    scale 160ms ease-out;
+    scale 260ms var(--spring);
 }
 
-.view:has(> .logo) {
-  padding-right: 24px;
-}
-
-/* Beyond the margin of the open capsule. */
-.center .logo {
-  right: -10px;
-  bottom: -10px;
-}
-
-.logo:is(:hover, :focus-visible) {
+#options.is-there {
+  pointer-events: auto;
   opacity: 1;
-  scale: 1.2;
+  scale: 1;
 }
 
-.logo svg {
+#options.is-there:is(:hover, :focus-visible) {
+  background: #2f8bff;
+  scale: 1.1;
+}
+
+#options svg {
   width: 11px;
   height: 11px;
+}
+
+/* Nothing else goes there. */
+.has-options .view {
+  padding-right: 34px;
+}
+
+.has-options .center .pill:not(.home) {
+  margin-right: 24px;
+}
+
+/* The card that turns: its text does not move in it. */
+.is-turning .view {
+  animation: none;
+}
+
+.is-turning .view.out {
+  display: none;
 }
 
 #edge {
@@ -716,6 +733,15 @@ html {
 .home .num:first-child {
   font-size: 22px;
   line-height: 1.2;
+}
+
+.pill.home {
+  gap: 6px;
+}
+
+.center .home .rb:not(.back) {
+  width: 38px;
+  height: 38px;
 }
 
 .home .rb {

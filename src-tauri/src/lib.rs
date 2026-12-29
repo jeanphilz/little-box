@@ -14,6 +14,7 @@ mod memory;
 mod picker;
 mod pins;
 mod playing;
+mod saver;
 mod settings;
 mod status;
 mod tiles;
@@ -277,6 +278,11 @@ pub fn run() {
             usage::usage_today,
             capsule::capsule_state,
             capsule::capsule_shown,
+            saver::saver_open,
+            saver::saver_state,
+            saver::saver_ready,
+            saver::saver_close,
+            saver::saver_picture,
             tools::snippet_trying,
             tools::clear_history,
             picker::color_pick,

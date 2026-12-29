@@ -49,6 +49,6 @@ pub use memory::{
 };
 pub use picker::pick_color;
 pub use portal_shortcuts::available as portal_shortcuts_available;
-pub use region::{fahrenheit, hour24, week_start};
+pub use region::{fahrenheit, hour24, wallpaper, week_start};
 pub use session::{is_wayland, local_time, own_command, own_program, session_command};
 pub use single_instance::{AcquireOutcome, SingleInstance};

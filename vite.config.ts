@@ -8,7 +8,7 @@ export default defineConfig(() => ({
   // Settings, floating windows, widgets, and the required-update window.
   build: {
     rollupOptions: {
-      input: { main: "index.html", popup: "popup.html", update: "update.html", widgets: "widgets.html", capsule: "capsule.html" },
+      input: { main: "index.html", popup: "popup.html", update: "update.html", widgets: "widgets.html", capsule: "capsule.html", saver: "saver.html" },
     },
   },
 

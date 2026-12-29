@@ -41,7 +41,7 @@ pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
     buttons_down, clipboard_text, cursor_area, open_target, paste_into, reveal, shortcut_target,
-    store_apps,
+    store_apps, wallpaper,
 };
 pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, Place, drives, pick_folder, places, recycle, user_folders};
@@ -69,5 +69,5 @@ pub use radios::{radios, set_radio};
 pub use region::{fahrenheit, hour24, week_start};
 pub use session::{focus_window, local_time, session_command};
 pub use shop::{buy, owns, price};
-pub use volume::{SoundWatch, computer_sound, media_volume};
+pub use volume::{SoundWatch, computer_sound, follow_peak, media_volume};
 pub use winsettings::{SettingState, WindowsSetting};

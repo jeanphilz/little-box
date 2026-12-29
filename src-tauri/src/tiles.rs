@@ -84,12 +84,8 @@ fn pictures(folder: &Path) -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|entry| {
-            entry
-                .metadata()
-                .is_ok_and(|data| data.is_file() && data.len() <= HEAVIEST)
-        })
         .map(|entry| entry.path())
+        .filter(|path| is_light(path))
         .filter(|path| {
             path.extension()
                 .and_then(|extension| extension.to_str())
@@ -102,22 +98,29 @@ fn pictures(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// One picture of the folder chosen for the widget; the last one is followed by
-/// the first. Empty without a folder, or when it has no picture.
+/// Not too heavy to be shown.
+pub fn is_light(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|data| data.is_file() && data.len() <= HEAVIEST)
+}
+
+/// The last picture is followed by the first. Empty without a folder, or when it
+/// has no picture.
+pub fn photo(folder: &str, at: usize) -> Vec<u8> {
+    if folder.is_empty() {
+        return Vec::new();
+    }
+    let found = pictures(Path::new(folder));
+    match found.len() {
+        0 => Vec::new(),
+        count => std::fs::read(&found[at % count]).unwrap_or_default(),
+    }
+}
+
+/// One picture of the folder chosen for the widget.
 #[tauri::command]
 pub async fn widgets_photo(state: tauri::State<'_, AppState>, at: usize) -> Result<Response, ()> {
     let folder = state.config().widgets.photos;
-    let read = move || {
-        if folder.is_empty() {
-            return Vec::new();
-        }
-        let found = pictures(Path::new(&folder));
-        let Some(count) = Some(found.len()).filter(|&count| count > 0) else {
-            return Vec::new();
-        };
-        std::fs::read(&found[at % count]).unwrap_or_default()
-    };
-    let bytes = tauri::async_runtime::spawn_blocking(read)
+    let bytes = tauri::async_runtime::spawn_blocking(move || photo(&folder, at))
         .await
         .unwrap_or_default();
     Ok(Response::new(bytes))

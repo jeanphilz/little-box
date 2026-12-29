@@ -1,6 +1,6 @@
 // The capsule: it comes out of focus then sharp in its place, says what happens
-// and leaves the same way. What lasts makes it small, with the logo in its corner
-// that leads to the hour, Wi-Fi and Bluetooth. A click opens it, or the pointer
+// and leaves the same way. What lasts makes it small, with a button on its
+// corner for the hour, Wi-Fi and Bluetooth. A click opens it, or the pointer
 // held against the edge of the screen, which draws it out.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -47,6 +47,8 @@ const HEIGHT = 52;
 const WIDTH = 348;
 /** What is seen of each capsule stacked behind the first. */
 const PEEK = 7;
+/** Side of the round button in the corner, as in capsule.css. */
+const DOT = 20;
 const PADDING = 20;
 /** How far the edge of the screen stretches before it lets the capsule go. */
 const STRETCH = 34;
@@ -59,6 +61,7 @@ const edge = document.querySelector<SVGPathElement>("#edge path")!;
 /** The next ones, stacked behind it. */
 const under = [...document.querySelectorAll<HTMLElement>(".under")].reverse();
 const cap = document.getElementById("cap")!;
+const options = document.getElementById("options")!;
 const decor = document.getElementById("decor") as HTMLCanvasElement;
 /** The sound is not in the repository: without its file, the charger is silent. */
 const [charge] = Object.values(import.meta.glob<string>("./charge.mp3", { eager: true, import: "default", query: "?url" }));
@@ -94,10 +97,14 @@ function lasting(): Activity[] {
   if (music?.playing) all.push(playing(music));
   return all;
 }
+/** The one that was brought to the front of the small ones. */
+let chosen = "";
 /** What keeps the capsule on the screen: the music alone does it only if it always stays. */
 function staying() {
   const all = lasting().filter(({ id }) => settings().stays || id !== "music");
-  return all.length || !settings().stays ? all : [idle(state.hour24)];
+  if (!all.length) return settings().stays ? [idle(state.hour24)] : [];
+  const front = lasting().find(({ id }) => id === chosen);
+  return front ? [front] : all;
 }
 
 /* ---------- Its shape ---------- */
@@ -246,7 +253,13 @@ function paint() {
   const stuck = (place: number, edge: number) => edge + (place - edge) * free.x;
   const along = stuck(MARGIN + (high.x - h) / 2, middle ? -4 : MARGIN + Math.max(0, HEIGHT - h) / 2);
   const across = stuck(MARGIN + (wide.x - w) / 2, -4);
-  place(cap, { w, h, along, across, radius: Math.min(h / 2, w / 2, 30) });
+  const radius = Math.min(h / 2, w / 2, 30);
+  place(cap, { w, h, along, across, radius });
+  // Inside, at the same distance from the wall all along the curve of the corner.
+  const curved = radius - 0.707 * (radius - DOT / 2 - 5) - DOT / 2;
+  const right = middle ? (innerWidth - w) / 2 : horizontal === "right" ? across : innerWidth - across - w;
+  options.style.right = `${right + curved}px`;
+  options.style.bottom = `${(vertical === "bottom" ? along : innerHeight - along - h) + curved}px`;
   under.forEach((node, at) => {
     const { x } = peeks[at];
     const less = 13 * (at + 1);
@@ -345,7 +358,69 @@ function dress() {
   cap.classList.toggle("is-playing", !!state.music?.playing && !state.still);
   cap.classList.toggle("has-decor", song && !!tint);
   cap.classList.toggle("is-open", form === "open");
+  const offered = form === "open" ? card !== "home" : form !== "pull" && !!now?.live && now.id !== "idle";
+  options.classList.toggle("is-there", offered);
+  cap.classList.toggle("has-options", offered);
   root.style.setProperty("--tint", (song && tint) || (card ? TINTS[card] : (now?.tint ?? TINTS.music)));
+}
+
+/** Like a pile of cards: the front one is lifted away from the edge, goes behind the
+ * others, and the next one comes forward. Backwards, the last one comes over. */
+function flip(change: () => void, way: number) {
+  if (calm()) return change();
+  const old = cap.cloneNode(true) as HTMLElement;
+  const picture = old.querySelector("canvas")!;
+  if (decor.width) picture.getContext("2d")!.drawImage(decor, 0, 0);
+  old.style.setProperty("--tint", root.style.getPropertyValue("--tint"));
+  old.inert = true;
+  old.classList.add("is-turning");
+  for (const other of root.querySelectorAll(".turned")) other.remove();
+  old.classList.add("turned");
+  root.append(old);
+  cap.classList.add("is-turning");
+  change();
+  const out = settings().corner.startsWith("top") ? 1 : -1;
+  const behind = { transform: `translateY(${out * PEEK}px) scale(0.93)`, filter: "brightness(0.55)" };
+  const lifted = { transform: `translateY(${out * (high.x + 10)}px) scale(0.97)`, filter: "brightness(1)" };
+  const front = { transform: "none", filter: "brightness(1)" };
+  const timing = { duration: 560, easing: "linear" };
+  const [gentle, soft] = ["cubic-bezier(0.3, 0, 0.3, 1)", "cubic-bezier(0.3, 0, 0.2, 1)"];
+  // Over the others on the way up, under them on the way down.
+  const travel = (from: typeof front, to: typeof front, first: number, last: number) => [
+    { ...from, zIndex: first, easing: gentle },
+    { ...lifted, zIndex: first, offset: 0.48 },
+    { ...lifted, zIndex: last, offset: 0.481, easing: soft },
+    { ...to, zIndex: last },
+  ];
+  const [moves, comes] =
+    way > 0
+      ? [travel(front, behind, 4, 0), [{ ...behind, zIndex: 2 }, { ...behind, zIndex: 2, offset: 0.2, easing: soft }, { ...front, zIndex: 2 }]]
+      : [[{ ...front, zIndex: 2, easing: soft }, { ...behind, zIndex: 2 }], travel(behind, front, 0, 4)];
+  cap.animate(comes, timing);
+  old.animate(moves, { ...timing, fill: "forwards" }).finished.finally(() => {
+    old.remove();
+    if (!root.querySelector(".turned")) cap.classList.remove("is-turning");
+  });
+}
+
+/** The next one of the pile, open or small. */
+let turned = 0;
+function turn(way: 1 | -1) {
+  if (performance.now() - turned < 380) return;
+  const all = lasting();
+  if (form === "open") {
+    if (!panel.folded || !panel.behind) return;
+    turned = performance.now();
+    return panel.turn(way);
+  }
+  if (form !== "mini" || all.length < 2) return;
+  turned = performance.now();
+  const next = all[(all.findIndex(({ id }) => id === now?.id) + way + all.length) % all.length];
+  chosen = next.id;
+  flip(() => {
+    now = next;
+    show("mini");
+  }, way);
 }
 
 /** What is read, or used, waits for the pointer to leave. */
@@ -375,12 +450,10 @@ function show(next: "full" | "mini" | "open") {
   } else {
     // How many things go on, or how many besides the news.
     const plus = others() ? `<span class="more">${now.live ? others() + 1 : `+${others()}`}</span>` : "";
-    // The logo, in the corner of what goes on.
-    const logo = now.live && now.id !== "idle" ? `<button type="button" class="logo" aria-label="${t("capsule.home")}" title="${t("capsule.home")}">${ICONS.logo}</button>` : "";
-    const view = fill((next === "mini" ? `${icon(now)}${now.id === "music" ? words(now) : ""}${now.end}${plus}` : `${icon(now)}${words(now)}${now.end}${plus}`) + logo);
+    const view = fill(next === "mini" ? `${icon(now)}${now.id === "music" ? words(now) : ""}${now.end}${plus}` : `${icon(now)}${words(now)}${now.end}${plus}`);
     wide.to = measure(view);
     // The song has three lines: its title, who sings it, what plays it.
-    high.to = next === "full" && now.note ? 68 : HEIGHT;
+    high.to = !now.note ? HEIGHT : next === "full" ? 68 : 62;
   }
   stack();
   // From nothing, it comes in its size.
@@ -440,6 +513,8 @@ function leave() {
   // It always leaves out of focus.
   drawnOut = false;
   shown.to = 0;
+  chosen = "";
+  options.classList.remove("is-there");
   wake();
 }
 
@@ -568,7 +643,12 @@ async function load() {
   translate(state.language);
   if (spoken !== state.language && form !== "open") {
     spoken = state.language;
-    panel = center(resize, row, () => state.hour24);
+    panel = center(resize, row, () => state.hour24, (lyrics) => {
+      const { x, y, width, height } = cap.getBoundingClientRect();
+      invoke("saver_open", { rect: [x, y, width, height], lyrics }).catch(console.error);
+    }, flip);
+    options.innerHTML = ICONS.options;
+    options.setAttribute("aria-label", t("capsule.home"));
   }
   applyAppearance(state.config);
   root.classList.toggle("is-calm", calm() || state.still);
@@ -635,24 +715,21 @@ function beat() {
 }
 
 /* The pile turns with the wheel, or like on a phone: upwards for the next one. */
-let wheeled = 0;
 root.addEventListener("wheel", (event) => {
-  const way = event.deltaY || event.deltaX;
   // A touchpad goes on for a moment: one gesture is one turn.
-  if (form !== "open" || !way || performance.now() - wheeled < 320) return;
-  wheeled = performance.now();
-  panel.turn(way > 0 ? 1 : -1);
+  const way = event.deltaY || event.deltaX;
+  if (way) turn(way > 0 ? 1 : -1);
 }, { passive: true });
 let from: number | null = null;
 let dragged = false;
 root.addEventListener("pointerdown", (event) => {
   dragged = false;
-  from = form === "open" && panel.folded ? event.clientY : null;
+  from = form === "mini" || (form === "open" && panel.folded) ? event.clientY : null;
 });
 root.addEventListener("pointermove", (event) => {
   if (from === null || Math.abs(event.clientY - from) < 22) return;
   dragged = true;
-  panel.turn(event.clientY < from ? 1 : -1);
+  turn(event.clientY < from ? 1 : -1);
   from = null;
 });
 addEventListener("pointerup", () => {
@@ -668,11 +745,13 @@ root.addEventListener("click", (event) => {
   const target = event.target as Element;
   if (form !== "open") {
     // What it was saying is what is wanted, unless the logo is.
-    if (target.closest(".logo")) reopened = "home";
+    if (target.closest("#options")) reopened = "home";
+    else if (target.closest(".under") && form === "mini") return turn(1);
     else whole = true;
     return pull("open");
   }
-  if (target.closest(".under")) return panel.turn(1);
+  if (target.closest("#options")) return panel.home();
+  if (target.closest(".under")) return turn(1);
   // Its empty parts fold it.
   if (target.closest("button, input, .media-lyrics, .timer-set, .chips")) return;
   panel.unfold(panel.folded);

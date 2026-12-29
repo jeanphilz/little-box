@@ -1,0 +1,214 @@
+/* The screen saver: the capsule, as large as the screen. */
+
+:root[data-style] body.lb-app,
+html {
+  overflow: hidden;
+  background: transparent;
+}
+
+#saver {
+  --edge: clamp(28px, 6vmin, 90px);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #ffffff;
+  background: #0d0f15;
+  cursor: none;
+  user-select: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#back,
+#back > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#back img {
+  object-fit: cover;
+}
+
+/* The hour stays readable on any picture, and the light of the capsule goes on. */
+#back::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(to top, rgb(0 0 0 / 62%), transparent 46%),
+    radial-gradient(90% 110% at 100% 100%, color-mix(in srgb, var(--tint, #8fa3c8) 26%, transparent), transparent 60%);
+}
+
+#scene {
+  position: absolute;
+  inset: var(--edge);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  transition: translate 6s ease-in-out;
+}
+
+.when {
+  display: grid;
+  gap: 0.3em;
+}
+
+#hour {
+  font-size: clamp(72px, 19vmin, 260px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+
+#date {
+  font-size: clamp(18px, 3.2vmin, 40px);
+  font-weight: 500;
+}
+
+/* With a song, the hour goes to the corner and leaves the middle. */
+.has-song #scene {
+  justify-content: space-between;
+}
+
+.has-song #hour {
+  font-size: clamp(44px, 9vmin, 120px);
+}
+
+.has-song #date {
+  font-size: clamp(15px, 2.2vmin, 28px);
+}
+
+.song {
+  display: grid;
+  grid-template: "cover about" auto / auto minmax(0, 1fr);
+  gap: clamp(20px, 4vmin, 56px);
+  align-items: end;
+  margin-bottom: clamp(40px, 11vmin, 150px);
+}
+
+.cover {
+  grid-area: cover;
+  width: clamp(140px, 34vmin, 460px);
+  aspect-ratio: 1;
+  background: color-mix(in oklab, #0d0f15, var(--tint, #8fa3c8) 45%) center / cover;
+  border-radius: clamp(18px, 3.4vmin, 44px);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 38%);
+}
+
+.about {
+  grid-area: about;
+  display: grid;
+  gap: 0.35em;
+  min-width: 0;
+  font-size: clamp(16px, 2.6vmin, 34px);
+}
+
+.about > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.about b {
+  display: -webkit-box;
+  padding-bottom: 0.14em;
+  font-size: clamp(28px, 6vmin, 84px);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.player {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  font-size: 0.72em;
+  opacity: 0.86;
+}
+
+.player i {
+  width: 1.4em;
+  height: 1.4em;
+  background: center / contain no-repeat;
+}
+
+.sings .song {
+  grid-template: "cover sung" auto "about sung" auto / minmax(0, 0.8fr) minmax(0, 1fr);
+}
+
+.sings .about b {
+  font-size: clamp(22px, 3.6vmin, 50px);
+}
+
+.sung {
+  grid-area: sung;
+  align-self: stretch;
+  position: relative;
+}
+
+.sung .media-lyrics {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  mask-image: linear-gradient(transparent, #000 14%, #000 74%, transparent);
+}
+
+.lyric {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.28em 0;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(20px, 3.8vmin, 54px);
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: start;
+  background: none;
+  border: 0;
+}
+
+.lyric:last-child {
+  margin-bottom: 40vh;
+}
+
+.is-timed .lyric {
+  opacity: 0.4;
+  transition: opacity 320ms ease-out;
+}
+
+.is-timed .lyric[aria-current] {
+  opacity: 1;
+}
+
+#bars {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: clamp(60px, 15vmin, 190px);
+}
+
+#leave {
+  position: absolute;
+  top: calc(var(--edge) * 0.6);
+  right: var(--edge);
+  margin: 0;
+  font-size: 15px;
+  opacity: 0;
+  animation: leave 5s 500ms ease-in-out both;
+}
+
+@keyframes leave {
+  15%,
+  80% {
+    opacity: 0.85;
+  }
+}
