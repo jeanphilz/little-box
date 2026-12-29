@@ -107,6 +107,7 @@ p {
 }
 
 [hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: hidden attribute must override component display rules */
   display: none !important;
 }
 
@@ -2279,8 +2280,11 @@ i.family {
   *,
   *::before,
   *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced-motion preference must override component transitions */
     transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced-motion preference must override component animations */
     animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced-motion preference must override smooth scrolling */
     scroll-behavior: auto !important;
   }
 

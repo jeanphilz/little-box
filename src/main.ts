@@ -82,20 +82,20 @@ function open(module: string) {
 }
 
 // The mark of the current page is one shape that slides along the menu.
-const menu = document.querySelector<HTMLElement>(".menu")!;
-const pill = document.querySelector<HTMLElement>(".nav-pill")!;
+const menu = document.querySelector<HTMLElement>(".menu");
+const pill = document.querySelector<HTMLElement>(".nav-pill");
 const place = spring((y) => {
-  pill.style.transform = `translateY(${y}px)`;
+  if (pill) pill.style.transform = `translateY(${y}px)`;
 });
 function followMenu(still = false) {
-  const item = menu.querySelector<HTMLElement>(".nav-item.is-active");
-  if (!item) return;
+  const item = menu?.querySelector<HTMLElement>(".nav-item.is-active");
+  if (!item || !menu || !pill) return;
   const top = item.getBoundingClientRect().top - menu.getBoundingClientRect().top + menu.scrollTop;
   pill.style.height = `${item.offsetHeight}px`;
   if (!still) place.to(top);
   else if (top !== place.target) place.set(top);
 }
-new ResizeObserver(() => followMenu(true)).observe(menu);
+if (menu) new ResizeObserver(() => followMenu(true)).observe(menu);
 renderers.push(() => followMenu(true));
 
 for (const button of buttons) {

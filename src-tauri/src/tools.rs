@@ -508,7 +508,7 @@ fn open(app: &AppHandle, label: &'static str, mode: Mode) -> tauri::Result<()> {
     }
     let url = WebviewUrl::App(address.into());
     let (init_w, init_h) = if label == CLIPBOARD {
-        (380.0 + 2.0 * around, 480.0 + 2.0 * around)
+        (440.0 + 2.0 * around, 480.0 + 2.0 * around)
     } else {
         (
             LAUNCHER_WIDTH + 2.0 * around,
@@ -557,7 +557,7 @@ fn popup_geometry(
 ) -> (i32, i32, u32, u32) {
     let (x, y, left, top, right, bottom) = area;
     let (width, height) = if label == CLIPBOARD {
-        (380.0, 480.0)
+        (440.0, 480.0)
     } else {
         (LAUNCHER_WIDTH, LAUNCHER_HEIGHT)
     };
@@ -1731,8 +1731,8 @@ mod tests {
     fn popup_geometry_clamps_clipboard_inside_work_area() {
         let area = (1900, 1050, 0, 32, 1920, 1080);
         let (x, y, w, h) = popup_geometry(CLIPBOARD, area, 1.0, 0.0);
-        assert_eq!((w, h), (380, 480));
-        assert_eq!((x, y), (1920 - 380, 1080 - 480));
+        assert_eq!((w, h), (440, 480));
+        assert_eq!((x, y), (1920 - 440, 1080 - 480));
     }
 
     #[test]

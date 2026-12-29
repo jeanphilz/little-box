@@ -15,10 +15,10 @@ import {
   NUMPAD_COLUMNS,
   PAGE_CODES,
   ROWS,
+  formatShortcut,
   isCompactKeycap,
   keyLabel,
   keyName,
-  shortcutName,
   keyboard,
   keycapLabel,
   knownKeys,
@@ -93,8 +93,8 @@ describe("keyboard-layout", () => {
     expect(keyLabel(0x1e)).toBe("A");
     expect(keyLabel(0x10)).toBe("É");
     expect(keyName(0x39)).toBe("Space");
-    expect(shortcutName([0x1d, 0x138, 0x2a, 0x39])).toBe("Ctrl + Alt + Shift + Space");
-    expect(shortcutName([0x38, 0x11c])).toBe("Alt + Enter (keypad)");
+    expect(formatShortcut([0x1d, 0x138, 0x2a, 0x39])).toBe("Ctrl + Alt + Shift + Space");
+    expect(formatShortcut([0x38, 0x11c])).toBe("Alt + Enter (keypad)");
     expect(keyName(0x1d)).toBe("Ctrl (left)");
     expect(keyName(0x11d)).toBe("Ctrl (right)");
     expect(keyName(0x47)).toBe("7 (keypad)");
@@ -129,5 +129,19 @@ describe("keyboard-layout", () => {
       expect(compactIds).not.toContain(0x3a);
       expect(compactIds).not.toContain(0x01);
     }
+  });
+
+  it("formats global shortcuts consistently without left/right suffixes", async () => {
+    invokeMock.mockResolvedValueOnce([[0x2f, "v"]]);
+    await loadChars();
+
+    expect(formatShortcut([0x1d, 0x38, 0x39])).toBe("Ctrl + Alt + Space");
+    expect(formatShortcut([0x11d, 0x138, 0x39])).toBe("Ctrl + Alt + Space");
+    expect(formatShortcut([0x38, 0x2a, 0x2f])).toBe("Alt + Shift + V");
+    expect(formatShortcut([0x38, 0x36, 0x2f])).toBe("Alt + Shift + V");
+    expect(formatShortcut([0x15b, 0x39])).toBe("Win + Space");
+    state.platform.os = "linux";
+    expect(formatShortcut([0x15b, 0x39])).toBe("Super + Space");
+    expect(formatShortcut([0x1d, 0x47])).toBe("Ctrl + 7 (keypad)");
   });
 });

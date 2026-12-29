@@ -120,12 +120,17 @@ export function keyName(id: number): string {
   return suffix ? `${keyLabel(id)} (${t(suffix)})` : keyLabel(id);
 }
 
-/** "Ctrl + Alt + Space". Without the side: a shortcut takes both. */
-export function shortcutName(keys: number[]): string {
+/** Side-agnostic formatting for global shortcuts shown on Home cards and settings pages. */
+export function formatShortcut(keys: number[]): string {
   return keys
     .map((id) => {
+      if (id === 0x39) return t("keys.space");
+      if (id === 0x1d || id === 0x11d) return "Ctrl";
       if (id === 0x2a || id === 0x36) return "Shift";
-      return LEFT.includes(id) || RIGHT.includes(id) ? keyLabel(id) : keyName(id);
+      if (id === 0x38 || id === 0x138) return "Alt";
+      if (id === 0x15b || id === 0x15c) return keyLabel(id);
+      if (NUMPAD.includes(id)) return keyName(id);
+      return keyLabel(id);
     })
     .join(" + ");
 }

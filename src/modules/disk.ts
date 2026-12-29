@@ -226,7 +226,8 @@ export function initDisk() {
     entry.kind === "others" ? t("disk.small", number(entry.count)) : entry.name;
 
   function fullPath(name: string) {
-    const folder = report!.view.path;
+    if (!report) return name;
+    const folder = report.view.path;
     const separator = folder.includes("\\") ? "\\" : "/";
     return folder.replace(/[\\/]$/, "") + separator + name;
   }
@@ -240,7 +241,7 @@ export function initDisk() {
     place(box, { x: rect.x, y: rect.y, w: width, h: height });
 
     const name = entryName(entry);
-    const total = report!.view.size;
+    const total = report?.view.size ?? 0;
     const text = `${name} — ${bytes(entry.size)} (${percent(entry.size, total)})`;
     box.title = text;
     tiles.set(box, { text, open: entry.kind === "folder" ? entry.id : parent });
@@ -307,9 +308,10 @@ export function initDisk() {
 
     const text = node("div", "disk-name");
     const name = data.open ? node("button", "link", data.name) : node("span", "", data.name);
-    if (name instanceof HTMLButtonElement) {
+    const open = data.open;
+    if (name instanceof HTMLButtonElement && open) {
       name.type = "button";
-      name.addEventListener("click", data.open!);
+      name.addEventListener("click", open);
     }
     name.dir = "auto";
     const detail = node("small", "", data.detail);
@@ -343,7 +345,8 @@ export function initDisk() {
   }
 
   function drawLists() {
-    const { view, summary } = report!;
+    if (!report) return;
+    const { view, summary } = report;
 
     const contents = view.entries.map((entry) => {
       const folder = entry.kind === "folder";

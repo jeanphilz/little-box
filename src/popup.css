@@ -48,6 +48,65 @@ body.popup:not(.is-glass)::after {
   margin: 0;
 }
 
+.clip-search-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+  background: var(--lb-bg-surface);
+  border: 1px solid var(--lb-line, var(--lb-border));
+  border-radius: 10px;
+}
+
+.clip-search-row:focus-within {
+  border-color: var(--lb-accent);
+}
+
+.clip-search-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--lb-ink-secondary);
+}
+
+.clip-search-icon .line-icon {
+  width: 16px;
+  height: 16px;
+}
+
+#clip-search {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: var(--lb-ink-primary);
+  font: inherit;
+  font-size: 0.92rem;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+#clip-search::placeholder {
+  color: var(--lb-ink-secondary);
+  opacity: 1;
+}
+
+#clip-search::-webkit-search-cancel-button {
+  display: none;
+}
+
+#clip-search-clear {
+  width: 24px;
+  height: 24px;
+}
+
+#clip-search-clear .line-icon {
+  width: 14px;
+  height: 14px;
+}
+
 /* On Windows the window is transparent and larger than its content: room for the
    shadow and for the springs. As `GLASS_MARGIN` in src-tauri/src/tools.rs. */
 .is-glass #clipboard {
@@ -70,11 +129,6 @@ body.popup:not(.is-glass)::after {
   cursor: grabbing;
 }
 
-.popup #clip-query {
-  flex: none;
-  width: 100%;
-}
-
 .results {
   position: relative;
   flex: 1;
@@ -91,9 +145,9 @@ body.popup:not(.is-glass)::after {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 36px;
-  padding: 0 4px 0 8px;
+  padding: 0 6px 0 8px;
   cursor: pointer;
   background: transparent;
   border: 0;
@@ -130,8 +184,8 @@ body.popup:not(.is-glass)::after {
 }
 
 .result > .color-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 .result .text {
@@ -157,7 +211,7 @@ body.popup:not(.is-glass)::after {
 .result time {
   flex: none;
   color: var(--lb-ink-secondary);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 22px;
 }
@@ -232,12 +286,13 @@ body.popup:not(.is-glass)::after {
 }
 
 .result .icon {
-  width: 26px;
+  width: 24px;
+  height: 24px;
 }
 
 .result .icon .line-icon {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .result .icon:first-child .line-icon {

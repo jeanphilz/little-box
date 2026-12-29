@@ -70,7 +70,7 @@ interface Shown {
   read?: boolean;
 }
 
-const group = document.getElementById("group")!;
+const group = document.getElementById("group") as HTMLElement;
 /** Shows the cells where the tile that is held would go. */
 const landing = document.createElement("div");
 landing.className = "landing";
@@ -183,7 +183,8 @@ function create(kind: Kind) {
     corner.addEventListener("click", () => {
       if (sizing?.moved) return;
       const sizes = SIZES[kind];
-      const now = tiles.find((tile) => tile.kind === kind)!.size;
+      const now = tiles.find((tile) => tile.kind === kind)?.size;
+      if (!now) return;
       resize(kind, sizes[(sizes.indexOf(now) + 1) % sizes.length]);
       save();
     });
@@ -234,8 +235,9 @@ function hits() {
 }
 
 function position(kind: Kind, place: { x: number; y: number }) {
-  const { node } = shown.get(kind)!;
-  node.style.translate = `${place.x}px ${place.y}px`;
+  const entry = shown.get(kind);
+  if (!entry) return;
+  entry.node.style.translate = `${place.x}px ${place.y}px`;
 }
 
 /** Puts every tile on its cells. `last`: the one that the hand has just moved. */
@@ -343,7 +345,9 @@ group.addEventListener("pointerdown", (event) => {
   if (target.closest(".corner")) sizing = { ...grip, moved: false };
   else if (!target.closest("button, input, .media-lyrics:not(.is-timed, .is-message)")) held = { ...grip, far: false, at: { x: 0, y: 0 } };
   else return;
-  shown.get(kind)!.node.setPointerCapture(event.pointerId);
+  const entry = shown.get(kind);
+  if (!entry) return;
+  entry.node.setPointerCapture(event.pointerId);
   invoke("widgets_hold", { holding: true });
 });
 
@@ -363,7 +367,7 @@ group.addEventListener("pointermove", (event) => {
   if (!held.far) {
     if (Math.hypot(across, down) < STILL) return;
     held.far = true;
-    shown.get(held.kind)!.node.classList.add("is-held");
+    shown.get(held.kind)?.node.classList.add("is-held");
   }
   held.at = {
     x: clamp(spot.x + across, 0, state.width - spot.w),
@@ -403,7 +407,9 @@ function release(event: PointerEvent) {
   }
   if (!held) return;
   const { kind, far } = held;
-  const { node } = shown.get(kind)!;
+  const entry = shown.get(kind);
+  if (!entry) return;
+  const { node } = entry;
   const index = tiles.findIndex((tile) => tile.kind === kind);
   if (far) tiles = drop(index);
   held = null;

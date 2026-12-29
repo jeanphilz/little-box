@@ -2,7 +2,7 @@
 
 import { startCapture, stopCapture, type KeyEvent } from "../capture";
 import { t } from "../i18n";
-import { loadChars, shortcutName } from "../keyboard-layout";
+import { formatShortcut, loadChars } from "../keyboard-layout";
 import { element, renderers, save, showError, state } from "../state";
 
 const MODIFIERS = [0x1d, 0x11d, 0x2a, 0x36, 0x38, 0x138, 0x15b, 0x15c];
@@ -27,7 +27,7 @@ export function hotkeyField(
 
   function draw() {
     const keys = recording ? held : state.config[tool].hotkey;
-    button.textContent = keys.length ? shortcutName(keys) : t("remap.waiting");
+    button.textContent = keys.length ? formatShortcut(keys) : t("remap.waiting");
     refused.hidden = !state.refused.includes(tool);
     overridden.hidden = !state.overridden.includes(tool);
   }

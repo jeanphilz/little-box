@@ -162,6 +162,9 @@ describe("hotkeyField", () => {
     getCapturedHandler()?.({ key: 0x2f, pressed: true, time: 6 });
 
     expect(state.config.clipboard.hotkey).toEqual([0x1d, 0x38, 0x2f]);
+    expect(button.textContent).not.toContain("(left)");
+    expect(button.textContent).not.toContain("(right)");
+    expect(button.textContent).not.toContain("⇧");
     expect(invokeMock).toHaveBeenCalledWith("save_config", { config: state.config });
   });
 });

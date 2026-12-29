@@ -432,7 +432,8 @@ function run(box: HTMLElement, scene: Scene): { update: () => void; end: () => v
 
 /** Plays the scene named by `data-demo`; returns what stops it for good. */
 export function playDemo(box: HTMLElement) {
-  return run(box, SCENES[box.dataset.demo!]).end;
+  const scene = box.dataset.demo ? SCENES[box.dataset.demo] : undefined;
+  return scene ? run(box, scene).end : () => {};
 }
 
 const syncers: (() => void)[] = [];

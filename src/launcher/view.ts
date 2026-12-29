@@ -100,7 +100,7 @@ function badge(suggestion: Suggestion, engine: string) {
     box.append(swatch);
   } else if (suggestion.sign) {
     box.append(span("sign", suggestion.sign));
-  } else if (suggestion.plugin === "web") {
+  } else if (suggestion.plugin === "web" && !suggestion.key.startsWith("help:")) {
     box.append(engineLogo(engine));
   } else {
     box.append(colorIcon(suggestion.icon));
@@ -369,8 +369,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       // Its own height, whatever the one it has now.
       const last = Array.from(box.children as HTMLCollectionOf<HTMLElement>)
         .reverse()
-        .find((part) => part.offsetHeight)!;
-      height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
+        .find((part) => part.offsetHeight);
+      if (last) height = Math.min(TALLEST, BAR + last.offsetTop + last.offsetHeight + 12 + FOOT);
     }
     // With a margin the window keeps its full size, and only the bar moves.
     if (glass && height !== tall.target) {
@@ -392,6 +392,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     query.setAttribute("aria-expanded", String(rows.length > 0));
     if (!line) {
       query.removeAttribute("aria-activedescendant");
+      hint.textContent = "";
+      hint.classList.remove("is-warning");
       return;
     }
     line.setAttribute("aria-selected", "true");
@@ -444,8 +446,10 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     }
     line.id = `found-${index}`;
     line.dataset.index = String(index);
-    line.querySelector(".name")!.textContent = row.title;
-    line.querySelector(".detail")!.textContent = row.detail;
+    const nameEl = line.querySelector(".name");
+    if (nameEl) nameEl.textContent = row.title;
+    const detailEl = line.querySelector(".detail");
+    if (detailEl) detailEl.textContent = row.detail;
     const kind = KIND[row.icon] ?? (row.plugin === "files" ? "kind.file" : (`plugin.${row.plugin}` as Key));
     // The list of plugins already says it in its titles.
     const end = line.querySelector(".kind")!;
@@ -541,7 +545,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       const { enabled } = context.config.clipboard;
       best.push(
         enabled
-          ? { key: "clips:none", plugin: "clipboard", icon: "clipboard", title: t(text ? "clipboard.none" : "clipboard.empty"), detail: "", score: 0, action: { do: "none" } }
+          ? { key: "clips:none", plugin: "clipboard", icon: "clipboard", title: t(text ? "clipboard.noMatches" : "clipboard.empty"), detail: "", score: 0, action: { do: "none" } }
           : { key: "clips:off", plugin: "clipboard", icon: "clipboard", title: t("launcher.clipsOff"), detail: t("modules.open"), score: 0, action: { do: "page", page: "clipboard" } },
       );
     }

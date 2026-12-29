@@ -111,7 +111,9 @@ describe("rows of the system", () => {
 describe("matching", () => {
   it("ignores accents and case, and wants every word", () => {
     expect(fold("Éteindre l'Œuvre")).toBe("eteindre l'oeuvre");
-    expect(match("eteindre", "Éteindre")).toBeGreaterThan(match("fen", "Autre fenêtre")!);
+    const fenScore = match("fen", "Autre fenêtre");
+    expect(fenScore).toBeDefined();
+    expect(match("eteindre", "Éteindre")).toBeGreaterThan(fenScore ?? -Infinity);
     expect(match("wifi", "Wi-Fi", "wifi")).toBeDefined();
     expect(match("shut now", "Shut down")).toBeUndefined();
   });
@@ -141,7 +143,9 @@ describe("units", () => {
 
 describe("colours", () => {
   it("reads the three notations", () => {
-    expect(colorTexts(parseColor("#f80")!)).toEqual({
+    const parsed = parseColor("#f80");
+    if (!parsed) throw new Error("expected #f80 to parse");
+    expect(colorTexts(parsed)).toEqual({
       hex: "#ff8800",
       rgb: "rgb(255, 136, 0)",
       hsl: "hsl(32, 100%, 50%)",
@@ -260,6 +264,24 @@ describe("plugins", () => {
     expect(HINTS.web).toBe("launcher.keys.search");
     expect(HINTS.link).toBe("launcher.keys.search");
     expect(HINTS.session).toBe("launcher.keys.run");
+  });
+
+  it("uses consistent icons and separate prefix badges in help list", () => {
+    const rows = suggest("help", "", context());
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.sign).toBeUndefined();
+      expect(row.icon).toBeTruthy();
+    }
+    const byId = new Map(rows.map((row) => [row.plugin, row]));
+    expect(byId.get("files")?.prefix).toBe("/");
+    expect(byId.get("windows")?.prefix).toBe("<");
+    expect(byId.get("calculator")?.prefix).toBe("=");
+    expect(byId.get("units")?.prefix).toBeUndefined();
+    expect(byId.get("clipboard")?.prefix).toBe(",");
+    expect(byId.get("snippets")?.prefix).toBe(";");
+    expect(byId.get("emoji")?.prefix).toBe(":");
+    expect(byId.get("commands")?.prefix).toBe(">");
   });
 });
 

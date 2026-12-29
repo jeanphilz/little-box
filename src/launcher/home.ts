@@ -146,7 +146,8 @@ export function home(
       for (const { isIntersecting, target } of entries) {
         if (!isIntersecting) continue;
         seen.unobserve(target);
-        showAppIcon(target as HTMLElement, (target as HTMLElement).dataset.path!);
+        const path = (target as HTMLElement).dataset.path;
+        if (path) showAppIcon(target as HTMLElement, path);
       }
     },
     { root: box, rootMargin: "120px" },
@@ -203,9 +204,11 @@ export function home(
 
   function appTile({ name, path }: AppEntry) {
     const node = tile("app", name);
-    const picture = node.querySelector<HTMLElement>(".picture")!;
-    picture.dataset.path = path;
-    seen.observe(picture);
+    const picture = node.querySelector<HTMLElement>(".picture");
+    if (picture) {
+      picture.dataset.path = path;
+      seen.observe(picture);
+    }
     return opens(node, path);
   }
 
