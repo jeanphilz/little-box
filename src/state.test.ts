@@ -66,7 +66,25 @@ function makeConfig() {
     },
     memory: { apps: [], services: [] },
     hotCoffee: { enabled: false, keepDisplay: true },
-    widgets: { enabled: false, tiles: [], side: "right" as const, screen: "", place: null },
+    colorPicker: { enabled: false, hotkey: [0x38, 0x2a, 0x2e], format: "hex" as const, recent: [] },
+    widgets: {
+      enabled: false,
+      tiles: [],
+      screen: "",
+      place: null,
+      note: "",
+      photos: "",
+      zones: [],
+      capsule: {
+        enabled: false,
+        corner: "top-right" as const,
+        front: true,
+        stays: false,
+        sound: true,
+        without: [],
+      },
+      player: { enabled: false, place: null },
+    },
   };
 }
 

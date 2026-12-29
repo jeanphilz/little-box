@@ -84,7 +84,45 @@ function drivesField() {
   return () => void show().catch((error) => console.error(error));
 }
 
+/** The Windows key alone, in place of the Start menu: only once it was read. */
+const LONE_WIN = 0x15b;
+const usual = [0x38, 0x39];
+
+function winKeyField() {
+  const line = element("launcher-win-line");
+  const input = element<HTMLInputElement>("launcher-win");
+  const dialog = element<HTMLDialogElement>("win-warning");
+  /** The shortcut to come back to. */
+  let before = usual;
+  const alone = () => state.config.launcher.hotkey.length === 1 && state.config.launcher.hotkey[0] === LONE_WIN;
+
+  renderers.push(() => {
+    line.hidden = state.platform.os !== "windows";
+    input.checked = alone();
+    if (!alone()) before = state.config.launcher.hotkey;
+  });
+
+  function ask() {
+    input.checked = alone();
+    if (state.platform.os !== "windows" || alone() || dialog.open) return;
+    dialog.returnValue = "";
+    dialog.showModal();
+  }
+  dialog.addEventListener("close", () => {
+    if (dialog.returnValue !== "on") return;
+    state.config.launcher.hotkey = [LONE_WIN];
+    save();
+  });
+  input.addEventListener("change", () => {
+    if (input.checked) return ask();
+    state.config.launcher.hotkey = before;
+    save();
+  });
+  return ask;
+}
+
 export function initLauncher() {
+  const askWinKey = winKeyField();
   const showDrives = drivesField();
   const enabled = element<HTMLInputElement>("launcher-enabled");
   const folders = element<HTMLTextAreaElement>("launcher-folders");
@@ -147,5 +185,5 @@ export function initLauncher() {
     state.config.launcher.folders = folders.value.split("\n");
     save();
   });
-  return hotkeyField("launcher", "launcher");
+  return hotkeyField("launcher", "launcher", askWinKey);
 }

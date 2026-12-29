@@ -44,6 +44,11 @@ themselves.
 
   > The launcher shows a Wi-Fi and a Bluetooth button. A click turns the radio on or off.
 
+- **Why `wiFiControl`**:
+
+  > The launcher lists the Wi-Fi networks nearby, so that the user can pick one and
+  > connect to it. The list stays on the device.
+
 - **What goes to the Internet** (and must be in the privacy policy): the check for a new
   version; usage counts, if accepted; the title and the artist of the song to
   `lrclib.net`, once lyrics are turned on; the chosen city to

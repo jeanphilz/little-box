@@ -70,6 +70,11 @@ body.popup:not(.is-glass)::after {
   cursor: grabbing;
 }
 
+.popup #clip-query {
+  flex: none;
+  width: 100%;
+}
+
 .results {
   position: relative;
   flex: 1;
@@ -148,7 +153,7 @@ body.popup:not(.is-glass)::after {
 }
 
 /* The time and the buttons only show on the row under the pointer or chosen
-   with the arrows. */
+   with the arrows. A long text keeps the room of the time, until it is open. */
 .result time {
   flex: none;
   color: var(--lb-ink-secondary);
@@ -158,6 +163,7 @@ body.popup:not(.is-glass)::after {
 }
 
 .result:not(.is-selected) time,
+.result:not(.is-short, .is-full) time,
 .result:not(.is-selected, .is-pinned) .actions,
 .result.is-pinned:not(.is-selected) .icon:not([aria-pressed="true"]),
 .result.is-short .actions .icon:first-child {

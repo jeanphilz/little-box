@@ -82,7 +82,16 @@ struct Device {
     class: Option<u32>,
 }
 
-fn bluetooth() -> Vec<Battery> {
+/// Paired Bluetooth devices: address, name, and whether it is connected.
+pub(crate) fn paired() -> Vec<(String, String, bool)> {
+    devices()
+        .into_iter()
+        .filter(|(_, device)| !device.name.is_empty())
+        .map(|(address, device)| (address, device.name, device.connected))
+        .collect()
+}
+
+fn devices() -> BTreeMap<String, Device> {
     // The parts of one device: its name is on one, its battery often on another.
     let mut devices: BTreeMap<String, Device> = BTreeMap::new();
     for id in ["BTHENUM", "BTHLE", "BTHLEDEVICE"]
@@ -117,6 +126,10 @@ fn bluetooth() -> Vec<Battery> {
         }
     }
     devices
+}
+
+fn bluetooth() -> Vec<Battery> {
+    devices()
         .into_values()
         .filter(|device| device.connected && !device.name.is_empty())
         .filter_map(|device| {
@@ -130,23 +143,25 @@ fn bluetooth() -> Vec<Battery> {
         .collect()
 }
 
-/// This computer first. Empty without any battery.
-pub fn batteries() -> Vec<Battery> {
+/// That of this computer. Read at once, unlike those of the devices.
+pub fn computer_battery() -> Option<Battery> {
     let mut power = SYSTEM_POWER_STATUS::default();
-    let mut all = Vec::new();
     let read = unsafe { GetSystemPowerStatus(&mut power) }.is_ok();
     // 128: no battery; 255: unknown.
-    if read && power.BatteryFlag & 128 == 0 && power.BatteryLifePercent <= 100 {
-        all.push(Battery {
-            name: String::new(),
-            kind: DeviceKind::Computer,
-            level: power.BatteryLifePercent,
-            charging: power.ACLineStatus == 1,
-        });
-    }
-    all.extend(bluetooth());
-    all
+    let known = read && power.BatteryFlag & 128 == 0 && power.BatteryLifePercent <= 100;
+    known.then(|| Battery {
+        name: String::new(),
+        kind: DeviceKind::Computer,
+        level: power.BatteryLifePercent,
+        charging: power.ACLineStatus == 1,
+    })
 }
+
+/// This computer first. Empty without any battery.
+pub fn batteries() -> Vec<Battery> {
+    computer_battery().into_iter().chain(bluetooth()).collect()
+}
+
 /// The battery saver of Windows is on, by hand or because the battery is low.
 pub fn battery_saver() -> bool {
     let mut power = SYSTEM_POWER_STATUS::default();

@@ -6,7 +6,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MapVirtualKeyW,
     SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LSHIFT,
-    VK_NUMLOCK, VK_PAUSE, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_TAB, VK_V,
+    VK_NUMLOCK, VK_PAUSE, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_TAB, VK_V,
 };
 
 /// Marks our letter replacements so that the hook ignores them.
@@ -176,6 +176,23 @@ pub fn mask() {
         key(NEUTRAL, 0, KEYBD_EVENT_FLAGS(0), MAGIC),
         key(NEUTRAL, 0, KEYEVENTF_KEYUP, MAGIC),
     ]);
+}
+
+/// Takes the place of the release of the Windows key: with the neutral key before
+/// it, the Start menu does not open.
+pub fn release_win(vk: u32) {
+    mask();
+    let scan = if vk == u32::from(VK_RWIN.0) {
+        0x5C
+    } else {
+        0x5B
+    };
+    send(&[key(
+        VIRTUAL_KEY(vk as u16),
+        scan,
+        KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY,
+        MAGIC,
+    )]);
 }
 
 /// Escape, to close a panel of the shell. The hook lets it through.

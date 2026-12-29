@@ -213,6 +213,7 @@ proptest! {
 
     #[test]
     fn combo_parse_agrees_with_is_hotkey(ids in prop::collection::vec(any::<u32>(), 0..8)) {
-        prop_assert_eq!(Combo::parse(&ids).is_some(), keys::is_hotkey(&ids));
+        let expected = keys::is_hotkey(&ids) || ids == keys::LONE_WIN;
+        prop_assert_eq!(Combo::parse(&ids).is_some(), expected);
     }
 }

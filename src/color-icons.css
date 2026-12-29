@@ -33,6 +33,7 @@
 [data-tone="disk"] { --h1: #f472b6; --h2: #be185d; }
 [data-tone="memory"] { --h1: #a3e635; --h2: #15803d; }
 [data-tone="hotcoffee"] { --h1: #f59e0b; --h2: #9a3412; }
+[data-tone="colorpicker"] { --h1: #fb7185; --h2: #7c3aed; }
 [data-tone="general"] { --h1: #94a3b8; --h2: #475569; }
 
 [data-tone="app"] { --h1: #60a5fa; --h2: #7c3aed; }
@@ -57,6 +58,7 @@
 [data-tone="emoji"] { --h1: #fde047; --h2: #ea580c; }
 [data-tone="tools"] { --h1: #5eead4; --h2: #0e7490; }
 [data-tone="link"] { --h1: #c4b5fd; --h2: #6d28d9; }
+[data-tone="trash"] { --h1: #a5b4c8; --h2: #475569; }
 [data-tone="window"] { --h1: #7dd3fc; --h2: #4338ca; }
 
 /* Vivid: a flat tile, without gloss nor shadow. */

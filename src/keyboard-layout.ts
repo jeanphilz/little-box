@@ -120,6 +120,16 @@ export function keyName(id: number): string {
   return suffix ? `${keyLabel(id)} (${t(suffix)})` : keyLabel(id);
 }
 
+/** "Ctrl + Alt + Space". Without the side: a shortcut takes both. */
+export function shortcutName(keys: number[]): string {
+  return keys
+    .map((id) => {
+      if (id === 0x2a || id === 0x36) return "Shift";
+      return LEFT.includes(id) || RIGHT.includes(id) ? keyLabel(id) : keyName(id);
+    })
+    .join(" + ");
+}
+
 /** All the keys offered in the selection lists. */
 export function knownKeys(): number[] {
   return [...new Set([...keyboard(true, true).map((key) => key.id), ...MEDIA])];

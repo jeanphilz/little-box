@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::capsule::{CapsuleConfig, PlayerConfig};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -12,6 +14,12 @@ pub enum Kind {
     Battery,
     Month,
     Music,
+    Timer,
+    Notes,
+    Photos,
+    System,
+    World,
+    Usage,
 }
 
 /// One square, two side by side, or four.
@@ -24,7 +32,7 @@ pub enum Size {
 }
 
 impl Kind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 13] = [
         Self::Clock,
         Self::Digital,
         Self::Date,
@@ -32,15 +40,24 @@ impl Kind {
         Self::Battery,
         Self::Month,
         Self::Music,
+        Self::Timer,
+        Self::Notes,
+        Self::Photos,
+        Self::System,
+        Self::World,
+        Self::Usage,
     ];
 
     /// Sizes it can take, the usual one first.
     pub fn sizes(self) -> &'static [Size] {
         match self {
             Self::Clock | Self::Date => &[Size::Small],
-            Self::Digital | Self::Battery => &[Size::Small, Size::Medium],
-            Self::Weather => &[Size::Medium, Size::Small],
+            Self::Digital | Self::Battery | Self::Timer | Self::System => {
+                &[Size::Small, Size::Medium]
+            }
+            Self::Weather | Self::World | Self::Usage => &[Size::Medium, Size::Small],
             Self::Month => &[Size::Small, Size::Large],
+            Self::Notes | Self::Photos => &[Size::Small, Size::Medium, Size::Large],
             Self::Music => &[Size::Medium, Size::Small, Size::Large],
         }
     }
@@ -55,6 +72,12 @@ impl Kind {
             Self::Battery => "widgets.battery",
             Self::Month => "widgets.month",
             Self::Music => "widgets.music",
+            Self::Timer => "widgets.timer",
+            Self::Notes => "widgets.notes",
+            Self::Photos => "widgets.photos",
+            Self::System => "widgets.system",
+            Self::World => "widgets.world",
+            Self::Usage => "widgets.usage",
         }
     }
 }
@@ -82,16 +105,6 @@ pub fn arranged(before: &[Tile], shown: Vec<Tile>, locked: &[Kind]) -> Vec<Tile>
     tiles
 }
 
-/// Side of the screen where the group stands.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Side {
-    Left,
-    /// Away from the icons of the desktop.
-    #[default]
-    Right,
-}
-
 /// City of the weather, chosen by the user.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -109,21 +122,46 @@ pub struct WidgetsConfig {
     pub enabled: bool,
     /// Those shown, in order. None until the user picks one.
     pub tiles: Vec<Tile>,
-    pub side: Side,
     /// Name that the system gives to the chosen screen; empty for the main one.
     pub screen: String,
     /// Without one, nothing is asked for the weather.
     pub place: Option<Place>,
+    /// What the note says.
+    pub note: String,
+    /// Folder of the pictures; empty until one is chosen.
+    pub photos: String,
+    /// Time zones of the world clock ("Europe/Paris"); a few big cities without any.
+    pub zones: Vec<String>,
+    pub capsule: CapsuleConfig,
+    pub player: PlayerConfig,
 }
 
 /// Longest name of a screen kept in the settings.
 const MAX_SCREEN: usize = 200;
+/// In characters.
+const MAX_NOTE: usize = 2000;
+const MAX_ZONES: usize = 4;
 
 impl WidgetsConfig {
     pub fn sanitize(&mut self) {
         if self.screen.len() > MAX_SCREEN {
             self.screen.clear();
         }
+        if let Some((end, _)) = self.note.char_indices().nth(MAX_NOTE) {
+            self.note.truncate(end);
+        }
+        self.capsule.sanitize();
+        let mut zones = Vec::new();
+        self.zones.retain(|zone| {
+            let known = |c: char| c.is_ascii_alphanumeric() || "/_+-".contains(c);
+            let kept = !zone.is_empty()
+                && zone.len() <= 60
+                && zone.chars().all(known)
+                && !zones.contains(zone);
+            zones.push(zone.clone());
+            kept
+        });
+        self.zones.truncate(MAX_ZONES);
         let mut seen = Vec::new();
         self.tiles.retain_mut(|tile| {
             if seen.contains(&tile.kind) {
@@ -452,6 +490,7 @@ mod tests {
 
     #[test]
     fn a_kind_is_shown_once_and_in_a_size_it_has() {
+        // `side`: settings of an earlier version.
         let mut config: WidgetsConfig = serde_json::from_str(
             r#"{"enabled":true,"tiles":[{"kind":"clock","size":"large"},
                {"kind":"music","size":"large"},{"kind":"music","size":"small"}],"side":"left"}"#,
@@ -471,7 +510,29 @@ mod tests {
                 tile(Kind::Music, Size::Large)
             ]
         );
-        assert_eq!(config.side, Side::Left);
+    }
+
+    #[test]
+    fn a_note_and_zones_stay_within_bounds() {
+        let mut config = WidgetsConfig {
+            note: "é".repeat(MAX_NOTE + 5),
+            zones: [
+                "Asia/Tokyo",
+                "Asia/Tokyo",
+                "a b",
+                "",
+                "UTC",
+                "A/B",
+                "C",
+                "D",
+            ]
+            .map(String::from)
+            .to_vec(),
+            ..Default::default()
+        };
+        config.sanitize();
+        assert_eq!(config.note.chars().count(), MAX_NOTE);
+        assert_eq!(config.zones, ["Asia/Tokyo", "UTC", "A/B", "C"]);
     }
 
     #[test]

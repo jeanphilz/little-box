@@ -24,6 +24,11 @@ pub fn batteries() -> Vec<Battery> {
     all
 }
 
+/// That of this computer.
+pub fn computer_battery() -> Option<Battery> {
+    from_kernel(Path::new("/sys/class/power_supply"))
+}
+
 fn upower() -> Option<Vec<Battery>> {
     let connection = Connection::system().ok()?;
     let paths: Vec<OwnedObjectPath> = connection

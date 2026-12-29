@@ -32,6 +32,12 @@ pub struct Combo {
 impl Combo {
     /// `None` if the list is not a shortcut (see `keys::is_hotkey`).
     pub fn parse(ids: &[u32]) -> Option<Self> {
+        if ids == keys::LONE_WIN {
+            return Some(Self {
+                modifiers: Modifiers::default(),
+                key: ids[0],
+            });
+        }
         if !keys::is_hotkey(ids) {
             return None;
         }
@@ -47,6 +53,11 @@ impl Combo {
             }
         }
         Some(Self { modifiers, key })
+    }
+
+    /// The Windows key, pressed and released with nothing else.
+    pub fn is_lone_win(&self) -> bool {
+        keys::is_win(self.key)
     }
 
     /// Win+L and Ctrl+Alt+Del: Windows keeps them, whatever we do.
@@ -274,6 +285,19 @@ pub enum Match {
     Swallow,
     /// Shortcut recognised: swallow it and run the action with this number.
     Trigger(usize),
+    /// The Windows key was released alone: run the action, and keep the Start menu
+    /// from opening.
+    Tap(usize),
+}
+
+/// The Windows key, held down.
+#[derive(Debug)]
+struct HeldWin {
+    key: u32,
+    /// Time of its last press or repeat.
+    last: u32,
+    /// Nothing else was pressed with it.
+    alone: bool,
 }
 
 #[derive(Debug, Default)]
@@ -281,6 +305,7 @@ pub struct Matcher {
     combos: Vec<(usize, Combo)>,
     /// Taken keys, with the time of their last press.
     taken: HashMap<u32, u32>,
+    win: Option<HeldWin>,
 }
 
 impl Matcher {
@@ -303,6 +328,12 @@ impl Matcher {
         time: u32,
         modifiers: impl FnOnce() -> Modifiers,
     ) -> Match {
+        if keys::is_win(key) {
+            return self.win_key(key, pressed, time, modifiers);
+        }
+        if pressed && let Some(win) = &mut self.win {
+            win.alone = false;
+        }
         if !pressed {
             return match self.taken.remove(&key) {
                 Some(_) => Match::Swallow,
@@ -328,6 +359,44 @@ impl Matcher {
             }
             None => Match::Pass,
         }
+    }
+
+    /// Windows sees the key go down: Win+E and the others still work.
+    fn win_key(
+        &mut self,
+        key: u32,
+        pressed: bool,
+        time: u32,
+        modifiers: impl FnOnce() -> Modifiers,
+    ) -> Match {
+        let Some(&(action, _)) = self.combos.iter().find(|(_, combo)| combo.is_lone_win()) else {
+            self.win = None;
+            return Match::Pass;
+        };
+        if !pressed {
+            return match self.win.take() {
+                Some(held) if held.alone && held.key == key => Match::Tap(action),
+                _ => Match::Pass,
+            };
+        }
+        match &mut self.win {
+            Some(held) if time.wrapping_sub(held.last) < REPEAT_GAP_MS => {
+                held.last = time;
+                // The one of the other side joins it.
+                held.alone &= held.key == key;
+            }
+            win => {
+                let Modifiers {
+                    ctrl, shift, alt, ..
+                } = modifiers();
+                *win = Some(HeldWin {
+                    key,
+                    last: time,
+                    alone: !(ctrl || shift || alt),
+                });
+            }
+        }
+        Match::Pass
     }
 }
 
@@ -390,6 +459,54 @@ mod tests {
         assert!(!m.is_idle());
         assert_eq!(m.key(V, false, 10, win), Match::Swallow);
         assert!(m.is_idle());
+    }
+
+    fn lone_win() -> Matcher {
+        let mut matcher = Matcher::default();
+        matcher.set(vec![
+            (1, Combo::parse(&keys::LONE_WIN).unwrap()),
+            (7, Combo::parse(&WIN_V).unwrap()),
+        ]);
+        matcher
+    }
+
+    #[test]
+    fn the_windows_key_alone() {
+        const WIN: u32 = 0x15B;
+        let mut m = lone_win();
+        assert_eq!(m.key(WIN, true, 0, Modifiers::default), Match::Pass);
+        assert_eq!(m.key(WIN, true, 500, win), Match::Pass);
+        assert_eq!(m.key(WIN, false, 530, win), Match::Tap(1));
+        assert_eq!(m.key(WIN, false, 540, win), Match::Pass, "only once");
+
+        // Win+E stays the one of Windows, Win+V the other shortcut.
+        for (other, found) in [(0x12, Match::Pass), (V, Match::Trigger(7))] {
+            m.key(WIN, true, 1000, Modifiers::default);
+            assert_eq!(m.key(other, true, 1100, win), found);
+            m.key(other, false, 1200, win);
+            assert_eq!(m.key(WIN, false, 1300, win), Match::Pass);
+        }
+
+        // Ctrl held before it.
+        let ctrl = Modifiers {
+            ctrl: true,
+            ..Default::default()
+        };
+        m.key(WIN, true, 2000, || ctrl);
+        assert_eq!(m.key(WIN, false, 2100, win), Match::Pass);
+
+        // Win+L: its release was lost with the session.
+        m.key(WIN, true, 3000, Modifiers::default);
+        m.key(L, true, 3100, win);
+        m.key(WIN, true, 60_000, Modifiers::default);
+        assert_eq!(m.key(WIN, false, 60_100, win), Match::Tap(1));
+    }
+
+    #[test]
+    fn the_windows_key_is_left_alone_without_its_shortcut() {
+        let mut m = matcher();
+        assert_eq!(m.key(0x15B, true, 0, Modifiers::default), Match::Pass);
+        assert_eq!(m.key(0x15B, false, 50, win), Match::Pass);
     }
 
     #[test]

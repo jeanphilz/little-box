@@ -58,6 +58,11 @@ impl AppState {
         }
     }
 
+    /// Where the settings are kept.
+    pub fn folder(&self) -> Option<&std::path::Path> {
+        self.path.parent()
+    }
+
     pub fn config(&self) -> Config {
         lock(&self.config).clone()
     }

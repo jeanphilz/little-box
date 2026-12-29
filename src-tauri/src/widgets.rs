@@ -38,10 +38,12 @@ static OPENING: Mutex<()> = Mutex::new(());
 static HITS: Mutex<Vec<Area>> = Mutex::new(Vec::new());
 static HOLDING: AtomicBool = AtomicBool::new(false);
 static HITS_READY: AtomicBool = AtomicBool::new(false);
-/// An application is in full screen: nothing moves behind it.
+/// An application fills the screen: nothing moves behind it.
 static PAUSED: AtomicBool = AtomicBool::new(false);
-/// The battery saver is on: the lyrics are not shown.
+/// The battery saver is on: nothing moves by itself.
 static SAVING: AtomicBool = AtomicBool::new(false);
+/// Middle of the window, in pixels of the desktop: tells its screen.
+static MIDDLE: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 /// Icons of the desktop, on all the screens, as they were last read.
 static ICONS: Mutex<Icons> = Mutex::new(Icons {
     places: Vec::new(),
@@ -68,6 +70,34 @@ fn sold(app: &AppHandle) -> Vec<Kind> {
         .into_iter()
         .filter(|kind| premium.iter().any(|name| name == kind.product()))
         .collect()
+}
+
+/// Something of the collection that is not a tile, and has to be bought first.
+pub fn is_sold(app: &AppHandle, product: &str) -> bool {
+    SELLS
+        && !OWNED.load(Ordering::Acquire)
+        && app
+            .state::<status::StatusState>()
+            .premium()
+            .iter()
+            .any(|name| name == product)
+}
+
+/// A window can choose its place on this desktop.
+pub fn is_supported() -> bool {
+    support() == Support::Ready
+}
+
+/// Without the taskbar, the screen of the widgets, in pixels of the desktop, and its scale.
+pub fn free_area(app: &AppHandle) -> Option<((i32, i32, u32, u32), f64)> {
+    screen(app).map(|screen| (screen.free, screen.scale))
+}
+
+/// A maximized application is in front, on this screen.
+pub fn covers(app: &AppHandle) -> bool {
+    free_area(app).is_some_and(|((left, top, width, height), _)| {
+        desktop::is_maximized_at(left + width as i32 / 2, top + height as i32 / 2)
+    })
 }
 
 /// Those that have to be bought first.
@@ -141,7 +171,8 @@ pub fn choose_backend(folder: Option<std::path::PathBuf>) {
     }
     let Some(folder) = folder else { return };
     let config = crate::config_store::load(&folder.join("config.json")).widgets;
-    if config.enabled && !config.tiles.is_empty() {
+    let some = !config.tiles.is_empty() || config.capsule.enabled || config.player.enabled;
+    if config.enabled && some {
         gtk::gdk::set_allowed_backends("x11");
         THROUGH_X11.store(true, Ordering::Release);
     }
@@ -162,13 +193,21 @@ pub fn start(app: &AppHandle) {
 
 /// Shows, updates or closes the window, as the settings say.
 pub fn configure(app: &AppHandle) {
+    crate::capsule::configure(app);
+    crate::player::configure(app);
     let app = app.clone();
     // Creating a window from an event handler can freeze Windows.
     std::thread::spawn(move || {
         let _opening = lock(&OPENING);
         let config = gate::effective(&app.state::<AppState>().config()).widgets;
-        let wanted =
-            support() == Support::Ready && config.enabled && !usable(&app, config.tiles).is_empty();
+        let wanted = support() == Support::Ready
+            && config.enabled
+            && !usable(&app, config.tiles.clone()).is_empty();
+        let counts = |tile: &Tile| tile.kind == Kind::Usage;
+        if let Some(folder) = app.state::<AppState>().folder() {
+            let chosen = usable(&app, config.tiles).iter().any(counts);
+            crate::usage::count(folder, wanted && chosen);
+        }
         match app.get_webview_window(WINDOW) {
             Some(window) if !wanted => {
                 let _ = window.destroy();
@@ -206,6 +245,46 @@ fn desktop_changed(app: &AppHandle) {
     });
 }
 
+/// After sleep, the screens and the icons can take a while to be back at their
+/// place: they are read again after each of these waits.
+const SETTLING: [Duration; 3] = [
+    Duration::ZERO,
+    Duration::from_secs(3),
+    Duration::from_secs(7),
+];
+/// Two signs can tell the same wake-up.
+static WAKING: AtomicBool = AtomicBool::new(false);
+
+/// The computer slept, or its screen was off.
+fn awake(app: &AppHandle) {
+    if WAKING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        redraw(&app);
+        let _ = app.emit_to(WINDOW, "widgets-woke", ());
+        for wait in SETTLING {
+            std::thread::sleep(wait);
+            desktop_changed(&app);
+        }
+        WAKING.store(false, Ordering::Release);
+    });
+}
+
+/// The graphics card forgets what it drew while the computer sleeps, and the page
+/// only draws what changes: hidden then shown, it draws everything again.
+#[cfg(windows)]
+fn redraw(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(WINDOW) else {
+        return;
+    };
+    let page: &tauri::Webview = window.as_ref();
+    let _ = page.hide();
+    let _ = page.show();
+}
+
 fn open(app: &AppHandle) -> tauri::Result<()> {
     *lock(&ICONS) = desktop::desktop_icons();
     PAUSED.store(desktop::is_fullscreen(), Ordering::Release);
@@ -230,8 +309,11 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
         window.run_on_main_thread(move || {
             let Ok(handle) = pinned.hwnd() else { return };
             let app = pinned.app_handle().clone();
-            let moved = Box::new(move || desktop_changed(&app));
-            if !desktop::pin_to_desktop(handle.0 as isize, moved) {
+            let listener = Box::new(move |event| match event {
+                desktop::PinnedEvent::Moved => desktop_changed(&app),
+                desktop::PinnedEvent::Woke => awake(&app),
+            });
+            if !desktop::pin_to_desktop(handle.0 as isize, listener) {
                 eprintln!("Widgets: not pinned to the desktop");
             }
         })?;
@@ -277,24 +359,26 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
 #[cfg(windows)]
 fn watch_pointer(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut ignoring = false;
+        let Some(handle) = app
+            .get_webview_window(WINDOW)
+            .and_then(|window| window.hwnd().ok())
+            .map(|handle| handle.0 as isize)
+        else {
+            return;
+        };
         let mut last = (0, 0);
         let mut moved = Instant::now();
         loop {
-            let Some(window) = app.get_webview_window(WINDOW) else {
+            if app.get_webview_window(WINDOW).is_none() {
                 break;
-            };
+            }
             let (x, y, ..) = desktop::cursor_area();
             if (x, y) != last {
                 last = (x, y);
                 moved = Instant::now();
             }
             let away = away_from_tiles(x, y);
-            let over = away <= 0.0;
-            if over == ignoring {
-                let _ = window.set_ignore_cursor_events(!over);
-                ignoring = !over;
-            }
+            desktop::let_clicks_through(handle, away > 0.0);
             let wait = if PAUSED.load(Ordering::Acquire) {
                 250
             } else {
@@ -321,19 +405,20 @@ fn away_from_tiles(x: i32, y: i32) -> f64 {
 /// The window only exists for the pointer where a tile is: GTK is told once,
 /// nothing has to follow the pointer.
 #[cfg(target_os = "linux")]
-fn shape(window: &WebviewWindow) {
+pub fn shape(window: &WebviewWindow, hits: &[Area]) {
     use gtk::cairo::{RectangleInt, Region};
     use gtk::prelude::WidgetExt;
-    let shaped = window.clone();
+    let (shaped, hits) = (window.clone(), hits.to_vec());
+    let all = window.label() == WINDOW && HOLDING.load(Ordering::Acquire);
     let _ = window.run_on_main_thread(move || {
         let Ok(window) = shaped.gtk_window() else {
             return;
         };
-        if HOLDING.load(Ordering::Acquire) {
+        if all {
             window.input_shape_combine_region(None);
             return;
         }
-        let rects: Vec<RectangleInt> = lock(&HITS)
+        let rects: Vec<RectangleInt> = hits
             .iter()
             .map(|[left, top, width, height]| {
                 RectangleInt::new(
@@ -359,7 +444,7 @@ const SCREENS_EVERY: Duration = Duration::from_secs(5);
 /// Later than this, the computer was asleep, or its time was changed.
 const LATE: Duration = Duration::from_secs(10);
 
-/// Tells the page when a full screen comes and goes, when the computer wakes up
+/// Tells the page when an application fills the screen and when it leaves, when the computer wakes up
 /// and when the icons of the desktop move.
 fn watch_desktop(app: AppHandle) {
     std::thread::spawn(move || {
@@ -374,8 +459,9 @@ fn watch_desktop(app: AppHandle) {
                 break;
             }
             let full = desktop::is_fullscreen();
-            if PAUSED.swap(full, Ordering::AcqRel) != full {
-                let _ = app.emit_to(WINDOW, "widgets-paused", full);
+            let hidden = full || is_covered();
+            if PAUSED.swap(hidden, Ordering::AcqRel) != hidden {
+                let _ = app.emit_to(WINDOW, "widgets-paused", hidden);
             }
             let now = SystemTime::now();
             // Backwards, the time was changed.
@@ -386,7 +472,7 @@ fn watch_desktop(app: AppHandle) {
                 before = now;
             } else {
                 before = now;
-                let _ = app.emit_to(WINDOW, "widgets-woke", ());
+                awake(&app);
             }
             if full {
                 continue;
@@ -415,6 +501,11 @@ fn watch_desktop(app: AppHandle) {
             }
         }
     });
+}
+
+/// A maximized application is in front, on the screen of the widgets.
+fn is_covered() -> bool {
+    (*lock(&MIDDLE)).is_some_and(|(x, y)| desktop::is_maximized_at(x, y))
 }
 
 fn look_at_battery(app: &AppHandle) {
@@ -560,14 +651,13 @@ pub struct WidgetsState {
     saving: bool,
 }
 
+/// Nothing while no screen is there, as when the computer wakes up.
 #[tauri::command]
-pub async fn widgets_state(app: AppHandle) -> WidgetsState {
+pub async fn widgets_state(app: AppHandle) -> Option<WidgetsState> {
+    let screen = screen(&app)?;
     let mut config = app.state::<AppState>().config();
     config.widgets.tiles = usable(&app, config.widgets.tiles);
-    let ((left, top, width, height), scale) = screen(&app)
-        .map_or(((0, 0, 1280, 720), 1.0), |screen| {
-            (screen.free, screen.scale)
-        });
+    let ((left, top, width, height), scale) = (screen.free, screen.scale);
     let [left, top] = [left, top].map(f64::from);
     let [width, height] = [width, height].map(f64::from);
     let known = lock(&ICONS).clone();
@@ -589,7 +679,7 @@ pub async fn widgets_state(app: AppHandle) -> WidgetsState {
     let (week_start, fahrenheit, hour24) = tauri::async_runtime::spawn_blocking(habits)
         .await
         .unwrap_or((1, false, true));
-    WidgetsState {
+    Some(WidgetsState {
         language: crate::i18n::language(&config),
         config,
         os: if cfg!(windows) { "windows" } else { "linux" },
@@ -602,7 +692,7 @@ pub async fn widgets_state(app: AppHandle) -> WidgetsState {
         hour24,
         paused: PAUSED.load(Ordering::Acquire),
         saving: SAVING.load(Ordering::Acquire),
-    }
+    })
 }
 
 /// Covers the work area, so a tile can be dragged anywhere, and shows the
@@ -631,6 +721,7 @@ pub fn widgets_place(window: WebviewWindow) {
     {
         *lock(&CORNER) = Some((f64::from(left), f64::from(top), screen.scale));
     }
+    *lock(&MIDDLE) = Some((left + width as i32 / 2, top + height as i32 / 2));
     if !window.is_visible().unwrap_or(true) {
         let _ = window.show();
     }
@@ -650,7 +741,7 @@ pub fn widgets_hits(window: WebviewWindow, rects: Vec<Area>) {
         .collect();
     HITS_READY.store(true, Ordering::Release);
     #[cfg(target_os = "linux")]
-    shape(&window);
+    shape(&window, &lock(&HITS));
 }
 
 /// While a tile is held, the window keeps the pointer.
@@ -661,7 +752,7 @@ pub fn widgets_hold(window: WebviewWindow, holding: bool) {
     }
     HOLDING.store(holding, Ordering::Release);
     #[cfg(target_os = "linux")]
-    shape(&window);
+    shape(&window, &lock(&HITS));
 }
 
 /// Order and sizes chosen by hand. The page already shows them.
@@ -678,10 +769,19 @@ pub async fn widgets_save(app: AppHandle, tiles: Vec<Tile>) {
 #[cfg(windows)]
 fn opens(kind: Kind) -> (&'static [&'static str], &'static str) {
     match kind {
-        Kind::Clock | Kind::Digital => (&["Microsoft.WindowsAlarms_"], "ms-settings:dateandtime"),
+        Kind::Clock | Kind::Digital | Kind::World => {
+            (&["Microsoft.WindowsAlarms_"], "ms-settings:dateandtime")
+        }
         Kind::Weather => (&["Microsoft.BingWeather_"], ""),
         Kind::Battery => (&[], "ms-settings:bluetooth"),
-        Kind::Date | Kind::Month | Kind::Music => (&[], ""),
+        Kind::Date
+        | Kind::Month
+        | Kind::Music
+        | Kind::Timer
+        | Kind::Notes
+        | Kind::Photos
+        | Kind::System
+        | Kind::Usage => (&[], ""),
     }
 }
 
@@ -704,7 +804,7 @@ fn installed(packages: &[&str]) -> Option<String> {
 #[cfg(target_os = "linux")]
 fn opens(kind: Kind) -> (&'static [&'static str], &'static str) {
     let names: &[&str] = match kind {
-        Kind::Clock | Kind::Digital => &[
+        Kind::Clock | Kind::Digital | Kind::World => &[
             "org.gnome.clocks",
             "org.kde.kclock",
             "gnome-datetime-panel",
@@ -723,14 +823,14 @@ fn opens(kind: Kind) -> (&'static [&'static str], &'static str) {
             "kcm_bluetooth",
             "org.gnome.settings",
         ],
-        Kind::Music => &[],
+        Kind::Music | Kind::Timer | Kind::Notes | Kind::Photos | Kind::System | Kind::Usage => &[],
     };
     (names, "")
 }
 
 /// The `.desktop` file of an application that is installed.
 #[cfg(target_os = "linux")]
-fn installed(names: &[&str]) -> Option<String> {
+pub fn installed(names: &[&str]) -> Option<String> {
     let known = desktop::applications();
     names.iter().find_map(|name| {
         let found = known.iter().find(|application| application.id == *name)?;
@@ -742,8 +842,17 @@ fn installed(names: &[&str]) -> Option<String> {
 /// devices of the computer.
 #[tauri::command]
 pub async fn widgets_open(app: AppHandle, kind: Kind) -> bool {
-    if kind == Kind::Weather && app.state::<AppState>().config().widgets.place.is_none() {
-        settings::open_page(&app, "widgets");
+    let config = app.state::<AppState>().config().widgets;
+    // little-box has a page for these.
+    let page = match kind {
+        Kind::Weather if config.place.is_none() => "widgets",
+        Kind::Notes => "widgetsnote",
+        Kind::Photos if config.photos.is_empty() => "widgetsphotos",
+        Kind::System => "memory",
+        _ => "",
+    };
+    if !page.is_empty() {
+        settings::open_page(&app, page);
         return true;
     }
     let (applications, page) = opens(kind);
@@ -872,6 +981,8 @@ pub async fn widgets_cities(app: AppHandle, name: String) -> Result<Vec<Place>, 
 pub struct Offer {
     /// The widgets that are sold, bought or not.
     premium: Vec<Kind>,
+    /// The capsule is too.
+    capsule: bool,
     /// They were bought: said with thanks.
     owned: bool,
     /// As Windows writes it; nothing outside the Store, or when it cannot tell.
@@ -882,7 +993,14 @@ pub struct Offer {
 pub async fn widgets_offer(app: AppHandle) -> Offer {
     let premium = sold(&app);
     let owned = OWNED.load(Ordering::Acquire);
-    let price = if premium.is_empty() || owned || !status::is_store_package() {
+    let capsule = SELLS
+        && app
+            .state::<status::StatusState>()
+            .premium()
+            .iter()
+            .any(|name| name == "widgets.capsule");
+    let some = !premium.is_empty() || capsule;
+    let price = if !some || owned || !status::is_store_package() {
         None
     } else {
         tauri::async_runtime::spawn_blocking(|| desktop::price(OFFER).ok().flatten())
@@ -890,8 +1008,9 @@ pub async fn widgets_offer(app: AppHandle) -> Offer {
             .unwrap_or_default()
     };
     Offer {
-        owned: owned && !premium.is_empty(),
+        owned: owned && some,
         premium,
+        capsule,
         price,
     }
 }
@@ -900,7 +1019,7 @@ pub async fn widgets_offer(app: AppHandle) -> Offer {
 /// little-box in the Store. Returns whether the widgets can be used.
 #[tauri::command]
 pub async fn widgets_buy(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
-    if locked(&app).is_empty() {
+    if locked(&app).is_empty() && !is_sold(&app, "widgets.capsule") {
         return Ok(true);
     }
     if !status::is_store_package() {

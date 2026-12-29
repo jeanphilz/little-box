@@ -591,6 +591,43 @@ pub fn rank(name: &str) -> usize {
         .unwrap_or(COMMON.len())
 }
 
+/// Whether an application of the list is the one of this program. `target`: what
+/// its shortcut opens. Compares files and identifiers, never names.
+pub fn is_program(app: &str, target: Option<&str>, program: &str) -> bool {
+    let program = program.to_lowercase();
+    if program.is_empty() {
+        return false;
+    }
+    // Microsoft Store: "Name_publisher!App" runs from "Name_1.0_x64__publisher".
+    if let Some((family, _)) = app
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(app)
+        .split_once('!')
+    {
+        let Some((name, publisher)) = family.rsplit_once('_') else {
+            return false;
+        };
+        let (name, publisher) = (name.to_lowercase(), publisher.to_lowercase());
+        return program
+            .split_once(r"\windowsapps\")
+            .and_then(|(_, rest)| rest.split('\\').next())
+            .is_some_and(|folder| {
+                folder.starts_with(&format!("{name}_"))
+                    && folder.ends_with(&format!("__{publisher}"))
+            });
+    }
+    let target = target.unwrap_or(app).to_lowercase();
+    if target == program {
+        return true;
+    }
+    // Discord, Slack...: the shortcut opens an updater, one folder above the
+    // program ("Discord\Update.exe" and "Discord\app-1.0\Discord.exe").
+    target
+        .strip_suffix("update.exe")
+        .is_some_and(|folder| folder.ends_with('\\') && program.starts_with(folder))
+}
+
 /// Shortcuts of the Start menu that do not start an application.
 pub fn is_document(name: &str) -> bool {
     const WORDS: [&str; 37] = [
@@ -658,6 +695,31 @@ mod tests {
         for (group, _) in NAMES {
             assert!(GROUPS.contains(&group));
         }
+    }
+
+    #[test]
+    fn a_window_finds_its_application() {
+        let lnk = r"C:\Menu\Discord.lnk";
+        let updater = Some(r"C:\Users\me\AppData\Local\Discord\Update.exe");
+        let discord = r"C:\Users\me\AppData\Local\Discord\app-1.0.9\Discord.exe";
+        assert!(is_program(lnk, updater, discord));
+        assert!(!is_program(
+            lnk,
+            updater,
+            r"C:\Users\me\AppData\Local\DiscordPTB\app-1.0.9\DiscordPTB.exe"
+        ));
+        let code = r"C:\Programs\Microsoft VS Code\Code.exe";
+        assert!(is_program("c.lnk", Some(&code.to_uppercase()), code));
+        assert!(!is_program("c.lnk", None, code));
+        assert!(!is_program("c.lnk", Some(code), ""));
+        let paint = r"shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App";
+        let folder = r"C:\Program Files\WindowsApps\Microsoft.Paint_11.2_x64__8wekyb3d8bbwe\PaintApp\mspaint.exe";
+        assert!(is_program(paint, None, folder));
+        assert!(!is_program(
+            r"shell:AppsFolder\Microsoft.PaintStudio_8wekyb3d8bbwe!App",
+            None,
+            folder
+        ));
     }
 
     #[test]

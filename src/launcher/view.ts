@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { cursorPosition } from "@tauri-apps/api/window";
 
 import { colorIcon, type ColorIconName } from "../color-icons";
+import { copyTime } from "../copy-time";
 import { t, type Key } from "../i18n";
 import { engineLogo, fileIcon, iconElement } from "../icons";
 import { fade, moving, spring } from "../motion";
@@ -14,7 +15,7 @@ import { applyAppearance, element } from "../state";
 import { showAppIcon } from "./app-icons";
 import { home as homeScreen } from "./home";
 import { drawNotice, type Notice } from "./notice";
-import { moduleOf, NATIVE, parse, suggest, type Action, type Context, type Scope, type Suggestion } from "./plugins";
+import { moduleOf, NATIVE, parse, suggest, together, type Action, type Context, type Scope, type Suggestion } from "./plugins";
 
 interface Entry {
   kind: "app" | "folder" | "file";
@@ -30,11 +31,20 @@ interface Found {
   score: number;
 }
 
+interface Clip {
+  id: number;
+  title: string;
+  copied_at: number;
+  file: string;
+  image: [number, number] | null;
+  score: number;
+}
+
 interface Results {
   calculation: string | null;
   entries: Entry[];
-  windows: { id: number; title: string; path: string; score: number }[];
-  clips: Found[];
+  windows: { id: number; title: string; path: string; app: string | null; score: number }[];
+  clips: Clip[];
   snippets: Found[];
   indexing: boolean;
 }
@@ -70,6 +80,18 @@ function span(className: string, content = "") {
   return node;
 }
 
+/** Copied images already read: they never change. */
+const pictures = new Map<number, Promise<string>>();
+
+function picture(id: number) {
+  let url = pictures.get(id);
+  if (!url) {
+    url = invoke<ArrayBuffer>("clip_image", { id }).then((png) => URL.createObjectURL(new Blob([png], { type: "image/png" })));
+    pictures.set(id, url);
+  }
+  return url;
+}
+
 function badge(suggestion: Suggestion, engine: string) {
   const box = span("badge");
   if (suggestion.swatch) {
@@ -86,10 +108,22 @@ function badge(suggestion: Suggestion, engine: string) {
   if (suggestion.app) {
     showAppIcon(box, suggestion.app);
   }
+  if (suggestion.clip !== undefined) {
+    picture(suggestion.clip).then(
+      (url) => {
+        const image = document.createElement("img");
+        image.className = "clip-shot";
+        image.alt = "";
+        image.src = url;
+        box.replaceChildren(image);
+      },
+      (error) => console.error(error),
+    );
+  }
   return box;
 }
 
-const KIND: Partial<Record<Suggestion["icon"], Key>> = { app: "kind.app", folder: "kind.folder", window: "kind.window" };
+const KIND: Partial<Record<Suggestion["icon"], Key>> = { app: "kind.app", folder: "kind.folder", trash: "kind.folder", window: "kind.window" };
 
 /** What Enter, and Shift+Enter, do to the selected row. */
 export const HINTS: Record<Action["do"], Key> = {
@@ -103,12 +137,14 @@ export const HINTS: Record<Action["do"], Key> = {
   address: "launcher.keys.run",
   link: "launcher.keys.search",
   session: "launcher.keys.run",
+  pick: "launcher.keys.run",
   page: "launcher.keys.run",
   module: "launcher.keys.run",
   music: "launcher.keys.run",
   sound: "launcher.keys.run",
   radio: "launcher.keys.run",
   web: "launcher.keys.search",
+  none: "launcher.hint",
 };
 
 /** File or program that a result can show in its folder; empty without one. */
@@ -128,25 +164,35 @@ function fromSystem(results: Results, scope: Scope, query: string): Suggestion[]
     plugin: "files",
     icon: kind === "file" ? (fileIcon(name) as ColorIconName) : kind,
     app: kind === "app" ? path : undefined,
+    group: kind === "app" ? path : undefined,
     title: name,
     // The address of a Microsoft Store application says nothing.
     detail: path.startsWith("shell:") ? "" : path,
     score,
     action: { do: "open", path },
   }));
-  for (const { id, title, path, score } of results.windows) {
+  for (const { id, title, path, app: owner, score } of results.windows) {
     // Already open: just before the application itself.
     const app = path || undefined;
     const detail = path.split("\\").pop() ?? "";
-    rows.push({ key: `window:${id}`, plugin: "windows", icon: "window", app, title, detail, score: score + 510, action: { do: "window", id } });
+    rows.push({ key: `window:${id}`, plugin: "windows", icon: "window", app, group: owner ?? app, title, detail, score: score + 510, action: { do: "window", id } });
   }
   for (const { id, title, detail, score } of results.snippets) {
     rows.push({ key: `snippet:${id}`, plugin: "snippets", icon: "snippets", title, detail, score: score + 40, action: { do: "snippet", id } });
   }
-  results.clips.forEach(({ id, title, score }, index) => {
+  results.clips.forEach(({ id, title, copied_at: at, file, image, score }, index) => {
     // In its own scope, the history stays in its order.
     const rank = scope ? -index : score - 300;
-    rows.push({ key: `clip:${id}`, plugin: "clipboard", icon: "clipboard", title, detail: t("clipboard.title"), score: rank, action: { do: "clip", id } });
+    rows.push({
+      key: `clip:${id}`,
+      plugin: "clipboard",
+      icon: image ? "image" : file ? (fileIcon(file) as ColorIconName) : "clipboard",
+      clip: image ? id : undefined,
+      title: image ? t("clipboard.image", image.join(" × ")) : title,
+      detail: at ? copyTime(at) : t("clipboard.title"),
+      score: rank,
+      action: { do: "clip", id },
+    });
   });
   if (results.calculation !== null) {
     const text = results.calculation;
@@ -197,7 +243,15 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
   });
 
   const box = element("home");
-  const home = homeScreen(box, hint, () => fold("home"), (view) => view && depart(box));
+  const home = homeScreen(box, hint, () => fold("home"), (view) => view && depart(box), say, fill);
+
+  /** As if it had been typed. */
+  function fill(text: string) {
+    query.value = text;
+    query.focus();
+    buttons();
+    search();
+  }
 
   /** What is on screen fades where it is, while the next thing comes. */
   function depart(from: HTMLElement) {
@@ -394,7 +448,9 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     line.querySelector(".detail")!.textContent = row.detail;
     const kind = KIND[row.icon] ?? (row.plugin === "files" ? "kind.file" : (`plugin.${row.plugin}` as Key));
     // The list of plugins already says it in its titles.
-    line.querySelector(".kind")!.textContent = row.key.startsWith("help:") ? "" : t(kind);
+    const end = line.querySelector(".kind")!;
+    end.textContent = row.key.startsWith("help:") ? (row.prefix ?? "") : t(kind);
+    end.classList.toggle("is-key", !!row.prefix);
     return line;
   }
 
@@ -466,7 +522,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     const found = [...fromSystem(results, scope, text), ...own];
     // A stable sort: at equal scores, the order of Rust is kept.
     found.sort((x, y) => y.score - x.score);
-    const best = found.slice(0, scope ? 60 : 12);
+    // The list of the windows shows each of them.
+    const best = (scope === "windows" ? found : together(found)).slice(0, scope ? 60 : 12);
     if (text && !scope && !context.config.launcher.disabledPlugins.includes("web")) {
       const engine = engineInfo(context.config.launcher);
       const detail = `${engine.name} · ${engine.host}`;
@@ -476,6 +533,17 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     // still come.
     if (asked && text && (!scope || scope === "files") && !found.length && !results.indexing) {
       best.push({ key: NOWHERE, plugin: "modules", icon: "general", title: t("launcher.nothing"), detail: t("launcher.nothingHint"), score: 0, action: { do: "page", page: "launcher" } });
+    }
+    if (scope === "windows" && !found.length) {
+      best.push({ key: "windows:none", plugin: "windows", icon: "window", title: t(text ? "launcher.noWindow" : "launcher.noWindows"), detail: "", score: 0, action: { do: "none" } });
+    }
+    if (scope === "clipboard" && !found.length) {
+      const { enabled } = context.config.clipboard;
+      best.push(
+        enabled
+          ? { key: "clips:none", plugin: "clipboard", icon: "clipboard", title: t(text ? "clipboard.none" : "clipboard.empty"), detail: "", score: 0, action: { do: "none" } }
+          : { key: "clips:off", plugin: "clipboard", icon: "clipboard", title: t("launcher.clipsOff"), detail: t("modules.open"), score: 0, action: { do: "page", page: "clipboard" } },
+      );
     }
     element("indexing").hidden = !results.indexing;
     show(best);
@@ -513,6 +581,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
     const row = rows[selected];
     if (!row) return;
     const { action } = row;
+    if (action.do === "none") return;
     // Its row still says the opposite: only what can be repeated is.
     if (section.classList.contains("is-saying") && action.do !== "sound" && action.do !== "music") return;
     if (action.do === "session" && action.confirm && armed !== row.key) {
@@ -520,12 +589,7 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
       mark();
       return;
     }
-    if (action.do === "fill") {
-      query.value = action.text;
-      query.focus();
-      search();
-      return;
-    }
+    if (action.do === "fill") return fill(action.text);
     const call = (command: string, options: Record<string, unknown>) =>
       invoke(command, options).catch((error) => console.error(error));
     switch (action.do) {
@@ -541,6 +605,8 @@ export async function launcher(start: Context, load: () => Promise<Context>, ent
         return call("launcher_link", { keyword: action.keyword, query: action.query });
       case "session":
         return call("launcher_session", { id: action.id });
+      case "pick":
+        return call("color_pick", {});
       case "page":
         return call("launcher_page", { page: action.page });
       case "module":

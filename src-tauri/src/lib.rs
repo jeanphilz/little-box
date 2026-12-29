@@ -1,6 +1,7 @@
 //! Application: notification icon, settings and startup of the features.
 //! No window at rest, hence no WebView2 process.
 
+mod capsule;
 mod config_store;
 mod desktop;
 mod disk;
@@ -10,11 +11,15 @@ mod habits;
 mod i18n;
 mod index;
 mod memory;
+mod picker;
 mod pins;
+mod player;
 mod settings;
 mod status;
+mod tiles;
 mod tools;
 mod tray;
+mod usage;
 mod widgets;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -52,6 +57,7 @@ fn help_text() -> String {
             "  --show             Open the settings window\n",
             "  --clipboard        Open the clipboard history popup\n",
             "  --launcher         Open the quick launcher popup\n",
+            "  --color            Pick a colour on the screen\n",
             "  --resume-paused    Resume applications paused by the Memory module and exit\n",
             "  -h, --help         Print help information and exit\n",
             "  -V, --version      Print version information and exit\n",
@@ -81,6 +87,10 @@ fn requested_popup(arguments: &[String]) -> Option<&'static str> {
 }
 
 fn handle_second_instance(app: &tauri::AppHandle, args: &[String]) {
+    if picker::requested(args) {
+        picker::request(app);
+        return;
+    }
     match requested_popup(args) {
         Some(label) => tools::request(app, label),
         None => settings::open(app),
@@ -239,6 +249,11 @@ pub fn run() {
             tools::launcher_module,
             tools::launcher_radio,
             tools::launcher_radios,
+            tools::launcher_connected,
+            tools::launcher_links_access,
+            tools::launcher_links,
+            tools::launcher_radio_link,
+            tools::launcher_link_settings,
             tools::launcher_sound,
             tools::launcher_paste,
             tools::launcher_snippet,
@@ -259,8 +274,22 @@ pub fn run() {
             widgets::widgets_offer,
             widgets::widgets_buy,
             widgets::computer_batteries,
+            tiles::computer_load,
+            tiles::timer_state,
+            tiles::timer_do,
+            tiles::widgets_photo,
+            usage::usage_today,
+            capsule::capsule_state,
+            capsule::capsule_shown,
+            player::player_state,
+            player::player_ready,
+            player::player_drag,
+            player::player_close,
             tools::snippet_trying,
             tools::clear_history,
+            picker::color_pick,
+            picker::color_copy,
+            picker::color_forget,
             disk::disk_drives,
             disk::disk_pick,
             disk::disk_scan,
@@ -275,6 +304,7 @@ pub fn run() {
             memory::memory_profile,
             memory::memory_restart_services,
             status::status_view,
+            status::modules_view,
             status::news_seen,
             status::accept_terms,
             status::decline_terms,
@@ -325,7 +355,7 @@ pub fn run() {
             // Read first: a required update known from last time holds the
             // features back from the start.
             let status = status::StatusState::load(folder.join("status.json"), first_run);
-            gate::init(status.blocks());
+            gate::init(status.blocks(), status.hidden());
             let updated = status.reopens();
             app.manage(status);
             let state = settings::AppState::load(path);
@@ -437,6 +467,7 @@ mod tests {
             "--show",
             "--clipboard",
             "--launcher",
+            "--color",
             "--resume-paused",
             "-h, --help",
             "-V, --version",

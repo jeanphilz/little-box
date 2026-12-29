@@ -5,8 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { colorIcon, type ColorIconName } from "./color-icons";
+import { copyTime } from "./copy-time";
 import { setPlatform, t, translate } from "./i18n";
 import { fileIcon, iconElement, installIcons, type IconName } from "./icons";
+import { fold } from "./launcher/match";
 import type { Context } from "./launcher/plugins";
 import { launcher } from "./launcher/view";
 import { fade, moving, slide, spring } from "./motion";
@@ -119,16 +121,6 @@ function text(tag: "strong" | "small" | "span", content: string, className = "")
 /** Room that the time and the buttons take on the row under the pointer. */
 const TOOLS = 150;
 
-/** "14:32" today, "24 Dec, 14:32" before, with the year when it is another one. */
-function copyTime(at: number, now = new Date()) {
-  const date = new Date(at);
-  const language = document.documentElement.lang;
-  const time = { hour: "2-digit", minute: "2-digit" } as const;
-  if (date.toDateString() === now.toDateString()) return new Intl.DateTimeFormat(language, time).format(date);
-  const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
-  return new Intl.DateTimeFormat(language, { day: "numeric", month: "short", year, ...time }).format(date);
-}
-
 /** Date and time in full. */
 function fullTime(at: number) {
   return new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "full", timeStyle: "medium" }).format(at);
@@ -137,7 +129,10 @@ function fullTime(at: number) {
 async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElement) => void) {
   const list = element("clips");
   const choose = chooser(list);
+  const query = element<HTMLInputElement>("clip-query");
   let items: Item[] = [];
+  /** Those that have the words typed, in the order of the history. */
+  let found: Item[] = [];
   /** Rows on screen, by item. */
   let lines = new Map<number, HTMLElement>();
   /** Items shown in full; the others keep one line. */
@@ -250,9 +245,23 @@ async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElem
     return node;
   }
 
-  function show(next: Item[], keep = false) {
+  function search() {
+    const words = fold(query.value).split(/\s+/).filter(Boolean);
+    found = !words.length
+      ? items
+      : items.filter(({ text, files, image }) => {
+          const all = fold(image ? t("clipboard.image", "") : `${text.slice(0, 20_000)} ${files.join(" ")}`);
+          return words.every((word) => all.includes(word));
+        });
+  }
+
+  /** `still`: the rows change with each letter, without any movement. */
+  function show(next: Item[], keep = false, still = false) {
     items = next;
+    search();
     element("clip-empty").hidden = items.length > 0;
+    element("clip-none").hidden = !items.length || found.length > 0;
+    query.hidden = !items.length;
     for (const [id, url] of thumbnails) {
       if (items.some((item) => item.id === id)) continue;
       thumbnails.delete(id);
@@ -261,20 +270,20 @@ async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElem
     const before = lines;
     const from = new Map(Array.from(before, ([id, node]) => [id, node.offsetTop]));
     const move = slide(before);
-    lines = new Map(items.map((item) => [item.id, line(item)]));
+    lines = new Map(found.map((item) => [item.id, line(item)]));
     const rows = Array.from(lines.values());
     choose.set(
-      items.map((item, index) => ({ row: rows[index], run: () => invoke("clip_paste", { id: item.id }) })),
+      found.map((item, index) => ({ row: rows[index], run: () => invoke("clip_paste", { id: item.id }) })),
       keep,
     );
     // Measured together, once the rows are laid out.
-    const long = rows.map((node, index) => isLong(node, items[index]));
+    const long = rows.map((node, index) => isLong(node, found[index]));
     rows.forEach((node, index) => {
       node.classList.toggle("is-short", !long[index]);
-      node.classList.toggle("is-new", !before.size);
+      node.classList.toggle("is-new", !before.size && !still);
     });
     choose.mark();
-    if (!before.size || !moving()) return;
+    if (still || !before.size || !moving()) return;
     move(lines);
     for (const [id, node] of before) {
       // What is removed leaves by the side, and the others close up.
@@ -287,17 +296,22 @@ async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElem
   }
 
   element("clear").addEventListener("click", () => update("clip_clear"));
+  query.addEventListener("input", () => show(items, false, true));
   window.addEventListener("keydown", (event) => {
-    const item = items[choose.index];
-    if (event.key === "Delete" && item) update("clip_remove", item.id);
+    if (event.isComposing) return;
+    const item = found[choose.index];
+    // In the middle of the words typed, these keys are for them.
+    const typing = event.target === query && query.selectionEnd !== query.value.length;
+    if (event.key === "Delete" && item && !typing) update("clip_remove", item.id);
     else if (event.ctrlKey && event.key.toLowerCase() === "p" && item) {
       event.preventDefault();
       update("clip_pin", item.id);
-    } else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && item) {
-      event.preventDefault();
+    } else if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && item && !typing) {
       // The arrow that points to the text's end opens, the other one closes.
       const open = (event.key === "ArrowRight") === (document.documentElement.dir !== "rtl");
-      if (open !== expanded.has(item.id)) expand(item, open);
+      if (open === expanded.has(item.id)) return;
+      event.preventDefault();
+      expand(item, open);
     } else choose.key(event);
   });
   await listen("history-changed", async () => show(await invoke<Item[]>("clip_list")));
@@ -307,10 +321,12 @@ async function clipboard(load: () => Promise<Context>, enter: (section: HTMLElem
     if (again) applyAppearance((await load()).config);
     lines = new Map();
     expanded.clear();
+    query.value = "";
     show(await invoke<Item[]>("clip_list"));
     const section = element("clipboard");
     enter(section);
     await invoke("popup_ready");
+    query.focus();
     choose.mark();
   }
   await listen("popup-open", () => open(true));
@@ -336,9 +352,9 @@ async function start() {
   const os = navigator.userAgent.includes("Windows") ? "windows" : "linux";
   setPlatform(os);
   const load = async (): Promise<Context> => {
-    const { config, language } = await invoke<{ config: Config; language: string }>("popup_state");
+    const { config, language, hidden } = await invoke<{ config: Config; language: string; hidden: string[] }>("popup_state");
     translate(language);
-    return { config, language, os };
+    return { config, language, os, hidden };
   };
   const context = await load();
   applyAppearance(context.config);

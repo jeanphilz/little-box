@@ -1,8 +1,6 @@
 // What each tile shows. `draw` builds it for a size, `refresh` reads again what
 // changes with time.
 
-
-import { colorIcon, type ColorIconName } from "../color-icons";
 import { t } from "../i18n";
 import { iconElement, type IconName } from "../icons";
 import { paint } from "../launcher/art";
@@ -10,21 +8,10 @@ import { type Lyrics, lyricsPane } from "../launcher/lyrics";
 import type { Playing } from "../launcher/media";
 import type { Battery } from "../launcher/quick";
 import { curve, moving } from "../motion";
+import { notes, photos, system, timer, usage, world } from "./extras";
+import { type Ask, type Chosen, empty, type Face, face, format, habits, MINUTE, part, put } from "./face";
 import { room, seconds, type Kind, type Size } from "./layout";
 import { drawSky, sky, skyName } from "./weather";
-
-export interface Face {
-  draw(size: Size): void;
-  /** Milliseconds until the next `refresh`. */
-  refresh(): Promise<number> | number;
-  /** Nothing is refreshed for a while: what moves by itself stops too. */
-  pause?(): void;
-  /** The lyrics leave while the computer has better to do, and come back. */
-  lyrics?(allowed: boolean): void;
-}
-
-/** Answers to the commands: the application, or the samples of the settings. */
-export type Ask = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 /** As `Weather` in src-tauri/crates/lb-core/src/widgets.rs. */
 export interface Weather {
@@ -33,45 +20,12 @@ export interface Weather {
   low: number;
 }
 
-const MINUTE = 60_000;
-
-/** Habits of the region set in the system (`week_start`, `fahrenheit`, `hour24`). */
-export const habits = { weekStart: 1, fahrenheit: false, hour24: true };
-
-function part(tag: string, className = "", text = "") {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  if (text) node.dir = "auto";
-  return node;
-}
-
-/** Replaces what the tile shows; its corner stays. */
-function put(tile: HTMLElement, ...content: Node[]) {
-  const corner = tile.querySelector(".corner");
-  tile.replaceChildren(...content, ...(corner ? [corner] : []));
-}
-
-function face(className: string, ...children: Node[]) {
-  const node = part("div", `face ${className}`);
-  node.append(...children);
-  return node;
-}
-
-const empty = (icon: ColorIconName, text: string) => face("empty", colorIcon(icon), part("span", "", text));
-
-const format = (options: Intl.DateTimeFormatOptions, at = new Date()) =>
-  new Intl.DateTimeFormat(document.documentElement.lang, options).format(at);
-
 /** The same values, property by property: enough for what the commands answer. */
 function same<T extends object>(a: T | null | undefined, b: T | null | undefined) {
   if (!a || !b) return a === b;
   return (Object.keys(b) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 const sameList = <T extends object>(a: T[], b: T[]) => a.length === b.length && a.every((item, at) => same(item, b[at]));
-
-/** Until the time shown changes. A little late rather than early. */
-export const untilMinute = (now = new Date()) => MINUTE - (now.getSeconds() * 1000 + now.getMilliseconds()) + 20;
 
 const untilMidnight = () => {
   const now = new Date();
@@ -652,7 +606,7 @@ function music(tile: HTMLElement, ask: Ask): Face {
   };
 }
 
-export function createFace(kind: Kind, tile: HTMLElement, city: () => string, ask: Ask): Face {
+export function createFace(kind: Kind, tile: HTMLElement, chosen: () => Chosen, ask: Ask): Face {
   switch (kind) {
     case "clock":
       return clock(tile);
@@ -665,8 +619,20 @@ export function createFace(kind: Kind, tile: HTMLElement, city: () => string, as
     case "battery":
       return battery(tile, ask);
     case "weather":
-      return weather(tile, ask, city);
+      return weather(tile, ask, () => chosen().city);
     case "music":
       return music(tile, ask);
+    case "timer":
+      return timer(tile, ask);
+    case "notes":
+      return notes(tile, () => chosen().note);
+    case "photos":
+      return photos(tile, ask);
+    case "system":
+      return system(tile, ask);
+    case "world":
+      return world(tile, () => chosen().zones);
+    case "usage":
+      return usage(tile, ask);
   }
 }

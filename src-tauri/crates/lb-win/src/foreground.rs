@@ -1,24 +1,29 @@
 //! Information about the active window: executable, elevation, full screen.
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
+use std::time::Duration;
+
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Shell::{
     QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindow,
-    GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
-    WS_CAPTION, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
+    GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_APPWINDOW,
+    WS_EX_TOOLWINDOW,
 };
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
 struct Handle(HANDLE);
 
@@ -41,6 +46,41 @@ fn open_process_of(window: HWND) -> Option<Handle> {
             .ok()
             .map(Handle)
     }
+}
+
+/// Path of the program in front. An application of the Store is inside a window
+/// that Windows lends it.
+pub fn active_program() -> Option<String> {
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_invalid() {
+        return None;
+    }
+    let path = exe_path(&open_process_of(window)?)?;
+    if !path.to_lowercase().ends_with(r"\applicationframehost.exe") {
+        return Some(path);
+    }
+    let inside = unsafe {
+        FindWindowExW(
+            Some(window),
+            None,
+            w!("Windows.UI.Core.CoreWindow"),
+            PCWSTR::null(),
+        )
+    };
+    exe_path(&open_process_of(inside.ok()?)?)
+}
+
+/// Since the last key or move of the mouse.
+pub fn idle() -> Duration {
+    let mut last = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetLastInputInfo(&mut last) }.as_bool() {
+        return Duration::ZERO;
+    }
+    let now = unsafe { GetTickCount() };
+    Duration::from_millis(u64::from(now.wrapping_sub(last.dwTime)))
 }
 
 /// Name of the file of a process, without its extension.
@@ -185,6 +225,17 @@ pub fn is_fullscreen() -> bool {
     }
 }
 
+/// The window in front is maximized on the screen where this point is.
+pub fn is_maximized_at(x: i32, y: i32) -> bool {
+    unsafe {
+        let window = GetForegroundWindow();
+        !window.is_invalid()
+            && IsZoomed(window).as_bool()
+            && MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)
+                == MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST)
+    }
+}
+
 /// A program that has a window on screen or in the taskbar.
 #[derive(Debug, Clone)]
 pub struct RunningApp {
@@ -254,7 +305,11 @@ pub fn open_windows() -> Vec<OpenWindow> {
             let mut title = [0u16; 256];
             let len = unsafe { GetWindowTextW(window, &mut title) }.max(0) as usize;
             let title = String::from_utf16_lossy(&title[..len]);
-            let own_popup = ["little-box launcher", "little-box clipboard"];
+            let own_popup = [
+                "little-box launcher",
+                "little-box clipboard",
+                "little-box widgets",
+            ];
             if len == 0 || own_popup.contains(&title.as_str()) {
                 return None;
             }

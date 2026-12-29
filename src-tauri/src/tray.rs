@@ -172,14 +172,18 @@ pub fn refresh(app: &AppHandle, config: &Config) {
     let _ = items.quit.set_text(text.quit);
     let usable = !gate::suspended();
     let _ = items.settings.set_enabled(usable);
-    for item in [
-        &items.accents,
-        &items.remap,
-        &items.key_display,
-        &items.snippets,
-        &items.hot_coffee,
+    for (item, module) in [
+        (&items.accents, "accents"),
+        (&items.remap, "remap"),
+        (&items.key_display, "keydisplay"),
+        (&items.snippets, "snippets"),
+        (&items.hot_coffee, "hotcoffee"),
     ] {
-        let _ = item.set_enabled(usable);
+        let hidden = gate::is_hidden(module);
+        let _ = item.set_enabled(usable && !hidden);
+        if hidden {
+            let _ = item.set_checked(false);
+        }
     }
     refresh_memory(app);
 }
@@ -199,7 +203,7 @@ pub fn refresh_memory(app: &AppHandle) {
     let chosen = !config.memory.apps.is_empty() || !config.memory.services.is_empty();
     let _ = items.profile.set_text(text.profile);
     let _ = items.profile.set_checked(active);
-    let usable = !gate::suspended();
+    let usable = !gate::suspended() && !gate::is_hidden("memory");
     let _ = items.profile.set_enabled(usable && (active || chosen));
     let _ = items.resume.set_text(text.resume);
     let _ = items.resume.set_enabled(usable && changed);

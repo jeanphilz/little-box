@@ -3,7 +3,7 @@
 // Whoever took the icons of the desktop off their grid places the tiles freely
 // too. The sizes are those of `Kind::sizes` in src-tauri/crates/lb-core/src/widgets.rs.
 
-export type Kind = "clock" | "digital" | "date" | "weather" | "battery" | "month" | "music";
+export type Kind = "clock" | "digital" | "date" | "weather" | "battery" | "month" | "music" | "timer" | "notes" | "photos" | "system" | "world" | "usage";
 export type Size = "small" | "medium" | "large";
 export interface Tile {
   kind: Kind;
@@ -23,14 +23,19 @@ export const SIZES: Record<Kind, Size[]> = {
   battery: ["small", "medium"],
   month: ["small", "large"],
   music: ["medium", "small", "large"],
+  timer: ["small", "medium"],
+  notes: ["small", "medium", "large"],
+  photos: ["small", "medium", "large"],
+  system: ["small", "medium"],
+  world: ["medium", "small"],
+  usage: ["medium", "small"],
 };
 export const KINDS = Object.keys(SIZES) as Kind[];
 
 const CELLS: Record<Size, [number, number]> = { small: [1, 1], medium: [2, 1], large: [2, 2] };
 export const CELL = 158;
 export const GAP = 16;
-/** Room left along the sides of the screen. */
-export const EDGE = 26;
+/** From one cell to the next, at least: the grid stretches to fill the screen. */
 const STEP = CELL + GAP;
 
 export const span = (cells: number) => cells * CELL + (cells - 1) * GAP;
@@ -40,8 +45,6 @@ export const room = (size: Size) => CELLS[size].map(span) as [number, number];
 export interface Desk {
   width: number;
   height: number;
-  /** The grid starts from there, and so do the tiles that were never moved. */
-  side: "left" | "right";
   /** Icons of the desktop: left, top, width and height of the cell of each. */
   icons?: [number, number, number, number][];
   /** No grid: a tile stays exactly where it was dropped. */
@@ -57,12 +60,16 @@ export interface Place {
   h: number;
 }
 
-/** Whole cells of the screen, and where the first one is. */
-export function grid({ width, height, side }: Desk) {
-  const fit = (length: number) => Math.max(1, Math.floor((length - 2 * EDGE + GAP) / STEP));
+/** Cells of the screen, from one edge to the other: what is left over is shared
+ * between them. `across` and `down`: from one cell to the next. */
+export function grid({ width, height }: Desk) {
+  const fit = (length: number) => Math.max(1, Math.floor((length + GAP) / STEP));
   const [columns, rows] = [fit(width), fit(height)];
-  return { columns, rows, left: side === "left" ? EDGE : Math.max(EDGE, width - EDGE - span(columns)), top: EDGE };
+  const step = (length: number, cells: number) => (cells > 1 ? (length - CELL) / (cells - 1) : STEP);
+  return { columns, rows, across: step(width, columns), down: step(height, rows) };
 }
+
+type Spot = Omit<Place, "size"> & { far: number };
 
 /** Smallest cell that the icons can have: their grid is walked step by step. */
 const FINEST = 40;
@@ -71,33 +78,44 @@ const FINEST = 40;
  * others or of the icons. `last`: the tile that the hand has just moved, the
  * others were there before. */
 export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[] {
-  const { columns, rows, left, top } = grid(desk);
+  const { columns, rows, across: stepX, down: stepY } = grid(desk);
   const icons = desk.icons ?? [];
   const places: (Place | null)[] = tiles.map(() => null);
 
+  // The cells are not whole pixels: neighbours can miss a hair of their gap.
+  const apart = GAP - 0.01;
+
   function isFree(x: number, y: number, w: number, h: number) {
     const near = (other: Place | null) =>
-      other && x < other.x + other.w + GAP && x + w + GAP > other.x && y < other.y + other.h + GAP && y + h + GAP > other.y;
+      other && x < other.x + other.w + apart && x + w + apart > other.x && y < other.y + other.h + apart && y + h + apart > other.y;
     return (
       !places.some(near) && !icons.some(([left, top, width, height]) => x < left + width && x + w > left && y < top + height && y + h > top)
     );
   }
 
+  /** A tile of several cells also covers what the grid put between them: its
+   * sides are in line with those of its neighbours. */
+  function extent(size: Size): [number, number] {
+    const [across, down] = CELLS[size];
+    return [CELL + (across - 1) * stepX, CELL + (down - 1) * stepY];
+  }
+
   /** Whole cells for this size: the nearest to the wish, else the first ones
-   * from the side, two columns after two columns. */
+   * from the right, away from the icons, two columns after two columns. */
   function onGrid({ x, y }: Tile, size: Size) {
     const [across, down] = CELLS[size];
-    const [w, h] = room(size);
-    let best: { x: number; y: number; far: number } | null = null;
+    const [w, h] = extent(size);
+    let best: Spot | null = null;
     for (let row = 0; row + down <= rows; row++) {
       for (let column = 0; column + across <= columns; column++) {
-        const spot = { x: left + column * STEP, y: top + row * STEP };
+        // The steps are not whole: the last cells still end at the edge.
+        const spot = { x: Math.min(column * stepX, desk.width - w), y: Math.min(row * stepY, desk.height - h), w, h };
         if (!isFree(spot.x, spot.y, w, h)) continue;
         let far: number;
         if (x === undefined || y === undefined) {
-          const from = desk.side === "left" ? column : columns - column - across;
+          const from = columns - column - across;
           const pair = Math.floor((from + across - 1) / 2);
-          const within = desk.side === "left" ? from % 2 : 1 - (from % 2);
+          const within = 1 - (from % 2);
           far = pair * 1000 + (across > 1 && from % 2 ? 500 : 0) + row * 2 + within;
         } else far = Math.hypot(spot.x - x, spot.y - y);
         if (!best || far < best.far) best = { ...spot, far };
@@ -113,12 +131,12 @@ export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[]
     const [firstLeft, firstTop, width, height] = icons[0];
     const [across, down] = [Math.max(FINEST, width), Math.max(FINEST, height)];
     const [w, h] = room(size);
-    const wish = { x: x ?? (desk.side === "left" ? 0 : desk.width), y: y ?? 0 };
-    let best: { x: number; y: number; far: number } | null = null;
+    const wish = { x: x ?? desk.width, y: y ?? 0 };
+    let best: Spot | null = null;
     for (let cy = firstTop - Math.floor(firstTop / down) * down; cy + h <= desk.height; cy += down) {
       for (let cx = firstLeft - Math.floor(firstLeft / across) * across; cx + w <= desk.width; cx += across) {
         const far = Math.hypot(cx - wish.x, cy - wish.y);
-        if ((!best || far < best.far) && isFree(cx, cy, w, h)) best = { x: cx, y: cy, far };
+        if ((!best || far < best.far) && isFree(cx, cy, w, h)) best = { x: cx, y: cy, w, h, far };
       }
     }
     return best;
@@ -139,8 +157,7 @@ export function settle(tiles: Tile[], desk: Desk, last?: Kind): (Place | null)[]
     for (const size of [tile.size, ...smaller]) {
       const spot = onGrid(tile, size) ?? betweenIcons(tile, size);
       if (!spot) continue;
-      const [w, h] = room(size);
-      places[index] = { size, x: spot.x, y: spot.y, w, h };
+      places[index] = { size, x: spot.x, y: spot.y, w: spot.w, h: spot.h };
       break;
     }
   }

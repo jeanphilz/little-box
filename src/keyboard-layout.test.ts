@@ -18,6 +18,7 @@ import {
   isCompactKeycap,
   keyLabel,
   keyName,
+  shortcutName,
   keyboard,
   keycapLabel,
   knownKeys,
@@ -92,6 +93,8 @@ describe("keyboard-layout", () => {
     expect(keyLabel(0x1e)).toBe("A");
     expect(keyLabel(0x10)).toBe("É");
     expect(keyName(0x39)).toBe("Space");
+    expect(shortcutName([0x1d, 0x138, 0x2a, 0x39])).toBe("Ctrl + Alt + Shift + Space");
+    expect(shortcutName([0x38, 0x11c])).toBe("Alt + Enter (keypad)");
     expect(keyName(0x1d)).toBe("Ctrl (left)");
     expect(keyName(0x11d)).toBe("Ctrl (right)");
     expect(keyName(0x47)).toBe("7 (keypad)");

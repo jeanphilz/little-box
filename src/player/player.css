@@ -1,0 +1,121 @@
+/* The small player above the windows: one line, on the colours of the cover. */
+
+:root[data-style] body.lb-app,
+html {
+  overflow: hidden;
+  background: transparent;
+}
+
+#player {
+  position: fixed;
+  inset: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 8px;
+  overflow: hidden;
+  color: #ffffff;
+  cursor: grab;
+  user-select: none;
+  background: #14161d;
+  border-radius: 16px;
+  box-shadow: 0 2px 7px rgb(0 0 0 / 38%);
+}
+
+#player:active {
+  cursor: grabbing;
+}
+
+.back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.9;
+}
+
+#player > :not(.back) {
+  position: relative;
+}
+
+.cover {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background: rgb(255 255 255 / 14%) center / cover;
+  border-radius: 10px;
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.words :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.words strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.words small {
+  font-size: 12px;
+  line-height: 1.3;
+  opacity: 0.88;
+}
+
+#player button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+}
+
+#player .buttons {
+  display: flex;
+  gap: 1px;
+}
+
+#player button:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+#player button:disabled {
+  opacity: 0.35;
+}
+
+#player .line-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* The way out only comes under the hand. */
+#player .leave {
+  display: none;
+}
+
+#player:hover .leave {
+  display: grid;
+}
+
+.passed {
+  position: absolute !important;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: rgb(255 255 255 / 85%);
+  transform-origin: left;
+}

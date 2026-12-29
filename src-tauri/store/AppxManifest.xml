@@ -47,5 +47,6 @@
     <rescap:Capability Name="runFullTrust" />
     <!-- Wi-Fi and Bluetooth, switched from the launcher. -->
     <DeviceCapability Name="radios" />
+    <DeviceCapability Name="wiFiControl" />
   </Capabilities>
 </Package>

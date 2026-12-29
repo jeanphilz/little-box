@@ -40,6 +40,13 @@ pub fn is_hotkey(keys: &[u32]) -> bool {
     (2..=4).contains(&keys.len()) && others == 1 && more_than_shift && !keys.contains(&0)
 }
 
+/// The Windows key alone, on either side.
+pub const LONE_WIN: [u32; 1] = [0x15B];
+
+pub fn is_win(id: u32) -> bool {
+    matches!(id, 0x15B | 0x15C)
+}
+
 /// True for the event added by Windows, with no physical key.
 pub fn is_altgr_control(id: u32) -> bool {
     id == ALTGR_CONTROL

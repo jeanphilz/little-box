@@ -1,7 +1,7 @@
 //! Wayland global shortcuts via `org.freedesktop.portal.GlobalShortcuts`.
 //!
 //! Creates a portal session on the session D-Bus, binds the configured
-//! Clipboard and Launcher shortcuts with their `preferred_trigger`, and listens
+//! shortcuts with their `preferred_trigger`, and listens
 //! for `Activated` signals on a background thread.
 
 use std::collections::HashMap;
@@ -56,6 +56,7 @@ fn shortcut_id(shortcut: Shortcut) -> &'static str {
     match shortcut {
         Shortcut::Clipboard => "clipboard",
         Shortcut::Launcher => "launcher",
+        Shortcut::Color => "color",
     }
 }
 
@@ -63,6 +64,7 @@ fn shortcut_from_id(id: &str) -> Option<Shortcut> {
     match id {
         "clipboard" => Some(Shortcut::Clipboard),
         "launcher" => Some(Shortcut::Launcher),
+        "color" => Some(Shortcut::Color),
         _ => None,
     }
 }
@@ -71,6 +73,7 @@ fn shortcut_description(shortcut: Shortcut) -> &'static str {
     match shortcut {
         Shortcut::Clipboard => "Open Clipboard history",
         Shortcut::Launcher => "Open Launcher",
+        Shortcut::Color => "Pick a colour",
     }
 }
 
@@ -116,6 +119,7 @@ impl PortalShortcuts {
         for (shortcut, ids) in [
             (Shortcut::Clipboard, &settings.clipboard),
             (Shortcut::Launcher, &settings.launcher),
+            (Shortcut::Color, &settings.color),
         ] {
             let Some(ids) = ids else { continue };
             let Some(trigger) = Combo::parse(ids).and_then(|combo| xdg_trigger(&combo)) else {
