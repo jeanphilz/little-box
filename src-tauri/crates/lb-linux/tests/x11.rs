@@ -58,6 +58,7 @@ fn the_desktop_functions_work_on_an_x_server() {
     }))
     .unwrap();
     let settings = DesktopSettings {
+        color: None,
         // Alt+Shift+V and Super+Space.
         clipboard: Some(vec![0x38, 0x2A, 0x2F]),
         launcher: Some(vec![0x15B, 0x39]),
@@ -364,6 +365,7 @@ fn text_expander_serializes_typing_and_recovers_from_shortcuts_on_x11() {
     }))
     .unwrap();
     let desktop_settings = DesktopSettings {
+        color: None,
         clipboard: None,
         launcher: Some(vec![0x1D, 0x38, 0x39]), // Ctrl+Alt+Space
         images: false,
