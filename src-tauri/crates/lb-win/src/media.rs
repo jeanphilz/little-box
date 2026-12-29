@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lb_core::media::{Command, Playing, Repeat, position_now};
+use lb_core::media::{Command, Playing, Repeat, is_sound, position_now};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -31,11 +31,11 @@ fn status(session: &Session) -> Result<Status> {
 fn best(last: Option<&str>) -> Result<Option<Session>> {
     let manager = Manager::RequestAsync()?.join()?;
     for session in manager.GetSessions()? {
-        if status(&session) == Ok(Status::Playing) {
+        if status(&session) == Ok(Status::Playing) && !is_short(&session) {
             return Ok(Some(session));
         }
     }
-    let paused = |session: &Session| status(session) == Ok(Status::Paused);
+    let paused = |session: &Session| status(session) == Ok(Status::Paused) && !is_short(session);
     if let Some(session) = last.and_then(|last| find(last).ok()?)
         && paused(&session)
     {
@@ -44,6 +44,10 @@ fn best(last: Option<&str>) -> Result<Option<Session>> {
     // An error here means that there is none.
     let current = manager.GetCurrentSession().ok();
     Ok(current.filter(paused))
+}
+
+fn is_short(session: &Session) -> bool {
+    timeline(session, false).is_ok_and(|(_, duration)| is_sound(duration))
 }
 
 /// This program, or without a name the one shown first.

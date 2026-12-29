@@ -12,6 +12,8 @@ export const ICONS = {
   next: solid('<rect x="16.4" y="5" width="2.6" height="14" rx="1.3"/><path d="M5 5.6v12.8a1 1 0 0 0 1.6.8l8.2-6.4a1 1 0 0 0 0-1.6L6.6 4.8A1 1 0 0 0 5 5.6z"/>'),
   lyrics: line('<g transform="translate(-0.9 1.9)"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><circle cx="16" cy="7" r="5"/></g>'),
   music: line('<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.6" cy="17.5" r="2.4" fill="currentColor"/><circle cx="16.6" cy="15.5" r="2.4" fill="currentColor"/>'),
+  logo: '<svg viewBox="16 14 218 218" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M52 14h108a36 36 0 0 1 36 36v108a36 36 0 0 1-36 36H52a36 36 0 0 1-36-36V50a36 36 0 0 1 36-36Zm14 34h80a16 16 0 0 1 16 16v80a16 16 0 0 1-16 16H66a16 16 0 0 1-16-16V64a16 16 0 0 1 16-16Z"/><rect x="154" y="152" width="80" height="80" rx="18"/></svg>',
+  back: line('<path d="M14.5 5.5 8 12l6.5 6.5"/>'),
   less: line('<path d="M6 12h12"/>'),
   more: line('<path d="M6 12h12M12 6v12"/>'),
   bluetooth: line('<path d="m7 7.5 10 9-5 4.5V3l5 4.5-10 9"/>'),

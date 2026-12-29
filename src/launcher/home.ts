@@ -203,7 +203,7 @@ export function home(
     const back = button("quick-item quick-back", iconElement("back"));
     back.title = t("launcher.back");
     back.setAttribute("aria-label", back.title);
-    choices.append(back, ...POWER.map(power));
+    choices.append(...POWER.map(power), back);
     open.addEventListener("click", () => {
       line.replaceWith(choices);
       choices.classList.add("is-new");

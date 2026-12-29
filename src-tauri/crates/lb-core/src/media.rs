@@ -77,6 +77,12 @@ impl Command {
     }
 }
 
+/// The sound of a notification: a web page that plays one is said to play music,
+/// under its own title. A duration of 0 is an unknown one.
+pub fn is_sound(duration: u64) -> bool {
+    (1..8_000).contains(&duration)
+}
+
 /// Where the playback is now: programs only tell their position now and then.
 /// `since`: milliseconds elapsed since they did.
 pub fn position_now(told: u64, since: u64, playing: bool, duration: u64) -> u64 {
@@ -117,6 +123,12 @@ pub fn window_rank(window: &str, program: &str, source: &str, app: &str, title: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notification_is_not_music() {
+        assert!(is_sound(92) && is_sound(3_000));
+        assert!(!is_sound(0) && !is_sound(61_000));
+    }
 
     #[test]
     fn the_window_of_the_player_is_recognised() {

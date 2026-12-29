@@ -1,22 +1,21 @@
-// The open capsule: one pill, one thing at a time. The others are stacked behind
-// it: the wheel, or a drag, brings the next one. A click unfolds the one that is
-// shown. Its parts stay the same nodes while it is open: only what changes is
-// written again.
+// The open capsule: one pill, one thing at a time. First the hour, with Wi-Fi and
+// Bluetooth. What goes on is stacked behind: its number, the wheel or a drag
+// brings it, a click unfolds it, an arrow comes back. Its parts stay the same
+// nodes while it is open: only what changes is written again.
 
 import { invoke } from "@tauri-apps/api/core";
 
-import { t } from "../i18n";
+import { joinColon, t } from "../i18n";
 import { type Lyrics, lyricsPane } from "../launcher/lyrics";
 import { curve, moving } from "../motion";
 import type { Playing } from "../playing";
 import { spent, type TimerState } from "../widgets/extras";
 import { ICONS } from "./icons";
-import { type Activity, clock } from "./told";
+import { type Activity, type Card, clock } from "./told";
 
 type Radio = "wifi" | "bluetooth";
-/** What it can show, in the order of the pile. */
-export const CARDS = ["music", "coming", "timer", "wifi", "bluetooth"] as const;
-export type Card = (typeof CARDS)[number];
+/** In the order of the pile. */
+const CARDS: Card[] = ["home", "coming", "timer", "music"];
 
 const MINUTE = 60_000;
 /** Offered at once, in minutes. */
@@ -24,6 +23,8 @@ const DURATIONS = [1, 5, 10, 25];
 const LONGEST = 24 * 60;
 /** While a player takes a moment to do what it was asked. */
 const SETTLE = 1500;
+/** Time to read what a switch has done. */
+const DONE = 2600;
 /** Time to read why there are no lyrics. */
 const SAID = 4000;
 
@@ -51,24 +52,31 @@ function button(className: string, icon: string, label: string, run: () => void)
   return node;
 }
 
-function sign(icon: string) {
-  const node = make("span", "ic");
-  node.innerHTML = icon;
-  return node;
-}
-
 function name(node: HTMLElement, label: string) {
   node.title = label;
   node.setAttribute("aria-label", label);
 }
 
 /** `changed`: another card, or its height is another one. `row`: the line of an activity. */
-export function center(changed: () => void, row: (one: Activity) => string) {
-  let card: Card = "timer";
+export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean) {
+  let card: Card = "home";
   /** The pill, or the whole card. */
   let folded = true;
   let open = false;
   let polling: ReturnType<typeof setTimeout> | undefined;
+
+  /** In the corner of what goes on: the hour, Wi-Fi and Bluetooth. */
+  const logo = button("logo", ICONS.logo, t("capsule.home"), () => home());
+  /** From a whole card: to where it was unfolded from. */
+  const backs = () => button("rb is-plain back", ICONS.back, t("launcher.back"), () => (fromHome ? home() : unfold(false)));
+  let fromHome = false;
+  /** How many things go on, on each pill of the pile. */
+  const counts: HTMLElement[] = [];
+  function counter() {
+    const node = make("span", "more");
+    counts.push(node);
+    return node;
+  }
 
   /* ---------- What plays ---------- */
 
@@ -86,8 +94,15 @@ export function center(changed: () => void, row: (one: Activity) => string) {
   const pillTitle = make("b");
   const pillArtist = make("small");
   title.dir = artist.dir = pillTitle.dir = pillArtist.dir = "auto";
+  /** The application that plays, on the pill and on the card. */
+  const players = [0, 1].map(() => {
+    const picture = make("i");
+    const label = make("span");
+    label.dir = "auto";
+    return { node: make("span", "player", picture, label), picture, label };
+  });
   const pillPlay = button("rb is-plain", ICONS.play, t("media.play"), () => send("toggle"));
-  const songPill = make("div", "pill", make("span", "cover"), make("span", "tx", pillTitle, pillArtist), pillPlay);
+  const songPill = make("div", "pill", make("span", "cover"), make("span", "tx", pillTitle, pillArtist, players[0].node), counter(), pillPlay);
   const words = button("rb lyrics-switch", ICONS.lyrics, t("media.lyrics"), () => {
     wanting = !wanting;
     if (!wanting) quietLyrics();
@@ -105,7 +120,7 @@ export function center(changed: () => void, row: (one: Activity) => string) {
   const next = button("sb", ICONS.next, t("media.next"), () => send("next"));
   const controls = make("div", "controls", seek, make("div", "times", passed, length), make("div", "song-main", previous, main, next));
   const stage = make("div", "stage", controls, pane.node);
-  const song = make("div", "song-card", make("div", "song-head", make("span", "cover"), make("span", "tx", title, artist), words), stage);
+  const song = make("div", "song-card", make("div", "song-head", backs(), make("span", "cover"), make("span", "tx", title, artist, players[1].node), words), stage);
 
   function along() {
     const total = Number(seek.max);
@@ -145,6 +160,11 @@ export function center(changed: () => void, row: (one: Activity) => string) {
     if (!now) return;
     title.textContent = pillTitle.textContent = now.title || now.app;
     artist.textContent = pillArtist.textContent = now.artist;
+    // Without a title, it is already the first line.
+    for (const { node, label } of players) {
+      node.hidden = !now.title || !now.app;
+      label.textContent = now.app;
+    }
     // The lyrics take the place of the controls, and give it back.
     song.classList.toggle("is-singing", wanting);
     controls.inert = wanting;
@@ -171,6 +191,23 @@ export function center(changed: () => void, row: (one: Activity) => string) {
     }
     if (wanting) pane.follow(now.position, now.playing);
   }
+
+  /** The icon of the application, read once for each one. */
+  async function readPlayer() {
+    if (!now || owner === now.source) return;
+    const { source, icon } = now;
+    owner = source;
+    const bytes = await invoke<ArrayBuffer>("media_picture", { source, icon, cover: false }).catch(() => null);
+    if (owner !== source) return;
+    if (badge) URL.revokeObjectURL(badge);
+    badge = bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : "";
+    for (const { picture } of players) {
+      picture.hidden = !badge;
+      picture.style.backgroundImage = badge && `url("${badge}")`;
+    }
+  }
+  let owner = "";
+  let badge = "";
 
   function quietLyrics() {
     clearTimeout(excuse);
@@ -232,6 +269,7 @@ export function center(changed: () => void, row: (one: Activity) => string) {
       quietLyrics();
     }
     drawSong();
+    readPlayer();
     sing();
   }
 
@@ -258,7 +296,7 @@ export function center(changed: () => void, row: (one: Activity) => string) {
   const pillKind = make("small");
   const pillStart = button("rb is-start", ICONS.play, t("widgets.start"), () => act({ do: timer.since === null ? "start" : "pause" }));
   const pillStop = button("rb", ICONS.close, t("capsule.stop"), () => act({ do: "reset" }));
-  const timerPill = make("div", "pill", sign(ICONS.watch), make("span", "tx is-count", pillCount, pillKind), pillStop, pillStart);
+  const timerPill = make("div", "pill", make("span", "tx is-count", pillCount, pillKind), counter(), pillStop, pillStart);
   const chips = make("div", "chips");
   for (const duration of DURATIONS) {
     const chip = make("button", "chip");
@@ -267,7 +305,7 @@ export function center(changed: () => void, row: (one: Activity) => string) {
     chips.append(chip);
   }
   const set = make("div", "timer-set", less, count, more);
-  const counting = make("div", "timer-card", make("div", "timer-head", make("div", "modes", countdown, stopwatch), stop, start), set, chips);
+  const counting = make("div", "timer-card", make("div", "timer-head", backs(), make("div", "modes", countdown, stopwatch), stop, start), set, chips);
   // A turn of the wheel over the duration: one step.
   set.addEventListener("wheel", (event) => {
     event.stopPropagation();
@@ -299,12 +337,14 @@ export function center(changed: () => void, row: (one: Activity) => string) {
       chip.setAttribute("aria-pressed", String(timer.total === Number(chip.dataset.minutes) * MINUTE));
     }
     tick();
+    drawHome();
     if (other && open && card === "timer" && !folded) changed();
   }
   let wasShort = false;
   function tick() {
     const done = spent(timer);
     count.textContent = pillCount.textContent = clock(timer.total ? Math.ceil(Math.max(0, timer.total - done) / 1000) * 1000 : done);
+    drawHour();
   }
 
   /* ---------- Wi-Fi and Bluetooth ---------- */
@@ -313,20 +353,75 @@ export function center(changed: () => void, row: (one: Activity) => string) {
   let connected: Record<Radio, string | null> = { wifi: null, bluetooth: null };
   const busy = new Set<Radio>();
   const refused = new Set<Radio>();
+  /** The radio under the pointer, or the one that has just been switched. */
+  let named: Radio | null = null;
+  let naming: ReturnType<typeof setTimeout> | undefined;
+  const hour = make("b", "num");
+  const said = make("small");
+  said.dir = "auto";
+  said.setAttribute("aria-live", "polite");
   const switches = (["wifi", "bluetooth"] as const).map((radio) => {
-    const state = make("small");
-    state.dir = "auto";
-    const flip = button("flip", "<i></i>", t(`radio.${radio}`), () => turn(radio));
-    flip.setAttribute("role", "switch");
-    const node = make("div", "pill radio", sign(ICONS[radio]), make("span", "tx", make("b", "", t(`radio.${radio}`)), state), flip);
-    return { radio, node, state, flip };
+    const flip = button("rb radio", ICONS[radio], t(`radio.${radio}`), () => turn(radio));
+    flip.addEventListener("pointerenter", () => say(radio));
+    flip.addEventListener("pointerleave", () => say(null, naming ? DONE : 0));
+    return { radio, flip };
   });
+  const toTimer = button("rb", ICONS.watch, t("widgets.timer"), () => go("timer", true));
+  /** From the first one: to what goes on. */
+  const toActivity = button("rb is-plain back", ICONS.back, t("launcher.back"), () => go(left, false));
+  const homePill = make("div", "pill home", toActivity, make("span", "tx", hour, said), ...switches.map(({ flip }) => flip), toTimer);
+
+  function say(radio: Radio | null, during = 0) {
+    clearTimeout(naming);
+    naming = undefined;
+    if (radio || !during) {
+      named = radio;
+      drawHour();
+    }
+    if (during) {
+      naming = setTimeout(() => {
+        naming = undefined;
+        named = null;
+        drawHour();
+      }, during);
+    }
+  }
+
+  function told(radio: Radio) {
+    if (busy.has(radio)) return t("notice.wait");
+    if (refused.has(radio)) return t("notice.failed");
+    return radios[radio] ? (connected[radio] ?? t("notice.on")) : t("notice.off");
+  }
+
+  function drawHour() {
+    const at = new Date();
+    const language = document.documentElement.lang || "en";
+    hour.textContent = new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", hour12: !hour24() }).format(at);
+    // The name of what is connected is enough; a state needs to be told of which one.
+    const text = named ? ((!busy.has(named) && !refused.has(named) && radios[named] && connected[named]) || joinColon(t(`radio.${named}`), told(named))) : new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(at);
+    if (said.textContent !== text) said.textContent = text;
+  }
+
+  function drawHome() {
+    const number = going();
+    // What was left, or what goes on now; without anything, there is nowhere to go.
+    if (left === "home" || !offered().includes(left)) left = offered()[1] ?? "home";
+    toActivity.hidden = left === "home";
+    // The way back is the timer itself.
+    toTimer.hidden = !toActivity.hidden && offered().every((one) => one === "home" || one === "timer");
+    for (const one of counts) {
+      one.hidden = number < 2;
+      one.textContent = String(number);
+      one.title = t("capsule.ongoing", String(number));
+    }
+  }
 
   async function turn(radio: Radio) {
     const on = !radios[radio];
     if (busy.has(radio)) return;
     busy.add(radio);
     refused.delete(radio);
+    say(radio);
     drawRadios();
     const done = await invoke<boolean>("launcher_radio", { radio, on }).catch(() => false);
     busy.delete(radio);
@@ -335,19 +430,22 @@ export function center(changed: () => void, row: (one: Activity) => string) {
       connected[radio] = null;
     } else refused.add(radio);
     drawRadios();
+    say(radio, DONE);
     // The network, or the headphones, take a moment to come back.
     for (const wait of on ? [1500, 4000, 8000] : [1500]) setTimeout(readRadios, wait);
   }
 
   function drawRadios() {
-    for (const { radio, node, state, flip } of switches) {
-      const on = radios[radio];
-      node.classList.toggle("is-on", !!on);
-      flip.setAttribute("aria-checked", String(!!on));
+    for (const { radio, flip } of switches) {
+      flip.hidden = radios[radio] === null;
+      flip.classList.toggle("is-on", !!radios[radio]);
+      flip.setAttribute("aria-pressed", String(!!radios[radio]));
       flip.setAttribute("aria-busy", String(busy.has(radio)));
-      state.textContent = busy.has(radio) ? t("notice.wait") : refused.has(radio) ? t("notice.failed") : on ? (connected[radio] ?? t("notice.on")) : t("notice.off");
+      name(flip, joinColon(t(`radio.${radio}`), told(radio)));
+      // The capsule says it itself, under the hour.
+      flip.removeAttribute("title");
     }
-    arrange();
+    drawHour();
   }
 
   async function readRadios() {
@@ -365,24 +463,49 @@ export function center(changed: () => void, row: (one: Activity) => string) {
   /* ---------- One at a time ---------- */
 
   const first = make("div", "going");
-  const going = make("div", "going");
-  const pills: Record<Card, HTMLElement> = { music: songPill, coming: first, timer: timerPill, wifi: switches[0].node, bluetooth: switches[1].node };
-  /** Wi-Fi and Bluetooth have nothing more than their switch. */
-  const cards: Partial<Record<Card, HTMLElement>> = { music: song, coming: going, timer: counting };
-  const node = make("div", "center", ...Object.values(pills), ...Object.values(cards));
+  const coming = make("div", "going");
+  const pills: Record<Card, HTMLElement> = { home: homePill, music: songPill, coming: make("div", "pill", first, counter()), timer: timerPill };
+  /** The first one has nothing more than its pill. */
+  const cards: Partial<Record<Card, HTMLElement>> = { music: song, coming: make("div", "coming-card", make("div", "timer-head", backs(), make("b", "", t("capsule.downloading"))), coming), timer: counting };
+  const node = make("div", "center", ...Object.values(pills), ...Object.values(cards), logo);
   /** The lines of what is coming. */
   let lines: string[] = [];
 
-  /** Those that have something to show. */
-  function offered(): Card[] {
-    const some: Record<Card, boolean> = {
-      music: !!now,
-      coming: lines.length > 0,
-      timer: true,
-      wifi: radios.wifi !== null,
-      bluetooth: radios.bluetooth !== null,
-    };
-    return CARDS.filter((name) => some[name]);
+  const ongoing = (one: Card) => (one === "timer" ? timer.since !== null || timer.kept > 0 : one === "coming" ? lines.length > 0 : one === "music" && !!now?.playing);
+  const going = () => lines.length + Number(ongoing("timer")) + Number(ongoing("music"));
+
+  /** The first one, then those that have something to show. */
+  const offered = () => CARDS.filter((one) => one === "home" || ongoing(one) || (one === "music" && !!now) || (one === "timer" && card === "timer"));
+
+  /** The card that was left for the first one. */
+  let left: Card = "home";
+
+  function home() {
+    if (wanting) stopSinging();
+    left = card;
+    fromHome = false;
+    replace(() => {
+      card = "home";
+      folded = true;
+    }, -1);
+  }
+
+  function unfold(on: boolean) {
+    if (folded === !on || (on && !unfolds())) return;
+    if (!on && wanting) stopSinging();
+    fromHome = false;
+    replace(() => {
+      folded = !on;
+    }, 0);
+  }
+
+  function go(to: Card, unfolded: boolean) {
+    if (to === "home") return;
+    fromHome = unfolded;
+    replace(() => {
+      card = to;
+      folded = !unfolded;
+    }, 1);
   }
 
   const unfolds = () => (card === "coming" ? lines.length > 1 : !!cards[card]);
@@ -390,6 +513,7 @@ export function center(changed: () => void, row: (one: Activity) => string) {
 
   /** Only what is looked at is there. */
   function arrange() {
+    drawHome();
     const all = offered();
     // Until the first answers, the card that was asked for is waited for.
     if (!all.includes(card) && settled) {
@@ -398,14 +522,15 @@ export function center(changed: () => void, row: (one: Activity) => string) {
     }
     if (!unfolds()) folded = true;
     const one = shown();
-    for (const part of node.children as HTMLCollectionOf<HTMLElement>) if (!part.matches(".ghost")) part.hidden = part !== one;
-    const shape = [...all, card, folded, lines.length].join();
+    for (const part of node.children as HTMLCollectionOf<HTMLElement>) if (part !== logo && !part.matches(".ghost")) part.hidden = part !== one;
+    logo.hidden = card === "home";
+    const shape = [...all, card, folded, lines.length, now?.artist, now?.app].join();
     if (shape === drawn) return;
     drawn = shape;
     if (open) changed();
   }
   let drawn = "";
-  /** The music and the radios have been read once. */
+  /** The music has been read once. */
   let settled = false;
 
   /** The one that leaves is a picture of itself: it takes no click. */
@@ -462,7 +587,7 @@ export function center(changed: () => void, row: (one: Activity) => string) {
       if (next.join() !== lines.join()) {
         lines = next;
         first.innerHTML = lines[0] ?? "";
-        going.innerHTML = lines.join("");
+        coming.innerHTML = lines.join("");
         arrange();
       }
       drawTimer();
@@ -476,19 +601,16 @@ export function center(changed: () => void, row: (one: Activity) => string) {
         card = all[(all.indexOf(card) + way + all.length) % all.length];
       }, way);
     },
-    unfold(on: boolean) {
-      if (folded === !on || (on && !unfolds())) return;
-      if (!on && wanting) stopSinging();
-      replace(() => {
-        folded = !on;
-      }, 0);
-    },
-    async open(wanted: Card | null, whole: boolean) {
+    unfold,
+    async open(wanted: Card, whole: boolean) {
       if (open) return;
       open = true;
       settled = false;
       refused.clear();
-      if (wanted) card = wanted;
+      card = wanted;
+      left = "home";
+      fromHome = false;
+      say(null);
       folded = !whole;
       drawn = "";
       drawSong();

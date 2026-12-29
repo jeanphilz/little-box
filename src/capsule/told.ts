@@ -13,6 +13,7 @@ export type News =
 
 export interface Song {
   source: string;
+  app: string;
   title: string;
   artist: string;
   playing: boolean;
@@ -32,10 +33,25 @@ export interface Activity {
   icon: string;
   title: string;
   text: string;
+  /** Under it, smaller. */
+  note?: string;
   /** At the end of the line. */
   end: string;
   /** It stays while it lasts. */
   live?: boolean;
+}
+
+/** What the open capsule can show. */
+export type Card = "home" | "music" | "coming" | "timer";
+
+/** What the capsule was saying opens on its own card; the rest, on the first one. */
+export const cardOf = (id = ""): Card => (id === "music" || id === "timer" ? id : id.startsWith("download-") ? "coming" : "home");
+
+/** Whether it is worth taking the place of the card that is open: not what this
+ * card already shows. */
+export function interrupts({ kind }: News, card: Card) {
+  if (kind === "music") return false;
+  return card !== "home" || !["wifi", "offline", "device", "gone"].includes(kind);
 }
 
 export const safe = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
@@ -129,6 +145,7 @@ export function playing(song: Song): Activity {
     icon: '<span class="cover"></span>',
     title: song.title,
     text: song.artist,
+    note: song.app,
     end: '<span class="eq"><i></i><i></i><i></i><i></i></span>',
     live: true,
   };

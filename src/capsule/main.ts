@@ -1,18 +1,20 @@
 // The capsule: it comes out of focus then sharp in its place, says what happens
-// and leaves the same way. What lasts makes it small. A click opens it, or the
-// pointer held against the edge of the screen, which draws it out.
+// and leaves the same way. What lasts makes it small, with the logo in its corner
+// that leads to the hour, Wi-Fi and Bluetooth. A click opens it, or the pointer
+// held against the edge of the screen, which draws it out.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { setPlatform, translate } from "../i18n";
+import { setPlatform, t, translate } from "../i18n";
 import { paint as melt } from "../launcher/art";
 import { moving } from "../motion";
 import { applyAppearance, type Config } from "../state";
 import { blockReload } from "../webview-guard";
 import { ring as chimes, type TimerState } from "../widgets/extras";
-import { type Card, center } from "./center";
-import { coming, safe, idle, playing, rung, sounding, timing, told, type Activity, type News, type Song, type Sound } from "./told";
+import { center } from "./center";
+import { ICONS } from "./icons";
+import { cardOf, coming, idle, interrupts, playing, rung, safe, sounding, timing, told, type Activity, type Card, type News, type Song, type Sound } from "./told";
 
 interface State {
   config: Config;
@@ -39,7 +41,7 @@ const READ = 4200;
 const GLANCE = 1500;
 const OPEN = 7000;
 /** Open, once the pointer has left it. */
-const LEFT = 1200;
+const LEFT = 900;
 const MARGIN = 14;
 const HEIGHT = 52;
 const WIDTH = 348;
@@ -67,6 +69,9 @@ let now: Activity | null = null;
 let form: "none" | "pull" | "full" | "mini" | "open" = "none";
 /** Opened from the edge of the screen: it does not come out of focus. */
 let drawnOut = false;
+/** The pointer is on it, as the application says: a window that lets the clicks
+ * through is not told that it left. */
+let inside = false;
 /** The pointer has been on the open capsule. */
 let entered = false;
 /** What happened and was not shown yet. */
@@ -86,7 +91,7 @@ function lasting(): Activity[] {
   const { timer, downloads, music } = state;
   const all = downloads.map(({ name, size }, at) => coming(name, size, at));
   if (timer) all.unshift(timing(timer));
-  if (music && (music.playing || now?.id === "music")) all.push(playing(music));
+  if (music?.playing) all.push(playing(music));
   return all;
 }
 /** What keeps the capsule on the screen: the music alone does it only if it always stays. */
@@ -184,15 +189,15 @@ function pull(kind: Pull) {
     waiting.length = 0;
     clearTimeout(leaving);
     if (form === "open") return;
-    drawnOut = form === "none" || form === "pull";
-    if (drawnOut) {
+    if (form === "none" || form === "pull") {
+      drawnOut = true;
       // It comes off the edge, which goes back to its place.
       [wide.x, high.x, free.x] = settings().corner === "top-center" ? [84, 38, 0] : [38, 58, 0];
       if (!calm()) bulge.x = STRETCH;
       shown.x = 1;
     }
+    // What goes on, else the hour with its switches.
     now ??= lasting()[0] ?? idle(state.hour24);
-    free.to = 1;
     return show("open");
   }
   if (kind === "back") {
@@ -267,17 +272,19 @@ function tell() {
         tall,
       ]
     : null;
-  const next = JSON.stringify(rect);
+  // Opened by hand, it is above the windows whatever its place.
+  const lifted = !!rect && (form === "open" || form === "pull" || !!reopened);
+  const next = JSON.stringify([rect, lifted]);
   if (next === sent) return Promise.resolve();
   sent = next;
-  return invoke("capsule_shown", { rect });
+  return invoke("capsule_shown", { rect, lifted });
 }
 
 /* ---------- What it says ---------- */
 
 const others = () => lasting().filter(({ id }) => id !== now?.id).length;
 const icon = (one: Activity) => `<span class="ic" style="color:${one.tint}">${one.icon}</span>`;
-const words = (one: Activity) => `<span class="tx"><b dir="auto">${safe(one.title)}</b>${one.text ? `<small dir="auto">${safe(one.text)}</small>` : ""}</span>`;
+const words = (one: Activity) => `<span class="tx"><b dir="auto">${safe(one.title)}</b>${one.text ? `<small dir="auto">${safe(one.text)}</small>` : ""}${one.note ? `<small class="note" dir="auto">${safe(one.note)}</small>` : ""}</span>`;
 
 function fill(html: string | HTMLElement) {
   for (const old of cap.querySelectorAll(".view:not(.out)")) {
@@ -321,13 +328,7 @@ const tallest = () => Math.min(panel.height + PADDING, innerHeight - 2 * MARGIN)
 /** What the open capsule lists: what goes on, and what it was saying. */
 const listed = () => [...(now && now.id !== "idle" && !now.live ? [now] : []), ...lasting()];
 
-const TINTS: Record<Card, string> = { music: "#cfd6e4", timer: "#ffb067", wifi: "#5aa8ff", bluetooth: "#8a92ff", coming: "#5ee6c5" };
-
-/** What the capsule was saying opens on its own card; otherwise, what goes on. */
-function about(): Card | null {
-  const kind = (id = "") => (id === "music" ? "music" : id === "timer" ? "timer" : id.startsWith("download-") ? "coming" : id === "wifi" ? "wifi" : id === "device" ? "bluetooth" : null);
-  return kind(now?.id) ?? (state.music?.playing ? "music" : (kind(lasting()[0]?.id) ?? (state.music ? "music" : null)));
-}
+const TINTS: Record<Card, string> = { home: "#8fa3c8", music: "#cfd6e4", timer: "#ffb067", coming: "#5ee6c5" };
 
 /** How many capsules are seen behind the first. */
 function stack() {
@@ -347,27 +348,39 @@ function dress() {
   root.style.setProperty("--tint", (song && tint) || (card ? TINTS[card] : (now?.tint ?? TINTS.music)));
 }
 
+/** What is read, or used, waits for the pointer to leave. */
+function pointer(on: boolean) {
+  inside = on;
+  if (form !== "open") return;
+  entered ||= on;
+  later();
+}
+
 function show(next: "full" | "mini" | "open") {
   if (!now) return;
   if (form === "open" && next !== "open") panel.close();
-  if (next === "open" && form !== "open") entered = false;
+  if (next === "open" && form !== "open") entered = inside;
   form = next;
   free.to = 1;
   dress();
   if (next === "open") {
     panel.update(listed(), state.clock);
     if (!panel.node.isConnected || panel.node.closest(".out")) fill(panel.node);
-    panel.open(reopened ?? about(), whole);
+    panel.open(reopened ?? cardOf(now.id), whole);
     reopened = null;
     whole = false;
     dress();
     wide.to = WIDTH;
     high.to = tallest();
   } else {
-    const plus = others() ? `<span class="more">+${others()}</span>` : "";
-    const view = fill(next === "mini" ? `${icon(now)}${now.id === "music" ? words(now) : ""}${now.end}${plus}` : `${icon(now)}${words(now)}${now.end}${plus}`);
+    // How many things go on, or how many besides the news.
+    const plus = others() ? `<span class="more">${now.live ? others() + 1 : `+${others()}`}</span>` : "";
+    // The logo, in the corner of what goes on.
+    const logo = now.live && now.id !== "idle" ? `<button type="button" class="logo" aria-label="${t("capsule.home")}" title="${t("capsule.home")}">${ICONS.logo}</button>` : "";
+    const view = fill((next === "mini" ? `${icon(now)}${now.id === "music" ? words(now) : ""}${now.end}${plus}` : `${icon(now)}${words(now)}${now.end}${plus}`) + logo);
     wide.to = measure(view);
-    high.to = HEIGHT;
+    // The song has three lines: its title, who sings it, what plays it.
+    high.to = next === "full" && now.note ? 68 : HEIGHT;
   }
   stack();
   // From nothing, it comes in its size.
@@ -381,16 +394,14 @@ function show(next: "full" | "mini" | "open") {
   later();
 }
 
-const hovered = () => [cap, ...under].some((node) => node.matches(":hover"));
-
 /** What does not last leaves; what lasts becomes small. */
 function later() {
   clearTimeout(leaving);
-  if (form === "mini" || form === "none" || form === "pull") return;
+  if (form !== "full" && form !== "open") return;
   leaving = setTimeout(
     () => {
       // Being read.
-      if (hovered()) {
+      if (inside) {
         entered = true;
         return later();
       }
@@ -401,15 +412,17 @@ function later() {
 }
 
 function next() {
-  if (reopened) {
-    now = lasting()[0] ?? idle(state.hour24);
-    return show("open");
-  }
   const one = waiting.shift();
   if (one) {
     now = one;
     return show("full");
   }
+  // What was open comes back, if it is still wanted.
+  if (reopened && inside) {
+    now = lasting()[0] ?? idle(state.hour24);
+    return show("open");
+  }
+  reopened = null;
   const [first] = staying();
   if (!first) return leave();
   const same = form === "mini" && now?.id === first.id;
@@ -445,6 +458,13 @@ let reopened: Card | null = null;
 /** It opens on the whole card, and not on its pill. */
 let whole = false;
 
+/** What is open gives its place for a moment. */
+function interrupt() {
+  if (form !== "open") return;
+  reopened = panel.card;
+  whole = !panel.folded;
+}
+
 /** The volume follows the keys: the same line is brought up to date. */
 function volume(sound: Sound) {
   if (state.full) return;
@@ -459,10 +479,8 @@ function volume(sound: Sound) {
   }
   if (form === "pull") return;
   // What it interrupts comes back afterwards.
-  if (form === "open") {
-    reopened = panel.card;
-    whole = !panel.folded;
-  } else if (now && !now.live && form === "full") waiting.unshift(now);
+  if (form === "open") interrupt();
+  else if (now && !now.live && form === "full") waiting.unshift(now);
   now = one;
   show("full");
 }
@@ -550,7 +568,7 @@ async function load() {
   translate(state.language);
   if (spoken !== state.language && form !== "open") {
     spoken = state.language;
-    panel = center(resize, row);
+    panel = center(resize, row, () => state.hour24);
   }
   applyAppearance(state.config);
   root.classList.toggle("is-calm", calm() || state.still);
@@ -559,7 +577,9 @@ async function load() {
     leave();
   } else {
     if (state.music) picture();
+    const card = form === "open" ? panel.card : null;
     for (const news of state.news) {
+      if (card && !interrupts(news, card)) continue;
       const one = news.kind === "music" ? state.music && playing(state.music) : told(news);
       if (one) announce(one);
       if (chime && settings().sound && news.kind === "charging") {
@@ -567,7 +587,8 @@ async function load() {
         chime.play().catch(console.error);
       }
     }
-    if (state.timer && !before?.timer) announce(timing(state.timer));
+    // Started from the open capsule, it is already seen.
+    if (state.timer && !before?.timer && !card) announce(timing(state.timer));
     if (state.sound) volume(state.sound);
     if (state.pull) {
       pull(state.pull);
@@ -575,22 +596,22 @@ async function load() {
     const moved = before && before.config.widgets.capsule.corner !== settings().corner;
     if (form === "pull") {
       // It opens first.
-    } else if (waiting.length && form !== "open" && now?.id !== "volume") next();
-    else if (moved && shown.to) {
+    } else if (waiting.length && now?.id !== "volume") {
+      interrupt();
+      next();
+    } else if (moved && shown.to && form !== "none") {
       sent = "";
-      show(form === "none" ? "full" : form);
+      show(form);
     } else if (form === "open") {
-      // What happens is written in it, without closing it.
-      now = waiting.pop() ?? now;
-      waiting.length = 0;
       dress();
       panel.update(listed(), state.clock);
       resize();
-    } else if (form === "mini" || form === "none" || !shown.to) next();
+    } else if (form !== "full" || !shown.to) next();
     else refresh();
   }
   // Nothing to say after all: the window is let go.
   if (!shown.to && form === "none") tell();
+  root.dataset.corner = settings().corner;
   beat();
   reading = false;
   if (again) {
@@ -637,17 +658,18 @@ root.addEventListener("pointermove", (event) => {
 addEventListener("pointerup", () => {
   from = null;
 });
-root.addEventListener("pointerleave", () => {
-  if (form !== "open") return;
-  entered = true;
-  later();
-});
+if (!navigator.userAgent.includes("Windows")) {
+  // There, only the capsule takes the pointer.
+  root.addEventListener("pointerenter", () => pointer(true));
+  root.addEventListener("pointerleave", () => pointer(false));
+}
 root.addEventListener("click", (event) => {
   if (!now || !shown.to || dragged) return;
   const target = event.target as Element;
   if (form !== "open") {
-    // What it was saying is what is wanted.
-    whole = true;
+    // What it was saying is what is wanted, unless the logo is.
+    if (target.closest(".logo")) reopened = "home";
+    else whole = true;
     return pull("open");
   }
   if (target.closest(".under")) return panel.turn(1);
@@ -662,6 +684,7 @@ async function start() {
   await listen("capsule-changed", load);
   await listen("timer-changed", load);
   await listen<Pull>("capsule-pull", ({ payload }) => state && !state.full && pull(payload));
+  await listen<boolean>("capsule-pointer", ({ payload }) => state && pointer(payload));
   await listen<Sound>("capsule-volume", ({ payload }) => state && volume(payload));
   await listen("timer-done", () => {
     // The widget of the timer rings itself.
@@ -669,6 +692,7 @@ async function start() {
     if (!tile) chimes();
     if (settings().without.includes("timer")) return;
     announce(rung());
+    interrupt();
     next();
   });
   await load();

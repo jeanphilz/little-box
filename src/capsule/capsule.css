@@ -33,6 +33,46 @@ html {
   visibility: hidden;
 }
 
+/* The logo, small and almost clear, against the corner of what goes on. */
+.logo {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 22px;
+  padding: 0 4px 2px 0;
+  color: #ffffff;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  opacity: 0.45;
+  transition:
+    opacity 160ms ease-out,
+    scale 160ms ease-out;
+}
+
+.view:has(> .logo) {
+  padding-right: 24px;
+}
+
+/* Beyond the margin of the open capsule. */
+.center .logo {
+  right: -10px;
+  bottom: -10px;
+}
+
+.logo:is(:hover, :focus-visible) {
+  opacity: 1;
+  scale: 1.2;
+}
+
+.logo svg {
+  width: 11px;
+  height: 11px;
+}
+
 #edge {
   position: absolute;
   inset: 0;
@@ -185,6 +225,10 @@ html {
   font-size: 12.5px;
 }
 
+.tx small.note {
+  font-size: 11.5px;
+}
+
 .num {
   font-size: 16px;
   font-weight: 600;
@@ -200,6 +244,7 @@ html {
 
 .center {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -320,6 +365,32 @@ html {
   gap: 12px;
   align-items: center;
   padding: 4px 4px 0;
+}
+
+/* What plays the song, under who sings it. */
+.player {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  overflow: hidden;
+  color: #a9b1c2;
+  font-size: 11.5px;
+}
+
+.has-decor .player {
+  color: rgb(255 255 255 / 88%);
+}
+
+.player i {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  background: center / contain no-repeat;
+}
+
+.player span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .song-head .cover {
@@ -510,6 +581,10 @@ html {
   margin-top: 8px;
 }
 
+.coming-card .going {
+  margin-top: 8px;
+}
+
 .modes {
   display: flex;
   flex: 1;
@@ -579,24 +654,31 @@ html {
 
 .pill {
   display: flex;
-  gap: 11px;
+  gap: 8px;
   align-items: center;
-  height: 44px;
+  height: 50px;
   padding: 0 2px;
 }
 
 .pill .cover {
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
 }
 
-.pill .ic {
-  width: 44px;
-  height: 44px;
-  background: rgb(255 255 255 / 13%);
-  border-radius: 50%;
+.pill .going {
+  flex: 1;
+  min-width: 0;
+}
+
+.pill .row {
+  height: 48px;
+}
+
+.center .rb.back {
+  width: 28px;
+  height: 40px;
 }
 
 .pill .rb {
@@ -630,40 +712,35 @@ html {
   line-height: 1.2;
 }
 
-.radio.is-on .ic {
+/* The first one: the hour, then what is switched. */
+.home .num:first-child {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.home .rb {
+  transition:
+    background 180ms ease-out,
+    color 180ms ease-out,
+    scale 180ms var(--spring);
+}
+
+.home .rb:active {
+  scale: 0.9;
+}
+
+.center .home .rb.is-on {
   color: #0d0f15;
   background: #ffffff;
 }
 
-.center .flip {
-  flex: none;
-  width: 52px;
-  height: 30px;
-  padding: 3px;
-  background: rgb(255 255 255 / 22%);
-  border-radius: 15px;
-  transition: background 200ms ease-out;
-}
-
-.flip i {
-  display: block;
-  width: 24px;
-  height: 24px;
-  background: #ffffff;
-  border-radius: 50%;
-  transition: translate 260ms var(--spring);
-}
-
-.flip[aria-checked="true"] {
+.center .home .radio.is-on {
+  color: #ffffff;
   background: #2f8bff;
 }
 
-.flip[aria-checked="true"] i {
-  translate: 22px;
-}
-
-.flip[aria-busy="true"] {
-  opacity: 0.6;
+.home .rb[aria-busy="true"] {
+  animation: low 520ms ease-in-out infinite alternate;
 }
 
 /* The one that leaves, over the one that comes. */

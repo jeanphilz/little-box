@@ -531,6 +531,11 @@
   min-width: 52px;
 }
 
+/* On the right, where its arrow back takes its place. */
+.quick-power {
+  margin-inline-start: auto;
+}
+
 .quick.is-new > * {
   animation: lb-appear 200ms ease-out;
 }
@@ -572,25 +577,6 @@
   font-weight: 500;
   background: var(--lb-bg-surface);
   border-radius: 18px;
-}
-
-.quick-item .color-icon {
-  transition: filter 200ms ease-out, opacity 200ms ease-out;
-}
-
-/* Switched off: the icon loses its colours. */
-.quick-item[aria-pressed="false"] {
-  color: var(--lb-ink-secondary);
-}
-
-:is(.quick-item, .quick-item button)[aria-pressed="false"] .color-icon {
-  opacity: 0.55;
-  filter: grayscale(1);
-}
-
-.quick-item[aria-busy="true"],
-.quick-link[aria-busy="true"] {
-  opacity: 0.6;
 }
 
 :is(#home, .was-home) .quick-battery {

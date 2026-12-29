@@ -30,6 +30,8 @@ const ROOM: (f64, f64) = (388.0, 600.0);
 /// Between two looks at what changes at once, then at the rest.
 const LOOK: Duration = Duration::from_secs(1);
 const SLOWLY: u32 = 4;
+/// The charger is looked at more often: it is answered at once.
+const GLANCES: u32 = 5;
 /// Later than this, the computer was asleep.
 const LATE: Duration = Duration::from_secs(10);
 /// With nothing left to show, the window gives its memory back.
@@ -89,6 +91,7 @@ struct Download {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 struct Song {
     source: String,
+    app: String,
     title: String,
     artist: String,
     playing: bool,
@@ -348,6 +351,7 @@ fn follow_pointer(window: WebviewWindow) {
             return;
         };
         let mut last = (0, 0);
+        let mut inside = false;
         let mut moved = Instant::now();
         while app.get_webview_window(WINDOW).is_some() {
             let (x, y, ..) = desktop::cursor_area();
@@ -368,6 +372,12 @@ fn follow_pointer(window: WebviewWindow) {
                 lb_core::widgets::away(&[rect], at[0], at[1])
             });
             desktop::let_clicks_through(handle, away > 0.0);
+            // The page is not told that the pointer left a window that lets it through.
+            // With a button held down, something is being moved over it.
+            if inside != (away <= 0.0) && (inside || !desktop::buttons_down()) {
+                inside = !inside;
+                let _ = app.emit_to(WINDOW, "capsule-pointer", inside);
+            }
             let wait = if away.is_finite() {
                 lb_core::widgets::pointer_wait(away, moved.elapsed().as_millis() as u64)
             } else {
@@ -396,6 +406,8 @@ fn watch(app: &AppHandle) {
     let mut turn = 0u32;
     let mut before = SystemTime::now();
     let mut timer = None;
+    // The last song told.
+    let mut heard: Option<(String, String)> = None;
     while WANTED.load(Ordering::Acquire) {
         let now = SystemTime::now();
         if now
@@ -457,6 +469,7 @@ fn watch(app: &AppHandle) {
             let song = if config.tells("music") {
                 playing::now().map(|now| Song {
                     source: now.source,
+                    app: now.app,
                     title: now.title,
                     artist: now.artist,
                     playing: now.playing,
@@ -466,13 +479,16 @@ fn watch(app: &AppHandle) {
             };
             let mut held = lock(&HELD);
             if held.music != song {
-                let other = match (&held.music, &song) {
-                    (Some(was), Some(is)) => was.title != is.title || (is.playing && !was.playing),
-                    (None, Some(is)) => is.playing,
-                    _ => false,
-                };
-                if other && turn > 1 {
-                    news.push(News::Music);
+                // A player that stops for a moment, or does not answer once, has
+                // nothing new to tell: another audio output is enough for that.
+                if let Some(song) = song.as_ref().filter(|song| song.playing) {
+                    let name = (song.title.clone(), song.artist.clone());
+                    if heard.as_ref() != Some(&name) {
+                        if turn > 1 {
+                            news.push(News::Music);
+                        }
+                        heard = Some(name);
+                    }
                 }
                 held.music = song;
                 new = true;
@@ -502,7 +518,14 @@ fn watch(app: &AppHandle) {
             lock(&HELD).resting = None;
         }
         turn = turn.wrapping_add(1);
-        std::thread::sleep(LOOK);
+        let plugged = || desktop::computer_battery().map(|battery| battery.charging);
+        let known = plugged();
+        for _ in 0..GLANCES {
+            std::thread::sleep(LOOK / GLANCES);
+            if plugged() != known {
+                break;
+            }
+        }
     }
     WATCHING.store(false, Ordering::Release);
     // Wanted again in the meantime.
@@ -629,9 +652,10 @@ pub async fn capsule_state(app: AppHandle) -> CapsuleState {
     }
 }
 
-/// Where the capsule is on its page; nothing once it has left.
+/// Where the capsule is on its page; nothing once it has left. `lifted`: opened by
+/// hand, it is above the windows even if its place is under them.
 #[tauri::command]
-pub fn capsule_shown(window: WebviewWindow, rect: Option<Area>) {
+pub fn capsule_shown(window: WebviewWindow, rect: Option<Area>, lifted: bool) {
     if window.label() != WINDOW {
         return;
     }
@@ -642,12 +666,10 @@ pub fn capsule_shown(window: WebviewWindow, rect: Option<Area>) {
     let seen = window.is_visible().unwrap_or(false);
     if rect.is_some() && !seen {
         let _ = window.show();
-    } else if rect.is_none() {
-        if seen {
-            let _ = window.hide();
-        }
-        if LIFTED.swap(false, Ordering::AcqRel) {
-            place(window.app_handle(), &window);
-        }
+    } else if rect.is_none() && seen {
+        let _ = window.hide();
+    }
+    if LIFTED.swap(lifted, Ordering::AcqRel) != lifted {
+        place(window.app_handle(), &window);
     }
 }

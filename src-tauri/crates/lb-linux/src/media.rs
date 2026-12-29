@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use lb_core::media::{Command, Playing, Repeat};
+use lb_core::media::{Command, Playing, Repeat, is_sound};
 use zbus::blocking::Connection;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
@@ -103,16 +103,21 @@ pub fn now_playing(last: Option<&str>) -> Option<Playing> {
             continue;
         };
         let status: String = take(&mut player, "PlaybackStatus").unwrap_or_default();
-        match status.as_str() {
-            "Playing" => return Some(describe(source, player, true)),
-            "Paused" if paused.is_none() || last == Some(source.as_str()) => {
-                paused = Some((source, player))
-            }
-            _ => {}
+        let wanted = paused.is_none() || last == Some(source.as_str());
+        let playing = status == "Playing";
+        if !playing && (status != "Paused" || !wanted) {
+            continue;
         }
+        let found = describe(source, player, playing);
+        if is_sound(found.duration) {
+            continue;
+        }
+        if playing {
+            return Some(found);
+        }
+        paused = Some(found);
     }
-    let (source, player) = paused?;
-    Some(describe(source, player, false))
+    paused
 }
 
 fn describe(source: String, mut player: Properties, playing: bool) -> Playing {
