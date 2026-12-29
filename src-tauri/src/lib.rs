@@ -1,6 +1,7 @@
 //! Application: notification icon, settings and startup of the features.
 //! No window at rest, hence no WebView2 process.
 
+mod activation;
 mod capsule;
 mod config_store;
 mod desktop;
@@ -11,9 +12,11 @@ mod habits;
 mod i18n;
 mod index;
 mod memory;
+mod moving;
 mod picker;
 mod pins;
-mod player;
+mod playing;
+mod saver;
 mod settings;
 mod status;
 mod tiles;
@@ -250,10 +253,6 @@ pub fn run() {
             tools::launcher_radio,
             tools::launcher_radios,
             tools::launcher_connected,
-            tools::launcher_links_access,
-            tools::launcher_links,
-            tools::launcher_radio_link,
-            tools::launcher_link_settings,
             tools::launcher_sound,
             tools::launcher_paste,
             tools::launcher_snippet,
@@ -281,14 +280,17 @@ pub fn run() {
             usage::usage_today,
             capsule::capsule_state,
             capsule::capsule_shown,
-            player::player_state,
-            player::player_ready,
-            player::player_drag,
-            player::player_close,
+            saver::saver_open,
+            saver::saver_state,
+            saver::saver_ready,
+            saver::saver_close,
+            saver::saver_picture,
             tools::snippet_trying,
             tools::clear_history,
             picker::color_pick,
             picker::color_copy,
+            picker::color_state,
+            picker::color_window,
             picker::color_forget,
             disk::disk_drives,
             disk::disk_pick,
@@ -303,6 +305,10 @@ pub fn run() {
             memory::memory_resume_all,
             memory::memory_profile,
             memory::memory_restart_services,
+            activation::activation_view,
+            activation::activation_send,
+            activation::activation_check,
+            activation::activation_forget,
             status::status_view,
             status::modules_view,
             status::news_seen,
@@ -313,6 +319,8 @@ pub fn run() {
             status::install_update,
             status::open_download,
             status::check_update,
+            moving::store_move,
+            moving::store_move_cancel,
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();
@@ -358,6 +366,9 @@ pub fn run() {
             gate::init(status.blocks(), status.hidden());
             let updated = status.reopens();
             app.manage(status);
+            app.manage(activation::ActivationState::load(
+                folder.join("activation.json"),
+            ));
             let state = settings::AppState::load(path);
             let open_window = state.config().general.open_window_on_start;
             app.manage(state);

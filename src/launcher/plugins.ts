@@ -370,8 +370,7 @@ const ANSWERS: Partial<Record<PluginId, Answer>> = {
     return [...switches, ...sound];
   },
 
-  media(query, { config }) {
-    if (!config.launcher.media) return [];
+  media(query) {
     const detail = t("plugin.media");
     return MUSIC.flatMap(({ id, words }) => {
       const title = t(`music.${id}` as Key);

@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
+import { clock } from "../playing";
 import { slide, spring, step } from "../motion";
 import { BRIGHTEST, luminance, soften, tone } from "./art";
 import { lineAt } from "./lyrics";
-import { clock } from "./media";
 
 const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 

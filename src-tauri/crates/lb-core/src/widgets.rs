@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::capsule::{CapsuleConfig, PlayerConfig};
+use crate::capsule::CapsuleConfig;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -133,7 +133,6 @@ pub struct WidgetsConfig {
     /// Time zones of the world clock ("Europe/Paris"); a few big cities without any.
     pub zones: Vec<String>,
     pub capsule: CapsuleConfig,
-    pub player: PlayerConfig,
 }
 
 /// Longest name of a screen kept in the settings.

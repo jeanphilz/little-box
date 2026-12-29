@@ -15,6 +15,7 @@ import { battery } from "../capsule/icons";
 import type { Chosen, Face } from "../widgets/face";
 import { isHidden } from "./arrange";
 import { createFace } from "../widgets/tiles";
+import { storeMove } from "./moving";
 import { drawBeams, drawPrice, goldWindow } from "./premium";
 
 type Place = NonNullable<Config["widgets"]["place"]>;
@@ -25,6 +26,8 @@ interface Offer {
   premium: Kind[];
   owned: boolean;
   price: string | null;
+  /** This copy can sell: it comes from the Microsoft Store. */
+  store: boolean;
 }
 
 /** As `Screen` in src-tauri/src/widgets.rs, in pixels of the desktop. */
@@ -47,13 +50,13 @@ interface Screens {
 }
 
 /** Until it is known, nothing is refused. */
-let offer: Offer = { premium: [], capsule: false, owned: false, price: null };
+let offer: Offer = { premium: [], capsule: false, owned: false, price: null, store: true };
 const locked = (kind: Kind) => !offer.owned && offer.premium.includes(kind);
 /** At least one can be used. */
 export const widgetsAllowed = () => !KINDS.every(locked);
 const isCapsuleLocked = () => !offer.owned && offer.capsule;
-/** Asks for the purchase: the small player goes with the music. */
-export const isPaid = (name: string) => (name === "capsule" ? isCapsuleLocked() : name === "player" && locked("music"));
+/** Asks for the purchase. */
+export const isPaid = (name: string) => name === "capsule" && isCapsuleLocked();
 
 /** The page of one widget, or of the capsule. */
 type Page = Kind | "capsule";
@@ -75,6 +78,7 @@ export function initWidgets() {
   const thanks = element("widgets-owned");
   const refusals = [element("widgets-shop-status"), element("gold-status")];
   const reward = goldWindow(purchase);
+  const move = storeMove();
   let lit = false;
   let buying = false;
   const nothing = element("widgets-nothing");
@@ -190,7 +194,7 @@ export function initWidgets() {
 
   function pillPicture() {
     const box = document.createElement("div");
-    box.className = "pill-picture";
+    box.className = state.platform?.os === "linux" ? "pill-picture is-plain" : "pill-picture";
     box.innerHTML = `<div>${battery(64)}<b>64 %</b></div>`;
     return box;
   }
@@ -202,8 +206,8 @@ export function initWidgets() {
   const look = element("widget-look");
   const switched = element<HTMLInputElement>("widget-shown");
   const sizes = element("widget-sizes");
-  const player = element<HTMLInputElement>("widgets-player");
   const chime = element<HTMLInputElement>("capsule-sound");
+  const rest = element<HTMLInputElement>("capsule-saver");
   let page: Page | null = null;
   /** Of the tile drawn on its page. */
   let large: { kind: Kind; size: Size; face: Face } | null = null;
@@ -234,13 +238,8 @@ export function initWidgets() {
       put(page, wanted);
     }
   });
-  player.addEventListener("change", async () => {
-    if (player.checked && locked("music")) {
-      await showOffer("music");
-      if (locked("music")) return draw();
-    }
-    widgets().player.enabled = player.checked;
-    if (player.checked) widgets().enabled = true;
+  rest.addEventListener("change", () => {
+    widgets().capsule.saver = rest.checked;
     save();
   });
   chime.addEventListener("change", () => {
@@ -288,11 +287,10 @@ export function initWidgets() {
     element("widget-name").textContent = t(isCapsule ? "capsule.title" : `widgets.${page as Kind}`);
     element("widget-about").textContent = t(isCapsule ? "capsule.about" : page === "usage" ? "widgets.usageHint" : "widgets.moveHint");
     switched.checked = widgets().enabled && (isCapsule ? widgets().capsule.enabled && !isCapsuleLocked() : has(page as Kind) && !locked(page as Kind));
-    for (const [kind, panel] of [["notes", "note"], ["photos", "photos"], ["world", "zones"], ["weather", "weather"], ["music", "player"], ["capsule", "capsule"], ["capsule", "tells"]]) {
-      element(`widgets-${panel}-panel`).hidden = page !== kind;
+    for (const [kind, panel] of [["notes", "note"], ["photos", "photos"], ["world", "zones"], ["weather", "weather"], ["music", "music"], ["capsule", "capsule"], ["capsule", "tells"]]) {
+      // The lyrics are all there is to choose for the music, and Linux has none.
+      element(`widgets-${panel}-panel`).hidden = page !== kind || (kind === "music" && state.platform?.os === "linux");
     }
-    if (isHidden("player")) element("widgets-player-panel").hidden = true;
-    player.checked = widgets().player.enabled && !locked("music");
     if (page === "capsule") {
       element("widget-size-panel").hidden = true;
       large = null;
@@ -320,7 +318,7 @@ export function initWidgets() {
       save();
       drawPage();
     };
-    const corners = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+    const corners = ["top-left", "top-center", "top-right", "bottom-left", "bottom-right"] as const;
     options(element("capsule-corners"), corners.map((corner) => [corner, ""]), capsule.corner, change("corner"));
     corners.forEach((corner, at) => {
       const button = element("capsule-corners").children[at] as HTMLElement;
@@ -331,12 +329,15 @@ export function initWidgets() {
     options(element("capsule-level"), [[true, t("capsule.front")], [false, t("capsule.behind")]], capsule.front, change("front"));
     options(element("capsule-when"), [[false, t("capsule.events")], [true, t("capsule.always")]], capsule.stays, change("stays"));
     chime.checked = capsule.sound;
-    const told = ["charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
+    rest.checked = capsule.saver;
+    const told = ["volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
     const holder = element("capsule-tells");
     if (!holder.childElementCount) {
       for (const name of told) {
         const label = document.createElement("label");
         label.className = "check";
+        // Only Windows tells it.
+        label.hidden = name === "light" && state.platform?.os === "linux";
         const box = document.createElement("input");
         box.type = "checkbox";
         box.addEventListener("change", () => {
@@ -421,7 +422,7 @@ export function initWidgets() {
 
   function draw() {
     drawScreens();
-    nothing.hidden = !widgets().enabled || !widgetsAllowed() || widgets().capsule.enabled || widgets().player.enabled || widgets().tiles.some(({ kind }) => !locked(kind));
+    nothing.hidden = !widgets().enabled || !widgetsAllowed() || widgets().capsule.enabled || widgets().tiles.some(({ kind }) => !locked(kind));
     enabled.checked = widgets().enabled && widgetsAllowed();
     enabled.disabled = !widgetsAllowed();
     for (const { kind, choice, premium, name, mark, toggle } of choices) {
@@ -577,6 +578,11 @@ export function initWidgets() {
 
   /** Whether the widgets can be used now. */
   async function purchase() {
+    if (!offer.store) {
+      move();
+      // The golden window gives its place.
+      return true;
+    }
     if (buying) return false;
     buying = true;
     for (const refused of refusals) refused.hidden = true;

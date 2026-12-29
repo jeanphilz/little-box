@@ -68,6 +68,9 @@ jobs:
           # The ready-made version sells what the administration of the service
           # says, nothing by default (src/widgets.rs).
           LITTLE_BOX_SELLS_PREMIUM: "1"
+          # Public key that checks the activation keys, shown in the administration.
+          # Empty: no page for the keys.
+          LITTLE_BOX_ACTIVATION_KEY: ${{ vars.ACTIVATION_PUBLIC_KEY }}
         run: |
           $key = $env:TAURI_SIGNING_PRIVATE_KEY
           if ($key -match 'untrusted comment') {

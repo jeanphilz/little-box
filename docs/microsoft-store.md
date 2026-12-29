@@ -42,17 +42,14 @@ themselves.
 
 - **Why `radios`**:
 
-  > The launcher shows a Wi-Fi and a Bluetooth button. A click turns the radio on or off.
-
-- **Why `wiFiControl`**:
-
-  > The launcher lists the Wi-Fi networks nearby, so that the user can pick one and
-  > connect to it. The list stays on the device.
+  > The capsule shows a Wi-Fi and a Bluetooth button. A click turns the radio on or off.
 
 - **What goes to the Internet** (and must be in the privacy policy): the check for a new
   version; usage counts, if accepted; the title and the artist of the song to
   `lrclib.net`, once lyrics are turned on; the chosen city to
-  `nominatim.openstreetmap.org` and its position to `api.met.no`, for the weather.
+  `nominatim.openstreetmap.org` and its position to `api.met.no`, for the weather; an
+  activation key, once sent, with the version, the system and a random number of this
+  installation to `little-box.site`.
 
 - **Notes for certification**:
 
@@ -82,19 +79,20 @@ Description:
 > pause behind a full screen.
 >
 > Press Alt+Space and type: applications, files, calculations and web searches answer at
-> once. Wi-Fi, Bluetooth, the volume and what is playing are there too. Hold a letter to
-> get its accents. Write a short abbreviation and a whole text takes its place. Find
+> once. Hold the pointer against the edge of the screen: the capsule brings your music, a
+> timer, Wi-Fi and Bluetooth. Hold a letter to get its accents. Write a short abbreviation and a whole text takes its place. Find
 > anything you copied earlier. See what fills your disk and what uses your memory.
 >
 > You choose what runs: every tool can be switched off. Your texts, your files and what
 > you type stay on your computer. Little Box is open source, in English, French, Spanish,
 > Portuguese and Arabic.
 
-What's new in this version (1.2.0, for those who come from 1.1.1):
+What's new in this version (1.2.1, for those who come from 1.1.1):
 
 > - Capsule: a small shape that tells you what just happened: charger, headphones, download, timer
+> - Hold the pointer against the edge of the screen to open it: music, lyrics, timer, Wi-Fi, Bluetooth
+> - A screen saver with the time and your music
 > - New widgets: timer, note, photos, system, world clock and screen time
-> - A small music player above your windows
 > - Color picker: copy any color you see on the screen
 > - Clipboard: search in your history
 > - Widgets come back to their place after sleep
@@ -104,7 +102,7 @@ Features:
 - Widgets: clocks, date, calendar, weather, batteries and music
 - Lyrics that follow the song
 - Launcher for applications, files, calculations and the web
-- Wi-Fi, Bluetooth and volume from the launcher
+- Music, timer, Wi-Fi and Bluetooth from the capsule
 - Accents by holding a letter, in many languages
 - Text expander with your own abbreviations
 - Clipboard history with pinned items
@@ -129,8 +127,8 @@ Description :
 > cachent jamais vos icônes et se mettent en pause derrière le plein écran.
 >
 > Appuyez sur Alt+Espace et tapez : applications, fichiers, calculs et recherches web
-> répondent aussitôt. Le Wi-Fi, le Bluetooth, le volume et la musique en cours y sont
-> aussi. Maintenez une lettre pour obtenir ses accents. Écrivez une abréviation, et un
+> répondent aussitôt. Gardez la souris contre le bord de l'écran : la capsule apporte votre
+> musique, un minuteur, le Wi-Fi et le Bluetooth. Maintenez une lettre pour obtenir ses accents. Écrivez une abréviation, et un
 > texte entier prend sa place. Retrouvez ce que vous avez copié plus tôt. Voyez ce qui
 > remplit votre disque et ce qui occupe votre mémoire.
 >
@@ -138,11 +136,12 @@ Description :
 > fichiers et ce que vous tapez restent sur votre ordinateur. Little Box est un logiciel libre, en
 > français, anglais, espagnol, portugais et arabe.
 
-Nouveautés de cette version (1.2.0, pour ceux qui viennent de la 1.1.1) :
+Nouveautés de cette version (1.2.1, pour ceux qui viennent de la 1.1.1) :
 
 > - La capsule : une petite forme qui dit ce qui vient de se passer : chargeur, casque, téléchargement, minuteur
+> - Gardez la souris contre le bord de l'écran pour l'ouvrir : musique, paroles, minuteur, Wi-Fi, Bluetooth
+> - Un écran de veille avec l'heure et votre musique
 > - De nouveaux widgets : minuteur, note, photos, système, heure du monde et temps d'écran
-> - Un petit lecteur de musique au-dessus de vos fenêtres
 > - Une pipette : copiez n'importe quelle couleur de l'écran
 > - Presse-papiers : une recherche dans l'historique
 > - Les widgets reprennent leur place après la veille
@@ -152,7 +151,7 @@ Fonctionnalités :
 - Widgets : horloges, date, calendrier, météo, batteries et musique
 - Paroles qui suivent la chanson
 - Lanceur d'applications, de fichiers, de calculs et de recherches web
-- Wi-Fi, Bluetooth et volume depuis le lanceur
+- Musique, minuteur, Wi-Fi et Bluetooth depuis la capsule
 - Accents en maintenant une lettre, dans de nombreuses langues
 - Expanseur de texte avec vos propres abréviations
 - Historique du presse-papiers, avec des éléments épinglés
@@ -172,7 +171,20 @@ them, chosen in the administration of the site, with one payment for all:
    under **Widgets premium**. The running copies follow within six hours.
 
 A widget that is sold stays visible in the settings, with the word "Premium". The Store copy opens
-the purchase window of Windows, the one of the site opens the page of little-box in the Store.
+the purchase window of Windows. The one of the site cannot sell: it explains the way, opens the
+page of little-box in the Store and waits. Once the Store copy is installed, in the same version
+or a later one, the copy of the site removes itself silently (`/S /STORE=…`, see
+`src-tauri/src/moving.rs` and `installer-hooks.nsh`) and opens the other one. The settings stay in
+`%APPDATA%`, where the Store copy reads them the first time. While the Store is still behind,
+nothing is removed.
+
+### Activation keys
+
+A key made in the administration, **Activations**, opens everything that is sold on one computer,
+once its request is accepted there. The ready-made version checks the answer with the public key of
+the service: copy it from the administration to the repository variable `ACTIVATION_PUBLIC_KEY`
+(GitHub, **Settings**, **Secrets and variables**, **Actions**, **Variables**) before the release.
+Without it, the settings show no page for the keys.
 
 ## What differs in the Store copy
 

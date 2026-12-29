@@ -574,6 +574,29 @@ pub fn cursor_area() -> (i32, i32, i32, i32, i32, i32) {
     )
 }
 
+/// File of the picture behind the desktop; `None` with a plain colour.
+pub fn wallpaper() -> Option<String> {
+    let mut path = [0u16; 1024];
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER,
+            path.len() as u32,
+            Some(path.as_mut_ptr().cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .ok()?;
+    let end = path.iter().position(|&letter| letter == 0)?;
+    (end > 0).then(|| String::from_utf16_lossy(&path[..end]))
+}
+
+/// A button of the mouse is held down: something is being dragged or drawn.
+pub fn buttons_down() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .into_iter()
+        .any(crate::layout::is_down)
+}
+
 pub(crate) const APPS_FOLDER: &str = "shell:AppsFolder";
 
 fn wide(text: &str) -> Vec<u16> {

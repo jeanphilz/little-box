@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { iconElement, type IconName } from "../icons";
 import { paint } from "../launcher/art";
 import { type Lyrics, lyricsPane } from "../launcher/lyrics";
-import type { Playing } from "../launcher/media";
+import type { Playing } from "../playing";
 import type { Battery } from "../launcher/quick";
 import { curve, moving } from "../motion";
 import { notes, photos, system, timer, usage, world } from "./extras";
@@ -473,11 +473,13 @@ function music(tile: HTMLElement, ask: Ask): Face {
       layers.push(own);
     }
     const song = part("div", "song");
-    // The title and the controls: with the lyrics, they come with the pointer.
+    // The title and the controls. The lyrics take their place: only the button
+    // that brings them back comes with the pointer.
     const about = part("div", "about");
+    const lines = singing() && words === "lines";
     if (singing() && words) song.append(pane.node);
-    about.append(part("b", "", media.title || media.app));
-    if (size !== "small") {
+    if (!lines) about.append(part("b", "", media.title || media.app));
+    if (size !== "small" && !lines) {
       about.append(part("small", "", media.artist));
       if (media.duration) {
         seek = document.createElement("input");
@@ -500,12 +502,12 @@ function music(tile: HTMLElement, ask: Ask): Face {
     play = button("play", "", "is-main", () => send("toggle"));
     const next = button("skip", t("media.next"), "", () => send("next"));
     next.disabled = !media.next;
-    if (size !== "small") {
+    if (size !== "small" && !lines) {
       const previous = button("previous", t("media.previous"), "", () => send("previous"));
       previous.disabled = !media.previous;
       buttons.append(previous);
     }
-    buttons.append(play, next);
+    if (!lines) buttons.append(play, next);
     if (size !== "small" && allowed) {
       const lyrics = button("lyrics", t("media.lyrics"), "words", toggleLyrics);
       lyrics.setAttribute("aria-pressed", String(wanting));
@@ -583,7 +585,7 @@ function music(tile: HTMLElement, ask: Ask): Face {
       readLyrics();
     },
     async refresh() {
-      const media = await ask<Playing | null>("media_now", { last: now?.source ?? null }).catch(() => now);
+      const media = await ask<Playing | null>("media_now").catch(() => now);
       // Its answer to a button is on its way: what was asked stays shown.
       if (media && now && performance.now() < quiet) {
         media.playing = now.playing;

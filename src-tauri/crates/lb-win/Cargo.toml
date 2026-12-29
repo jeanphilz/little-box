@@ -1,6 +1,6 @@
 [package]
 name = "lb-win"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
 license = "MIT"
 description = "Windows integration for little-box"
@@ -14,7 +14,6 @@ windows ={ version = "0.62", features = [
     "Media",
     "Media_Control",
     "Networking_Connectivity",
-    "Security_Authorization_AppCapabilityAccess",
     "Services_Store",
     "Storage_Streams",
     "Win32_Devices_DeviceAndDriverInstallation",
@@ -30,8 +29,6 @@ windows ={ version = "0.62", features = [
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Media_Audio_XAudio2",
-    "Win32_NetworkManagement_Ndis",
-    "Win32_NetworkManagement_WiFi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
@@ -60,6 +57,7 @@ windows ={ version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 windows-collections = "0.3"
+windows-core = "0.62"
 windows-numerics = "0.3"
 
 [target.'cfg(windows)'.dev-dependencies]

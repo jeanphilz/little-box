@@ -1,3 +1,5 @@
 # False-positive test dummy string from initial PR commit ac0be1d (squashed on merge)
 ac0be1d84e1e400ac22d0d4b0778d339e30e710a:tests/scripts/scripts.test.mjs:generic-api-key:57
 ac0be1d84e1e400ac22d0d4b0778d339e30e710a:tests/scripts/scripts.test.mjs:generic-api-key:61
+# False positive: the alphabet written as an activation key, in a test
+38303747771cfd4d53e2264502db6d61253c51a2:src-tauri/src/activation.rs:generic-api-key:368

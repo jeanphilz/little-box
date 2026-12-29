@@ -15,7 +15,7 @@ use crate::{config_store, gate, i18n, tray};
 
 pub const WINDOW: &str = "settings";
 /// Displayed version: semantic number followed by the date and hour (ddmmyyhh).
-const VERSION_LABEL: &str = "1.2.0.26122908";
+const VERSION_LABEL: &str = "1.2.1.26122911";
 
 /// `None`: follow the system.
 fn window_theme(theme: Theme) -> Option<tauri::Theme> {
@@ -74,6 +74,17 @@ impl AppState {
 
     pub fn has_keyboard(&self) -> bool {
         self.keyboard.is_ok()
+    }
+
+    /// `Some`: the capsule answers to the keys of the volume, instead of Windows.
+    #[cfg(windows)]
+    pub fn set_volume_keys(
+        &self,
+        listener: Option<Box<dyn Fn(lb_core::controls::VolumeKey) -> bool + Send>>,
+    ) {
+        if let Ok(keyboard) = &self.keyboard {
+            keyboard.set_volume_keys(listener);
+        }
     }
 
     /// Hands shortcuts over to the keyboard hook. False if it did not start.

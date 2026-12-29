@@ -4,14 +4,15 @@
 use serde::{Deserialize, Serialize};
 
 /// What it can tell, each one with its switch.
-pub const ACTIVITIES: [&str; 8] = [
-    "charge", "low", "device", "wifi", "shot", "download", "timer", "music",
+pub const ACTIVITIES: [&str; 10] = [
+    "volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Corner {
     TopLeft,
+    TopCenter,
     #[default]
     TopRight,
     BottomLeft,
@@ -27,8 +28,10 @@ pub struct CapsuleConfig {
     pub front: bool,
     /// Always there, rather than only when something happens.
     pub stays: bool,
-    /// Heard when the charger is plugged in or out.
+    /// Heard when the charger is plugged in.
     pub sound: bool,
+    /// It can grow into the screen saver.
+    pub saver: bool,
     /// Those of `ACTIVITIES` that are not told.
     pub without: Vec<String>,
 }
@@ -41,12 +44,21 @@ impl Default for CapsuleConfig {
             front: true,
             stays: false,
             sound: true,
+            saver: true,
             without: Vec::new(),
         }
     }
 }
 
 impl CapsuleConfig {
+    /// Left free above it, in pixels of the page: the buttons of the windows are there.
+    pub fn bar(&self) -> f64 {
+        match self.corner {
+            Corner::TopLeft | Corner::TopRight if self.front => TITLE_BAR,
+            _ => 0.0,
+        }
+    }
+
     pub fn tells(&self, activity: &str) -> bool {
         !self.without.iter().any(|name| name == activity)
     }
@@ -61,13 +73,93 @@ impl CapsuleConfig {
     }
 }
 
-/// The player that stays above the windows.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct PlayerConfig {
-    pub enabled: bool,
-    /// Its corner, in pixels of the desktop. Absent until it is moved.
-    pub place: Option<(i32, i32)>,
+/// Height of a title bar.
+const TITLE_BAR: f64 = 38.0;
+/// Length of the edge that opens the capsule, in pixels of the page.
+const EDGE: f64 = 110.0;
+const TOP_EDGE: f64 = 340.0;
+
+/// The pointer is against the edge of the screen, where the capsule is: beside
+/// a corner, above the middle. `free`: left, top, width and height of the screen
+/// without the taskbar. All in pixels of the desktop.
+pub fn is_against(
+    config: &CapsuleConfig,
+    free: (i32, i32, u32, u32),
+    scale: f64,
+    (x, y): (i32, i32),
+) -> bool {
+    let (left, top, width, height) = free;
+    let (x, y) = (x - left, y - top);
+    let (width, height) = (width as i32, height as i32);
+    if x < 0 || y < 0 || x >= width || y >= height {
+        return false;
+    }
+    let from = |distance: i32| f64::from(distance) / scale;
+    let beside = match config.corner {
+        Corner::TopCenter => {
+            return y < 2 && from((x - width / 2).abs()) <= TOP_EDGE / 2.0;
+        }
+        Corner::TopLeft | Corner::BottomLeft => x < 2,
+        Corner::TopRight | Corner::BottomRight => x >= width - 2,
+    };
+    let along = match config.corner {
+        Corner::BottomLeft | Corner::BottomRight => from(height - 1 - y),
+        _ => from(y) - config.bar(),
+    };
+    beside && (0.0..=EDGE).contains(&along)
+}
+
+/// What the edge of the screen does with the capsule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pull {
+    /// It starts to come out.
+    Start,
+    /// It goes back: the pointer did not stay.
+    Back,
+    Open,
+}
+
+/// The pointer has to stay against the edge: passing by opens nothing.
+#[derive(Debug, Default)]
+pub struct Edge {
+    /// Since when, in milliseconds.
+    since: Option<u64>,
+    pulling: bool,
+    /// Opened, or a button was pressed: the pointer first has to leave the edge.
+    spent: bool,
+}
+
+impl Edge {
+    /// Before anything moves, then until it opens.
+    const PASSING: u64 = 120;
+    pub const HELD: u64 = 520;
+
+    pub fn look(&mut self, against: bool, pressed: bool, now: u64) -> Option<Pull> {
+        if !against || pressed {
+            self.since = None;
+            self.spent = against;
+            return std::mem::take(&mut self.pulling).then_some(Pull::Back);
+        }
+        if self.spent {
+            return None;
+        }
+        let held = now.saturating_sub(*self.since.get_or_insert(now));
+        if held >= Self::HELD {
+            *self = Self {
+                spent: true,
+                ..Self::default()
+            };
+            return Some(Pull::Open);
+        }
+        (held >= Self::PASSING && !std::mem::replace(&mut self.pulling, true))
+            .then_some(Pull::Start)
+    }
+
+    /// The pointer is there: it is looked at more often.
+    pub fn is_watched(&self) -> bool {
+        self.since.is_some()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -278,6 +370,71 @@ mod tests {
         assert!(!is_partial("a.zip"));
         assert_eq!(partial_name("a.zip.part"), "a.zip");
         assert_eq!(partial_name("Unconfirmed 12.crdownload"), "");
+    }
+
+    const SCREEN: (i32, i32, u32, u32) = (0, 0, 1920, 1040);
+
+    #[test]
+    fn each_place_has_its_edge() {
+        let against = |corner, front, at| {
+            let config = CapsuleConfig {
+                corner,
+                front,
+                ..Default::default()
+            };
+            is_against(&config, SCREEN, 1.0, at)
+        };
+        assert!(against(Corner::TopRight, true, (1919, 60)));
+        // The button that closes a window is there.
+        assert!(!against(Corner::TopRight, true, (1919, 10)));
+        assert!(against(Corner::TopRight, false, (1919, 10)));
+        assert!(!against(Corner::TopRight, true, (1900, 60)));
+        assert!(!against(Corner::TopRight, true, (1919, 400)));
+        assert!(against(Corner::TopLeft, true, (0, 60)));
+        assert!(against(Corner::BottomLeft, true, (0, 1039)));
+        assert!(against(Corner::BottomRight, true, (1919, 1000)));
+        assert!(against(Corner::TopCenter, true, (960, 0)));
+        assert!(!against(Corner::TopCenter, true, (400, 0)));
+        assert!(!against(Corner::TopCenter, true, (960, 20)));
+        // Another screen.
+        assert!(!against(Corner::TopRight, true, (1920, 60)));
+    }
+
+    #[test]
+    fn the_edge_opens_only_when_the_pointer_stays() {
+        let mut edge = Edge::default();
+        assert_eq!(edge.look(true, false, 0), None);
+        assert_eq!(edge.look(false, false, 50), None);
+        assert_eq!(edge.look(true, false, 1000), None);
+        assert_eq!(edge.look(true, false, 1130), Some(Pull::Start));
+        assert_eq!(edge.look(true, false, 1300), None);
+        assert_eq!(edge.look(false, false, 1310), Some(Pull::Back));
+        assert_eq!(edge.look(true, false, 2000), None);
+        assert_eq!(edge.look(true, false, 2200), Some(Pull::Start));
+        assert_eq!(edge.look(true, false, 2520), Some(Pull::Open));
+        // Once, until the pointer leaves the edge.
+        assert_eq!(edge.look(true, false, 9000), None);
+        assert_eq!(edge.look(false, false, 9010), None);
+        assert_eq!(edge.look(true, false, 9100), None);
+        assert_eq!(edge.look(true, false, 9300), Some(Pull::Start));
+    }
+
+    #[test]
+    fn a_pressed_button_is_not_a_call() {
+        let mut edge = Edge::default();
+        edge.look(true, false, 0);
+        assert_eq!(edge.look(true, false, 200), Some(Pull::Start));
+        assert_eq!(edge.look(true, true, 300), Some(Pull::Back));
+        assert_eq!(edge.look(true, false, 5000), None);
+        assert_eq!(edge.look(true, false, 9000), None);
+    }
+
+    #[test]
+    fn settings_with_the_small_player_are_still_read() {
+        let old = r#"{"enabled":true,"player":{"enabled":true,"place":[4,5]},"capsule":{"enabled":true,"corner":"bottom-left"}}"#;
+        let read: crate::widgets::WidgetsConfig = serde_json::from_str(old).unwrap();
+        assert!(read.enabled && read.capsule.enabled);
+        assert_eq!(read.capsule.corner, Corner::BottomLeft);
     }
 
     #[test]

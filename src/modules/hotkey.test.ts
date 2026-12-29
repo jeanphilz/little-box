@@ -128,9 +128,9 @@ describe("hotkeyField", () => {
           front: true,
           stays: false,
           sound: true,
+          saver: true,
           without: [],
         },
-        player: { enabled: false, place: null },
       },
     };
   });

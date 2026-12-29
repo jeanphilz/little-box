@@ -40,7 +40,8 @@ And also:
 
 - **Widgets**: clocks, date, calendar, weather, batteries and music. They stand on a grid, never cover your icons,
   and pause behind a full screen.
-- **Launcher**: applications, files, open windows, sums, units, emoji and the web. Wi-Fi, Bluetooth and the volume, too.
+- **Launcher**: applications, files, open windows, sums, units, emoji and the web.
+- **Capsule**: a small shape at the edge of the screen, for what is going on: music, timer, charger, Wi-Fi and Bluetooth.
 - **Clipboard**: text, images and files you copied, with `Alt+Shift+V`.
 - **Remapping**: give a key another role, or none.
 - **Key display**: show the keys you press, for demos and tutorials.

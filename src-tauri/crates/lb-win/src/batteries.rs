@@ -2,6 +2,9 @@
 //! Windows shows them in its settings.
 
 use std::collections::BTreeMap;
+use std::ffi::c_void;
+use std::sync::Once;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use lb_core::widgets::{Battery, DeviceKind, bluetooth_address};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -10,9 +13,14 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Locate_DevNodeW, CR_SUCCESS,
 };
 use windows::Win32::Devices::Properties::DEVPROPTYPE;
-use windows::Win32::Foundation::DEVPROPKEY;
-use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-use windows::core::{GUID, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{DEVPROPKEY, HLOCAL, LocalFree};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::System::Power::{
+    EFFECTIVE_POWER_MODE, EFFECTIVE_POWER_MODE_V2, EffectivePowerModeBatterySaver,
+    EffectivePowerModeBetterBattery, GetSystemPowerStatus, PowerGetActiveScheme,
+    PowerReadACValueIndex, SYSTEM_POWER_STATUS,
+};
+use windows::core::{GUID, HRESULT, HSTRING, PCWSTR, s, w};
 
 const fn key(group: u128, pid: u32) -> DEVPROPKEY {
     DEVPROPKEY {
@@ -162,8 +170,105 @@ pub fn batteries() -> Vec<Battery> {
     computer_battery().into_iter().chain(bluetooth()).collect()
 }
 
-/// The battery saver of Windows is on, by hand or because the battery is low.
+/// The computer is asked to do little: the battery saver of Windows, its most
+/// economical power mode, or a power plan of that kind, which is what the silent
+/// mode of several brands chooses.
 pub fn battery_saver() -> bool {
     let mut power = SYSTEM_POWER_STATUS::default();
-    unsafe { GetSystemPowerStatus(&mut power) }.is_ok() && power.SystemStatusFlag == 1
+    let saver = unsafe { GetSystemPowerStatus(&mut power) }.is_ok() && power.SystemStatusFlag == 1;
+    saver || is_economical(power_mode()) || plan_kind() == Some(POWER_SAVER)
+}
+
+fn is_economical(mode: i32) -> bool {
+    [
+        EffectivePowerModeBatterySaver,
+        EffectivePowerModeBetterBattery,
+    ]
+    .contains(&EFFECTIVE_POWER_MODE(mode))
+}
+
+const UNKNOWN: i32 = -1;
+
+/// The power mode of the settings of Windows, that tells by itself when it
+/// changes. Unknown before Windows 10 1809, that does not have the function.
+fn power_mode() -> i32 {
+    static MODE: AtomicI32 = AtomicI32::new(UNKNOWN);
+    static ASKED: Once = Once::new();
+    type Callback = unsafe extern "system" fn(EFFECTIVE_POWER_MODE, *const c_void);
+    type Register =
+        unsafe extern "system" fn(u32, Callback, *const c_void, *mut *mut c_void) -> HRESULT;
+    unsafe extern "system" fn changed(mode: EFFECTIVE_POWER_MODE, _: *const c_void) {
+        MODE.store(mode.0, Ordering::Release);
+    }
+    ASKED.call_once(|| unsafe {
+        let Ok(library) = LoadLibraryW(w!("powrprof.dll")) else {
+            return;
+        };
+        let name = s!("PowerRegisterForEffectivePowerModeNotifications");
+        let Some(register) = GetProcAddress(library, name) else {
+            return;
+        };
+        let register: Register = std::mem::transmute(register);
+        // Kept for as long as the application runs.
+        let mut handle = std::ptr::null_mut();
+        let asked = register(
+            EFFECTIVE_POWER_MODE_V2,
+            changed,
+            std::ptr::null(),
+            &mut handle,
+        );
+        if asked.is_err() {
+            eprintln!("Power mode: {asked:?}");
+        }
+    });
+    MODE.load(Ordering::Acquire)
+}
+
+const POWER_SAVER: u32 = 0;
+const NO_GROUP: GUID = GUID::from_u128(0xfea3413e_7e05_4911_9a71_700331f1c294);
+const PLAN_KIND: GUID = GUID::from_u128(0x245d8541_3943_4422_b025_13a784f679b7);
+
+/// Kind of the active power plan: 0 saves power, 1 is fast, 2 is balanced.
+fn plan_kind() -> Option<u32> {
+    unsafe {
+        let mut plan: *mut GUID = std::ptr::null_mut();
+        PowerGetActiveScheme(None, &mut plan).ok().ok()?;
+        let mut kind = u32::MAX;
+        let read = PowerReadACValueIndex(
+            None,
+            Some(plan),
+            Some(&NO_GROUP),
+            Some(&PLAN_KIND),
+            &mut kind,
+        );
+        LocalFree(Some(HLOCAL(plan.cast())));
+        read.ok().ok()?;
+        Some(kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_economical_modes_are_calm() {
+        let calm: Vec<i32> = (-1..=6).filter(|&mode| is_economical(mode)).collect();
+        assert_eq!(calm, [0, 1]);
+    }
+
+    /// Reads this computer: `cargo test -p lb-win power -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn power_of_this_computer() {
+        power_mode();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        println!(
+            "mode {}, plan {:?}, calm {}",
+            power_mode(),
+            plan_kind(),
+            battery_saver()
+        );
+        assert_ne!(power_mode(), UNKNOWN);
+    }
 }

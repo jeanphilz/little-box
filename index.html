@@ -55,6 +55,10 @@
             <svg class="color-icon" data-tone="snippets" aria-hidden="true"><use href="#c-snippets" /></svg>
             <span data-i18n="snippets.title"></span>
           </button>
+          <button type="button" class="nav-item" data-module="colorpicker" data-tone="colorpicker" data-i18n-label="colorpicker.title">
+            <svg class="color-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
+            <span data-i18n="colorpicker.title"></span>
+          </button>
           <button type="button" class="nav-item" data-module="widgets" data-tone="widgets" data-i18n-label="widgets.title">
             <svg class="color-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
             <span data-i18n="widgets.title"></span>
@@ -96,10 +100,6 @@
           <button type="button" class="nav-item" data-module="hotcoffee" data-tone="hotcoffee" data-i18n-label="hotcoffee.title">
             <svg class="color-icon" data-tone="hotcoffee" aria-hidden="true"><use href="#c-hotcoffee" /></svg>
             <span data-i18n="hotcoffee.title"></span>
-          </button>
-          <button type="button" class="nav-item" data-module="colorpicker" data-tone="colorpicker" data-i18n-label="colorpicker.title">
-            <svg class="color-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
-            <span data-i18n="colorpicker.title"></span>
           </button>
         </div>
 
@@ -173,6 +173,13 @@
                   <span data-i18n="snippets.about"></span>
                 </button>
               </div>
+              <div class="module" data-for="colorpicker" data-tone="colorpicker">
+                <button type="button" class="card-open" data-module="colorpicker">
+                  <svg class="color-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
+                  <strong data-i18n="colorpicker.title"></strong>
+                  <span data-i18n="colorpicker.about"></span>
+                </button>
+              </div>
               <div class="module" data-for="widgets" data-tone="widgets">
                 <button type="button" class="card-open" data-module="widgets">
                   <svg class="color-icon" data-tone="widgets" aria-hidden="true"><use href="#c-widgets" /></svg>
@@ -239,13 +246,6 @@
                   <span data-i18n="hotcoffee.about"></span>
                 </button>
               </div>
-              <div class="module" data-for="colorpicker" data-tone="colorpicker">
-                <button type="button" class="card-open" data-module="colorpicker">
-                  <svg class="color-icon" data-tone="colorpicker" aria-hidden="true"><use href="#c-colorpicker" /></svg>
-                  <strong data-i18n="colorpicker.title"></strong>
-                  <span data-i18n="colorpicker.about"></span>
-                </button>
-              </div>
             </div>
 
             <h2 class="cards-title" data-i18n="group.other" hidden></h2>
@@ -262,10 +262,7 @@
               <div class="with-demo">
                 <div>
                   <p data-i18n="accents.about"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="accents.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="accents.hint"></p>
                 </div>
                 <div class="demo" data-demo="accents" aria-hidden="true"></div>
               </div>
@@ -320,7 +317,7 @@
               <div class="column">
                 <details class="panel" open>
                   <summary><h2 data-i18n="accents.languages"></h2></summary>
-                  <p class="hint" data-i18n="accents.languagesHint"></p>
+                  <p class="hint tip" data-i18n="accents.languagesHint"></p>
                   <ul id="languages" class="languages"></ul>
                 </details>
 
@@ -338,7 +335,7 @@
 
             <details class="panel" open>
               <summary><h2 data-i18n="custom.title"></h2></summary>
-              <p class="hint" data-i18n="custom.hint"></p>
+              <p class="hint tip" data-i18n="custom.hint"></p>
               <div id="custom-keyboard"></div>
               <div class="line custom-form">
                 <strong id="custom-key"></strong>
@@ -392,7 +389,7 @@
 
             <details class="panel" open>
               <summary><h2 data-i18n="keytest.history"></h2></summary>
-              <p class="hint" data-i18n="keytest.historyHint"></p>
+              <p class="hint tip" data-i18n="keytest.historyHint"></p>
               <p id="history-empty" class="hint" data-i18n="keytest.empty"></p>
               <ol id="history" class="history"></ol>
             </details>
@@ -433,7 +430,7 @@
               <div class="column">
                 <details class="panel" open>
                   <summary><h2 data-i18n="sound.import"></h2></summary>
-                  <p class="hint" data-i18n="sound.importHint"></p>
+                  <p class="hint tip" data-i18n="sound.importHint"></p>
                   <input id="sound-file" type="file" accept="audio/*" />
                   <div id="sound-editor" hidden>
                     <canvas id="waveform" width="560" height="72" dir="ltr"></canvas>
@@ -474,10 +471,7 @@
               <div class="with-demo">
                 <div>
                   <p data-i18n="remap.about"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="remap.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="remap.hint"></p>
                 </div>
                 <div class="demo" data-demo="remap" aria-hidden="true"></div>
               </div>
@@ -529,11 +523,8 @@
                 <div>
                   <p data-i18n="keydisplay.about"></p>
                   <p class="hint" data-i18n="keydisplay.privacy"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="keydisplay.privacyMore"></p>
-                    <p class="hint" data-i18n="keydisplay.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="keydisplay.privacyMore"></p>
+                  <p class="hint tip" data-i18n="keydisplay.hint"></p>
                 </div>
                 <div class="demo" data-demo="keydisplay" aria-hidden="true"></div>
               </div>
@@ -554,7 +545,7 @@
               <div class="column">
                 <details class="panel" id="keydisplay-rules-panel" open>
                   <summary><h2 data-i18n="keydisplay.sec.chosen"></h2></summary>
-                  <p class="hint" data-i18n="keydisplay.recordHint"></p>
+                  <p class="hint tip" data-i18n="keydisplay.recordHint"></p>
                   <button type="button" id="keydisplay-record" class="lb-btn lb-btn-solid"></button>
                   <p id="keydisplay-empty" class="hint" data-i18n="keydisplay.none"></p>
                   <ul id="keydisplay-rules" class="languages rules"></ul>
@@ -671,24 +662,24 @@
                     <button type="button" class="lb-btn" data-trigger="instant" data-i18n="snippets.instant"></button>
                     <button type="button" class="lb-btn" data-trigger="delimiter" data-i18n="snippets.delimiter"></button>
                   </div>
-                  <p class="hint" data-platform="windows" data-i18n="snippets.suggestHint"></p>
-                  <p class="hint" data-i18n="snippets.triggerHint"></p>
+                  <p class="hint tip" data-platform="windows" data-i18n="snippets.suggestHint"></p>
+                  <p class="hint tip" data-i18n="snippets.triggerHint"></p>
                   <label class="line">
                     <span data-i18n="snippets.case"></span>
                     <input id="snippet-case" type="checkbox" class="switch" role="switch" />
                   </label>
-                  <p class="hint" data-i18n="snippets.caseHint"></p>
+                  <p class="hint tip" data-i18n="snippets.caseHint"></p>
                   <label class="line">
                     <span data-i18n="snippets.enter"></span>
                     <input id="snippet-enter" type="checkbox" class="switch" role="switch" />
                   </label>
-                  <p class="hint" data-i18n="snippets.enterHint"></p>
+                  <p class="hint tip" data-i18n="snippets.enterHint"></p>
                 </details>
               </div>
               <div class="column">
                 <details class="panel" open>
                   <summary><h2 data-i18n="snippets.sec.excluded"></h2></summary>
-                  <p class="hint" data-i18n="snippets.excludedHint"></p>
+                  <p class="hint tip" data-i18n="snippets.excludedHint"></p>
                   <div id="snippet-excluded-apps"></div>
                 </details>
               </div>
@@ -705,10 +696,7 @@
               <div class="with-demo">
                 <div>
                   <p data-i18n="clipboard.about"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="clipboard.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="clipboard.hint"></p>
                 </div>
                 <div class="demo" data-demo="clipboard" aria-hidden="true"></div>
               </div>
@@ -724,7 +712,7 @@
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="clipboard-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <p class="hint tip" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
                   <div data-shortcuts="manual" hidden>
                     <p class="hint" data-i18n="tool.wayland"></p>
                     <code class="command" data-command="--clipboard" dir="ltr"></code>
@@ -762,10 +750,7 @@
               <div class="with-demo">
                 <div>
                   <p data-i18n="launcher.about"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="launcher.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="launcher.hint"></p>
                 </div>
                 <div class="demo" data-demo="launcher" aria-hidden="true"></div>
               </div>
@@ -780,7 +765,7 @@
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="launcher-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <p class="hint tip" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
                   <label id="launcher-win-line" class="line" hidden>
                     <span data-i18n="launcher.win"></span>
                     <input id="launcher-win" type="checkbox" class="switch" role="switch" />
@@ -798,7 +783,7 @@
                     <button type="button" class="icon-look shape" data-unfolded="false"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect x="24" y="36" width="112" height="20" rx="10" class="shape-box"/><circle cx="36" cy="46" r="3" class="shape-mark"/><path d="M45 46h34" class="shape-line"/></svg><span data-i18n="launcher.folded"></span></button>
                     <button type="button" class="icon-look shape" data-unfolded="true"><svg viewBox="0 0 160 96" aria-hidden="true"><rect width="160" height="96" rx="10" class="shape-screen"/><rect x="24" y="8" width="112" height="80" rx="10" class="shape-box"/><circle cx="36" cy="18" r="3" class="shape-mark"/><path d="M45 18h34" class="shape-line"/><path d="M24 28h112" class="shape-rule"/><rect x="31" y="34" width="98" height="14" rx="5" class="shape-soft"/><rect x="34" y="37" width="8" height="8" rx="2.5" class="shape-mark"/><path d="M47 41h26" class="shape-line"/><rect x="31" y="52" width="22" height="10" rx="5" class="shape-soft"/><rect x="56" y="52" width="22" height="10" rx="5" class="shape-soft"/><rect x="81" y="52" width="48" height="10" rx="5" class="shape-soft"/><g class="shape-mark"><rect x="31" y="67" width="14" height="14" rx="4.5"/><rect x="52" y="67" width="14" height="14" rx="4.5"/><rect x="73" y="67" width="14" height="14" rx="4.5"/><rect x="94" y="67" width="14" height="14" rx="4.5"/><rect x="115" y="67" width="14" height="14" rx="4.5"/></g></svg><span data-i18n="launcher.unfolded"></span></button>
                   </div>
-                  <p class="hint" data-i18n="launcher.foldedHint"></p>
+                  <p class="hint tip" data-i18n="launcher.foldedHint"></p>
                 </details>
 
                 <details class="panel" open>
@@ -807,7 +792,7 @@
                     <span data-i18n="launcher.minimized"></span>
                     <input id="launcher-minimized" type="checkbox" />
                   </label>
-                  <p class="hint" data-i18n="launcher.minimizedHint"></p>
+                  <p class="hint tip" data-i18n="launcher.minimizedHint"></p>
                 </details>
 
                 <details class="panel" open>
@@ -816,16 +801,7 @@
                     <span data-i18n="launcher.ready"></span>
                     <input id="launcher-ready" type="checkbox" class="switch" role="switch" />
                   </label>
-                  <p class="hint" data-i18n="launcher.readyHint"></p>
-                  <label class="line">
-                    <span data-i18n="launcher.media"></span>
-                    <input id="launcher-media" type="checkbox" class="switch" role="switch" />
-                  </label>
-                  <label class="line">
-                    <span data-i18n="launcher.lyrics"></span>
-                    <input id="launcher-lyrics" type="checkbox" class="switch" role="switch" />
-                  </label>
-                  <p class="hint" data-i18n="launcher.lyricsHint"></p>
+                  <p class="hint tip" data-i18n="launcher.readyHint"></p>
                   <label class="line">
                     <span data-i18n="launcher.foldersShown"></span>
                     <input id="launcher-folders-shown" type="checkbox" class="switch" role="switch" />
@@ -834,7 +810,7 @@
                     <span data-i18n="launcher.learn"></span>
                     <input id="launcher-learn" type="checkbox" class="switch" role="switch" />
                   </label>
-                  <p class="hint" data-i18n="launcher.learnHint"></p>
+                  <p class="hint tip" data-i18n="launcher.learnHint"></p>
                   <button type="button" id="launcher-forget" class="lb-btn"></button>
                 </details>
               </div>
@@ -858,7 +834,7 @@
                   <div id="launcher-drives-box" hidden>
                     <h3 class="field" id="launcher-drives-title" data-i18n="launcher.drives"></h3>
                     <div id="launcher-drives" role="group" aria-labelledby="launcher-drives-title"></div>
-                    <p class="hint" data-i18n="launcher.drivesHint"></p>
+                    <p class="hint tip" data-i18n="launcher.drivesHint"></p>
                   </div>
                   <p id="launcher-full" class="hint" role="status" data-i18n="launcher.full" hidden></p>
                   <div id="launcher-everything-box">
@@ -866,7 +842,7 @@
                       <span data-i18n="launcher.everything"></span>
                       <input id="launcher-everything" type="checkbox" class="switch" role="switch" />
                     </label>
-                    <p class="hint" data-i18n="launcher.everythingHint"></p>
+                    <p class="hint tip" data-i18n="launcher.everythingHint"></p>
                     <p id="launcher-everything-state" class="hint"></p>
                   </div>
                 </details>
@@ -875,13 +851,13 @@
 
             <details class="panel" open>
               <summary><h2 data-i18n="launcher.sec.plugins"></h2></summary>
-              <p class="hint" data-i18n="launcher.pluginsHint"></p>
+              <p class="hint tip" data-i18n="launcher.pluginsHint"></p>
               <ul id="launcher-plugins" class="languages options plugin-grid"></ul>
             </details>
 
             <details class="panel" open>
               <summary><h2 data-i18n="launcher.sec.links"></h2></summary>
-              <p class="hint" data-i18n="launcher.linksHint"></p>
+              <p class="hint tip" data-i18n="launcher.linksHint"></p>
               <ul id="launcher-links" class="languages options"></ul>
               <form id="link-form" class="line link-form" autocomplete="off">
                 <input id="link-keyword" class="lb-input" maxlength="16" spellcheck="false" dir="ltr" required placeholder="yt" data-i18n-label="links.keyword" />
@@ -901,10 +877,7 @@
               <div class="with-demo">
                 <div>
                   <p data-i18n="disk.about"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="disk.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="disk.hint"></p>
                 </div>
                 <div class="demo" data-demo="disk" aria-hidden="true"></div>
               </div>
@@ -985,10 +958,7 @@
               <div class="with-demo">
                 <div>
                   <p data-i18n="memory.about"></p>
-                  <details class="more">
-                    <summary data-i18n="demo.more"></summary>
-                    <p class="hint" data-i18n="memory.hint"></p>
-                  </details>
+                  <p class="hint tip" data-i18n="memory.hint"></p>
                 </div>
                 <div class="demo" data-demo="memory" aria-hidden="true"></div>
               </div>
@@ -1008,7 +978,7 @@
                 <h2 data-i18n="memory.profile"></h2>
                 <button type="button" id="memory-profile" class="lb-btn lb-btn-solid"></button>
               </div>
-              <p class="hint" data-i18n="memory.profileHint"></p>
+              <p class="hint tip" data-i18n="memory.profileHint"></p>
               <p id="memory-profile-summary"></p>
               <button type="button" id="memory-restart" class="lb-btn" data-i18n="memory.restartServices" hidden></button>
             </div>
@@ -1019,14 +989,14 @@
               <div class="column">
                 <details class="panel" open>
                   <summary><h2 data-i18n="memory.sec.apps"></h2></summary>
-                  <p class="hint" data-i18n="memory.profileAppsHint"></p>
+                  <p class="hint tip" data-i18n="memory.profileAppsHint"></p>
                   <div id="memory-profile-apps"></div>
                 </details>
               </div>
               <div class="column">
                 <details class="panel" open>
                   <summary><h2 data-i18n="memory.sec.services"></h2></summary>
-                  <p class="hint" data-i18n="memory.servicesHint"></p>
+                  <p class="hint tip" data-i18n="memory.servicesHint"></p>
                   <ul id="memory-services" class="languages"></ul>
                 </details>
               </div>
@@ -1061,7 +1031,7 @@
                     <span data-i18n="hotcoffee.display"></span>
                     <input id="hotcoffee-display" type="checkbox" class="switch" role="switch" />
                   </label>
-                  <p class="hint" data-i18n="hotcoffee.displayHint"></p>
+                  <p class="hint tip" data-i18n="hotcoffee.displayHint"></p>
                   <p class="hint" id="hotcoffee-state" role="status" aria-live="polite"></p>
                 </section>
               </div>
@@ -1109,7 +1079,7 @@
                     <span data-i18n="tool.hotkey"></span>
                     <button type="button" id="colorpicker-hotkey" class="lb-btn"></button>
                   </div>
-                  <p class="hint" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
+                  <p class="hint tip" data-shortcuts="direct" data-i18n="tool.hotkeyHint"></p>
                   <div data-shortcuts="manual" hidden>
                     <p class="hint" data-i18n="tool.wayland"></p>
                     <code class="command" data-command="--color" dir="ltr"></code>
@@ -1139,7 +1109,7 @@
                 <input id="widgets-enabled" type="checkbox" class="switch" role="switch" data-i18n-label="widgets.enabled" />
               </div>
               <p data-i18n="widgets.about"></p>
-              <p class="hint" data-i18n="widgets.memory"></p>
+              <p class="hint tip" data-i18n="widgets.memory"></p>
               <p class="hint" id="widgets-owned" data-i18n="widgets.owned" hidden></p>
               <p class="hint" id="widgets-full" role="status" hidden></p>
               <p class="hint" id="widgets-unsupported" data-i18n="widgets.unsupported" hidden></p>
@@ -1159,23 +1129,18 @@
               <p class="error" id="widgets-shop-status" role="status" hidden></p>
             </section>
 
-            <div class="columns">
-              <div class="column">
-                <section class="panel">
-                  <h2 data-i18n="widgets.which"></h2>
-                  <p class="hint" data-i18n="widgets.whichHint"></p>
-                  <p class="hint" id="widgets-nothing" data-i18n="widgets.nothing" hidden></p>
-                  <div id="widgets-list" class="widget-choices"></div>
-                </section>
-              </div>
-              <div class="column">
-                <section class="panel" id="widgets-screen" hidden>
-                  <h2 data-i18n="widgets.screen"></h2>
-                  <div class="icon-looks" id="widgets-screens"></div>
-                  <p class="hint" id="widgets-screen-gone" role="status" data-i18n="widgets.screenGone" hidden></p>
-                </section>
-              </div>
-            </div>
+            <section class="panel" id="widgets-screen" hidden>
+              <h2 data-i18n="widgets.screen"></h2>
+              <div class="icon-looks" id="widgets-screens"></div>
+              <p class="hint" id="widgets-screen-gone" role="status" data-i18n="widgets.screenGone" hidden></p>
+            </section>
+
+            <section class="panel">
+              <h2 data-i18n="widgets.which"></h2>
+              <p class="hint tip" data-i18n="widgets.whichHint"></p>
+              <p class="hint" id="widgets-nothing" data-i18n="widgets.nothing" hidden></p>
+              <div id="widgets-list" class="widget-choices"></div>
+            </section>
             </div>
 
             <div id="widget-page" hidden>
@@ -1196,14 +1161,17 @@
                     <h2 data-i18n="widgets.size"></h2>
                     <div class="segmented" id="widget-sizes" role="group" data-i18n-label="widgets.size"></div>
                   </section>
-                  <section class="panel" id="widgets-player-panel" hidden>
-                    <label class="check"><input id="widgets-player" type="checkbox" class="switch" role="switch" /><span data-i18n="player.title"></span></label>
-                    <p class="hint" data-i18n="player.hint"></p>
+                  <section class="panel" id="widgets-music-panel" hidden>
+                    <label class="line">
+                      <span data-i18n="launcher.lyrics"></span>
+                      <input id="launcher-lyrics" type="checkbox" class="switch" role="switch" />
+                    </label>
+                    <p class="hint" data-i18n="launcher.lyricsHint"></p>
                   </section>
                 <section class="panel" id="widgets-note-panel" hidden>
                   <h2><label for="widgets-note" data-i18n="widgets.notes"></label></h2>
                   <textarea id="widgets-note" class="lb-input" rows="4" maxlength="2000" dir="auto" data-i18n-placeholder="widgets.noteEmpty"></textarea>
-                  <p class="hint" data-i18n="widgets.noteHint"></p>
+                  <p class="hint tip" data-i18n="widgets.noteHint"></p>
                 </section>
                 <section class="panel" id="widgets-photos-panel" hidden>
                   <h2 data-i18n="widgets.photos"></h2>
@@ -1212,13 +1180,13 @@
                     <button type="button" class="lb-btn" id="widgets-photos-pick" data-i18n="widgets.photosEmpty"></button>
                     <button type="button" class="lb-btn" id="widgets-photos-forget" data-i18n="widgets.photosForget" hidden></button>
                   </div>
-                  <p class="hint" data-i18n="widgets.photosHint"></p>
+                  <p class="hint tip" data-i18n="widgets.photosHint"></p>
                 </section>
                 <section class="panel" id="widgets-zones-panel" hidden>
                   <h2 data-i18n="widgets.world"></h2>
                   <div class="actions" id="widgets-zones"></div>
                   <select id="widgets-zone" class="lb-input" data-i18n-label="widgets.zonesAdd"></select>
-                  <p class="hint" data-i18n="widgets.zonesHint"></p>
+                  <p class="hint tip" data-i18n="widgets.zonesHint"></p>
                 </section>
                 <section class="panel" id="widgets-weather-panel">
                   <h2 data-i18n="widgets.weather"></h2>
@@ -1235,10 +1203,13 @@
                   <section class="panel" id="widgets-capsule-panel" hidden>
                     <h2 data-i18n="capsule.place"></h2>
                     <div class="corners" id="capsule-corners" role="group" data-i18n-label="capsule.place"></div>
+                    <p class="hint" id="capsule-edge" data-i18n="capsule.edge"></p>
                     <h2 data-i18n="capsule.level"></h2>
                     <div class="segmented" id="capsule-level" role="group" data-i18n-label="capsule.level"></div>
                     <h2 data-i18n="capsule.when"></h2>
                     <div class="segmented" id="capsule-when" role="group" data-i18n-label="capsule.when"></div>
+                    <h2 data-platform="windows" data-i18n="saver.start"></h2>
+                    <label class="check" data-platform="windows"><input id="capsule-saver" type="checkbox" /><span data-i18n="capsule.saver"></span></label>
                   </section>
                   <section class="panel" id="widgets-tells-panel" hidden>
                     <h2 data-i18n="capsule.tells"></h2>
@@ -1318,7 +1289,7 @@
                     <span data-i18n="general.animations"></span>
                     <input id="animations" type="checkbox" class="switch" role="switch" />
                   </label>
-                  <p class="hint" data-i18n="general.animationsHint"></p>
+                  <p class="hint tip" data-i18n="general.animationsHint"></p>
                 </details>
               </div>
 
@@ -1341,9 +1312,25 @@
                   </label>
                 </details>
 
+                <details class="panel" id="activation-panel" open hidden>
+                  <summary><h2 data-i18n="activation.title"></h2></summary>
+                  <p class="hint tip" data-i18n="activation.about"></p>
+                  <p id="activation-state" class="activation-state" role="status"></p>
+                  <form id="activation-form" class="activation-form">
+                    <input id="activation-key" class="lb-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" maxlength="120" placeholder="LBX-…" data-i18n-label="activation.key" />
+                    <button type="submit" id="activation-send" class="lb-btn lb-btn-solid" data-i18n="activation.send"></button>
+                  </form>
+                  <p id="activation-error" class="error" role="alert" hidden></p>
+                  <p id="activation-privacy" class="hint" data-i18n="activation.privacy"></p>
+                  <div class="actions" id="activation-waits" hidden>
+                    <button type="button" id="activation-check" class="lb-btn" data-i18n="activation.check"></button>
+                    <button type="button" id="activation-other" class="lb-btn" data-i18n="activation.other"></button>
+                  </div>
+                </details>
+
                 <details class="panel" id="windows-panel" data-platform="windows" open>
                   <summary><h2 data-i18n="windows.title"></h2></summary>
-                  <p class="hint" data-i18n="windows.hint"></p>
+                  <p class="hint tip" data-i18n="windows.hint"></p>
                   <label class="line">
                     <span data-i18n="windows.textSuggestions"></span>
                     <input type="checkbox" data-windows="textSuggestions" />
@@ -1407,6 +1394,21 @@
       </form>
     </dialog>
 
+    <dialog id="store-move" class="confirm" aria-labelledby="store-move-title">
+      <h2 id="store-move-title" data-i18n="move.title"></h2>
+      <p data-i18n="move.why"></p>
+      <ol class="move-steps">
+        <li data-i18n="move.first"></li>
+        <li data-i18n="move.second"></li>
+        <li data-i18n="move.third"></li>
+      </ol>
+      <p id="store-move-status" role="status" hidden></p>
+      <p class="actions">
+        <button type="button" id="store-move-later" class="lb-btn" data-i18n="widgets.later"></button>
+        <button type="button" id="store-move-go" class="lb-btn lb-btn-solid" data-i18n="move.go"></button>
+      </p>
+    </dialog>
+
     <dialog id="gold" class="confirm gold" tabindex="-1" aria-labelledby="gold-title">
       <div class="gold-body">
         <canvas id="gold-beams" class="gold-beams" width="640" height="560" aria-hidden="true"></canvas>
@@ -1416,7 +1418,7 @@
         <p data-i18n="widgets.shopHint"></p>
         <button type="button" id="gold-buy" class="gold-plate"></button>
         <p class="gold-error" id="gold-status" role="status" hidden></p>
-        <button type="button" id="gold-later" data-i18n="widgets.later"></button>
+        <button type="button" id="gold-key" data-i18n="activation.have" hidden></button>
       </div>
     </dialog>
 

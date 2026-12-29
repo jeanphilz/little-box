@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-style="flat">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/design-system.css" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/flat.css" />
+    <link rel="stylesheet" href="/src/palettes.css" />
+    <link rel="stylesheet" href="/src/saver/saver.css" />
+    <title>little-box</title>
+    <script type="module" src="/src/saver/main.ts"></script>
+  </head>
+  <body class="lb-app">
+    <main id="saver">
+      <div id="back" aria-hidden="true"><canvas id="decor"></canvas></div>
+      <div id="art" aria-hidden="true"><img alt="" /><img alt="" /></div>
+      <div id="scene">
+        <div class="when"><time id="hour"></time><span id="date"></span></div>
+        <div class="song" id="song" hidden>
+          <b id="title" dir="auto"></b>
+          <span id="artist" dir="auto"></span>
+          <span class="player"><i id="player-icon"></i><span id="player" dir="auto"></span></span>
+          <div class="along" id="along"><i></i></div>
+          <div class="times" id="times"><span id="passed"></span><span id="rest"></span></div>
+        </div>
+        <div class="sung" id="sung" hidden></div>
+      </div>
+      <p id="leave"></p>
+    </main>
+  </body>
+</html>

@@ -128,18 +128,18 @@ export interface Config {
     /** Time zones of the world clock; a few big cities without any. */
     zones: string[];
     capsule: Capsule;
-    /** The small player above the windows. */
-    player: { enabled: boolean; place: [number, number] | null };
   };
 }
 
 /** As `CapsuleConfig` in src-tauri/crates/lb-core/src/capsule.rs. */
 export interface Capsule {
   enabled: boolean;
-  corner: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  corner: "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-right";
   front: boolean;
   stays: boolean;
   sound: boolean;
+  /** It can grow into the screen saver. */
+  saver: boolean;
   /** Activities that are not told. */
   without: string[];
 }

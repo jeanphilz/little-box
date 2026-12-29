@@ -6,10 +6,10 @@ use lb_core::config::Config;
 use lb_core::shortcut::Combo;
 
 #[cfg(windows)]
-use lb_win::Awake as Inner;
+pub use lb_win::Awake as Inner;
 
 #[cfg(target_os = "linux")]
-use lb_linux::Awake as Inner;
+pub use lb_linux::Awake as Inner;
 
 struct AwakeState {
     inner: Inner,
@@ -147,6 +147,10 @@ mod platform {
 
         pub fn set_shortcuts(&self, window: isize, combos: Vec<(usize, Combo)>) {
             self.0.set_shortcuts(window, combos);
+        }
+
+        pub fn set_volume_keys(&self, listener: Option<lb_win::VolumeListener>) {
+            self.0.set_volume_keys(listener);
         }
     }
 }

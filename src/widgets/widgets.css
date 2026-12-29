@@ -1115,7 +1115,7 @@ html:has(body.desk) {
 /* On the medium tile the cover melts into its own blur (launcher/art.ts). */
 [data-size="medium"] .cover {
   width: 158px;
-  height: 158px;
+  height: 100%;
   mask-image: linear-gradient(90deg, #000 62%, transparent);
 }
 
@@ -1215,7 +1215,7 @@ html:has(body.desk) {
 }
 
 /* Lyrics: the line sung now and the next one, alone on the cover. With the
-   pointer they go up, and the title, the artist and the controls come below. */
+   pointer they go up, and the button that brings the controls back comes below. */
 .song .media-lyrics {
   position: relative;
   height: 100px;
@@ -1272,9 +1272,8 @@ html:has(body.desk) {
   translate: 0 calc(var(--foot) - 8px - var(--about));
 }
 
-/* Beside the cover there is only room for the line sung now. */
 [data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) {
-  --lines: 40px;
+  --lines: 92px;
 }
 
 .song .lyric {
@@ -1355,12 +1354,7 @@ html:has(body.desk) {
 [data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) .lyric[aria-current] {
   /* Not under the icon of the player. */
   padding-inline-end: 36px;
-  font-size: 14px;
   -webkit-line-clamp: 2;
-}
-
-[data-size="medium"].is-singing:is(:hover, :has(:focus-visible)) .lyric[aria-current] + .lyric {
-  display: none;
 }
 
 .song .media-lyrics.is-message {
@@ -1598,6 +1592,10 @@ html:has(body.desk) {
   border-radius: 20px;
 }
 
+.pill-picture.is-plain > div {
+  background: #0d0f15;
+}
+
 .pill-picture svg {
   width: 24px;
   height: 24px;
@@ -1675,6 +1673,11 @@ html:has(body.desk) {
 .is-top-left {
   top: 0;
   left: 0;
+}
+
+.is-top-center {
+  top: 0;
+  left: calc(50% - 24px);
 }
 
 .is-top-right {
@@ -1968,7 +1971,7 @@ html:has(body.desk) {
   flex-direction: column;
   gap: 12px;
   align-items: center;
-  padding: 34px 32px 20px;
+  padding: 34px 32px 22px;
   text-align: center;
 }
 
@@ -1995,7 +1998,7 @@ html:has(body.desk) {
   color: #ffd1c2;
 }
 
-#gold-later,
+#gold-key,
 #gold-close {
   font: inherit;
   color: rgb(244 239 228 / 75%);
@@ -2005,8 +2008,9 @@ html:has(body.desk) {
   border-radius: 12px;
 }
 
-#gold-later {
+#gold-key {
   padding: 8px 18px;
+  color: #e9c987;
 }
 
 #gold-close {
@@ -2025,7 +2029,7 @@ html:has(body.desk) {
   height: 16px;
 }
 
-:is(#gold-later, #gold-close):is(:hover, :focus-visible) {
+#gold :is(#gold-key, #gold-close):is(:hover, :focus-visible) {
   color: #fff;
   background: rgb(255 255 255 / 10%);
 }

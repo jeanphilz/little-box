@@ -127,7 +127,8 @@ function checkI18n() {
     "update.html",
     "widgets.html",
     "capsule.html",
-    "player.html",
+    "saver.html",
+    "color.html",
   ]) {
     const html = read(htmlFile);
     for (const match of html.matchAll(/data-i18n(?:-(?:placeholder|label))?="([^"]+)"/g)) {

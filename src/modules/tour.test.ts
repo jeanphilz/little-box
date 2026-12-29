@@ -10,7 +10,7 @@ const names = (os: "windows" | "linux", keyboardEngine: boolean, hidden: string[
 describe("tourPages", () => {
   it("shows every feature on Windows, on three pages", () => {
     expect(names("windows", false)).toContain("accents");
-    expect(names("windows", false)).toHaveLength(14);
+    expect(names("windows", false)).toHaveLength(13);
     expect(
       tourPages({ os: "windows", keyboardEngine: false, wayland: false, command: "" }),
     ).toHaveLength(3);
@@ -23,16 +23,15 @@ describe("tourPages", () => {
       "colorpicker",
       "widgets",
       "capsule",
-      "player",
       "hotcoffee",
       "disk",
       "memory",
     ]);
-    expect(names("linux", true)).toHaveLength(14);
+    expect(names("linux", true)).toHaveLength(13);
   });
 
   it("leaves out what the service hides", () => {
-    expect(names("windows", false, ["disk", "memory", "keydisplay", "keytest"])).toHaveLength(10);
+    expect(names("windows", false, ["disk", "memory", "keydisplay", "keytest"])).toHaveLength(9);
     expect(names("windows", false, ["widgets"])).not.toContain("capsule");
   });
 });

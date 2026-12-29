@@ -16,6 +16,19 @@ fn chosen(schema: &str, key: &str) -> Option<String> {
     ask("gsettings", &["get", schema, key]).map(|text| text.trim_matches('\'').to_string())
 }
 
+/// File of the picture behind the desktop, where GNOME chooses it.
+pub fn wallpaper() -> Option<String> {
+    let dark = chosen("org.gnome.desktop.interface", "color-scheme")
+        .is_some_and(|scheme| scheme == "prefer-dark");
+    let key = if dark {
+        "picture-uri-dark"
+    } else {
+        "picture-uri"
+    };
+    let address = chosen("org.gnome.desktop.background", key)?;
+    crate::desktop::parse_uri_list(&address).into_iter().next()
+}
+
 /// First day of the week, from 1 (Monday) to 7.
 pub fn week_start() -> u32 {
     ask("locale", &["-k", "LC_TIME"])

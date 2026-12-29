@@ -9,11 +9,19 @@
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/flat.css" />
     <link rel="stylesheet" href="/src/palettes.css" />
-    <link rel="stylesheet" href="/src/player/player.css" />
+    <link rel="stylesheet" href="/src/color/color.css" />
     <title>little-box</title>
-    <script type="module" src="/src/player/main.ts"></script>
+    <script type="module" src="/src/color/main.ts"></script>
   </head>
   <body class="lb-app">
-    <main id="player"></main>
+    <main id="card">
+      <header id="swatch">
+        <b id="name" dir="ltr"></b>
+        <button type="button" id="close" data-i18n-label="colorpicker.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
+      </header>
+      <div id="texts"></div>
+      <div id="recent" role="group" data-i18n-label="colorpicker.recent"></div>
+      <p id="said" role="status"></p>
+    </main>
   </body>
 </html>

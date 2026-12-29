@@ -93,6 +93,8 @@ struct State {
     programs: HashSet<String>,
     /// Programs of the memory list: their icon can be read too.
     measured: HashSet<String>,
+    /// Programs of the screen time: their icon can be read too.
+    timed: HashSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -164,6 +166,11 @@ impl Index {
         self.lock().measured = programs.collect();
     }
 
+    /// Same, for the programs of the screen time.
+    pub fn allow_timed(&self, programs: impl Iterator<Item = String>) {
+        self.lock().timed = programs.collect();
+    }
+
     /// Icon of an application of the index. Read once, then kept; a path that
     /// is not an application of the index is refused.
     pub fn icon(
@@ -178,6 +185,7 @@ impl Index {
             }
             let known = state.programs.contains(path)
                 || state.measured.contains(path)
+                || state.timed.contains(path)
                 || state
                     .entries
                     .iter()

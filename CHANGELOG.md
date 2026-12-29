@@ -12,6 +12,38 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.2.1
+
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
+### Features
+
+- Capsule: hold the pointer against the edge of the screen to pull it out. It shows the time, Wi-Fi and Bluetooth, the timer, the stopwatch and the music with its lyrics, one thing at a time.
+- Capsule: it can also stand at the top, in the middle.
+- Capsule (Windows): it shows the volume when it changes, in place of the window of Windows, and the brightness of the screen.
+- Capsule: a button opens a screen saver with the time and the music, or your photos. It can be turned off.
+- Color picker: a small window shows the color that was picked, its codes and the last ones.
+- Settings (Windows): an activation key opens the paid features on one computer. It can be turned off, then on again. The window of the purchase leads to it.
+- Updates (Windows): a small window says once that a new version is there, and installs it.
+- Purchases (Windows): the copy of the website leads to the one of the Microsoft Store. Once that one is installed, it removes itself and the settings stay.
+
+### Changes
+
+- Launcher: Wi-Fi, Bluetooth, the volume and the player moved to the capsule. The words typed for them still work.
+- Capsule: it takes the place of the small music player, which is removed.
+- Capsule: black at every size, with the light of what it shows or the colors of the cover in its corner.
+- Linux: the capsule is plain and black, without the colors of the cover, the lyrics or the screen saver.
+- Settings: the explanations are behind a small icon, and the color picker is in Tools.
+- Widgets and capsule: they are also still when Windows saves energy, not only on battery saver.
+
+### Fixes
+
+- The application could stop responding when the pointer moved over the capsule.
+- Widgets: the same space everywhere, between them and along the edges of the screen.
+- Widgets: screen time shows the icon of each application.
+- Music: the capsule and the widget show it at the same time, and a short sound of an application no longer opens the player.
+- Capsule: no sound when the charger is unplugged.
+
 ## 1.2.0
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->

@@ -363,6 +363,11 @@ code.command {
   min-width: 0;
 }
 
+/* Nothing to show in it: the other one takes its place. */
+.column:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 /* ---------- Panels ---------- */
 
 .panel {
@@ -1043,8 +1048,7 @@ input[type="file"] {
   height: 32px;
 }
 
-.demo-pill,
-.demo-player {
+.demo-pill {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -1071,35 +1075,18 @@ input[type="file"] {
   opacity: 1;
 }
 
-.demo-player {
-  position: relative;
-  width: 200px;
-  box-sizing: border-box;
-  overflow: hidden;
-  background: linear-gradient(100deg, #7a2f4e, #c4633f);
-}
-
-.demo-player > span:nth-child(2) {
-  flex: 1;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-}
-
-.demo-player > .demo-passed {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 0;
-  height: 3px;
-  background: #ffffff;
-  transition: width 900ms linear;
-}
-
 .update-page {
   max-width: 36rem;
   margin: 1.5rem auto;
   padding: 0 1rem 1.5rem;
+}
+
+/* What happens on the way to the Microsoft Store. */
+.move-steps {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 1.3em;
+  margin: 12px 0;
 }
 
 /* ---------- Switch ---------- */
@@ -3037,4 +3024,125 @@ kbd {
 
 .icon-look .color-icon[data-look="duo"] {
   padding: 2px;
+}
+
+/* ---------- Tips: what a setting does, next to its name ---------- */
+
+p.tip {
+  display: none;
+}
+
+.tip-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 12px;
+}
+
+.tip-line > :is(h2, h3) {
+  margin: 0;
+}
+
+:root[data-style="flat"] .panel > .tip-line > h2 {
+  color: var(--lb-ink-primary);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.tip-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--lb-ink-secondary);
+  cursor: help;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+}
+
+.tip-mark:is(:hover, :focus-visible) {
+  color: var(--lb-ink-primary);
+}
+
+.tip-mark svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+.line > .tip-mark {
+  margin-inline: -10px auto;
+}
+
+details.panel > summary > .tip-mark {
+  margin-inline-start: -8px;
+}
+
+.view-title > .tip-mark {
+  margin-inline-start: -6px;
+}
+
+/* Its phrase is for another system. */
+.tip-mark:not(:has(~ .tip:not([hidden]))) {
+  display: none;
+}
+
+.tip-bubble {
+  position: fixed;
+  z-index: 40;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 9px 12px;
+  color: var(--lb-bg-surface);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  pointer-events: none;
+  background: var(--lb-ink-primary);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+}
+
+.tip-bubble p {
+  margin: 0;
+}
+
+.tip-bubble p + p {
+  margin-top: 6px;
+}
+
+@media (forced-colors: active) {
+  .tip-bubble {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ---------- Activation keys ---------- */
+
+.activation-state {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.activation-state:empty {
+  display: none;
+}
+
+.activation-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.activation-form[hidden] {
+  display: none;
+}
+
+.activation-form .lb-input {
+  flex: 1 1 220px;
+  min-width: 0;
 }
