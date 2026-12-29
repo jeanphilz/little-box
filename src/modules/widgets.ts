@@ -322,22 +322,23 @@ export function initWidgets() {
     options(element("capsule-corners"), corners.map((corner) => [corner, ""]), capsule.corner, change("corner"));
     corners.forEach((corner, at) => {
       const button = element("capsule-corners").children[at] as HTMLElement;
-      button.className = `corner-point is-${corner}`;
-      button.title = t(`capsule.${corner}`);
-      button.setAttribute("aria-label", button.title);
+      button.className = `corner-scene is-${corner}`;
+      // The gesture itself: the pointer goes to the edge, and the capsule comes out.
+      button.innerHTML = '<span class="scene-screen"><i class="scene-window"></i><i class="scene-edge"></i><i class="scene-pill"></i><svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1v12l3.2-2.900 2 4.600 2.100-.9-2-4.500H11z"/></svg></span><span class="scene-name"></span>';
+      button.lastElementChild!.textContent = t(`capsule.${corner}`);
     });
     options(element("capsule-level"), [[true, t("capsule.front")], [false, t("capsule.behind")]], capsule.front, change("front"));
     options(element("capsule-when"), [[false, t("capsule.events")], [true, t("capsule.always")]], capsule.stays, change("stays"));
     chime.checked = capsule.sound;
     rest.checked = capsule.saver;
-    const told = ["volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
+    const told = ["notice", "volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
     const holder = element("capsule-tells");
     if (!holder.childElementCount) {
       for (const name of told) {
         const label = document.createElement("label");
         label.className = "check";
         // Only Windows tells it.
-        label.hidden = name === "light" && state.platform?.os === "linux";
+        label.hidden = (name === "light" || name === "notice") && state.platform?.os === "linux";
         const box = document.createElement("input");
         box.type = "checkbox";
         box.addEventListener("change", () => {

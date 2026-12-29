@@ -12,6 +12,32 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+## 1.2.2
+
+<!-- status force="false" min="0.0.0" message="" beta="false" -->
+
+### Features
+
+- Capsule (Windows): it shows the notifications of the other applications, with their buttons, in place of the banner of Windows. Do not disturb still holds. It can be turned off.
+- Capsule (Windows): for a call, a green button to answer and a red one to decline, when the application offers them.
+- Settings: small animated screens show how to pull the capsule out, for each of its places.
+
+### Changes
+
+- Capsule: the logo of the application that plays stands beside the song. A click on it shows that application.
+- Capsule: a black that is deeper at the bottom, with the light coming from above.
+- Capsule: the volume and the brightness only have their picture, their bar and their level.
+- Screen saver: Enter and Space also leave it.
+
+### Fixes
+
+- Capsule: it comes out at once, even after a long rest.
+- The capsule no longer becomes slower the longer music is played, and it uses much less of the processor.
+- The capsule no longer opens by itself after it was pulled out, nor for a volume or a brightness that nobody changed.
+- Capsule (Windows): the panel of Windows no longer shows the brightness a second time.
+- Capsule: the position in the song can be moved with Apple Music.
+- Capsule: a card that goes behind no longer flashes.
+
 ## 1.2.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->

@@ -20,6 +20,11 @@ export const ICONS = {
   volume: line('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.3a8 8 0 0 1 0 11.4"/>'),
   light: line('<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>'),
   muted: line('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="m16 9.5 5 5m0-5-5 5"/>'),
+  // The same handset, picked up, then put down.
+  answer: solid('<path d="M6.6 3.2c.7-.3 1.5 0 1.9.6l1.7 2.9c.4.6.3 1.4-.2 1.9L8.700 9.900c.9 2.300 2.900 4.300 5.300 5.300l1.300-1.300c.5-.5 1.300-.6 1.900-.2l2.900 1.700c.7.4.9 1.200.6 1.900l-.8 2c-.3.800-1.100 1.300-2 1.200C10.300 19.700 4.200 13.600 3.500 6.100c-.1-.9.4-1.700 1.200-2z"/>'),
+  decline: solid('<path d="M12 8.6c3.700 0 7.100 1.200 9.700 3.300.6.5.8 1.300.5 2l-.9 2.300c-.3.700-1 1.100-1.700 1l-3.200-.5c-.7-.1-1.300-.7-1.400-1.400l-.3-1.900c-1.700-.5-3.700-.5-5.400 0L9 15.300c-.1.7-.7 1.300-1.400 1.400l-3.200.5c-.7.1-1.400-.3-1.700-1l-.9-2.300c-.3-.7-.1-1.500.5-2C4.900 9.800 8.300 8.600 12 8.600z"/>'),
+  video: solid('<rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M17 10.300l3.200-2.300a.8.8 0 0 1 1.300.7v6.600a.8.8 0 0 1-1.300.7L17 13.700z"/>'),
+  bell: line('<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 21h4"/>'),
   close: line('<path d="M6 6l12 12M18 6 6 18"/>'),
   device: line('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="2" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="2" fill="currentColor"/>'),
   wifi: line('<path d="M3 9.5a13 13 0 0 1 18 0M6.3 13a8.4 8.4 0 0 1 11.4 0"/><circle cx="12" cy="17.5" r="1.7" fill="currentColor"/>'),

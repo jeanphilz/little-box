@@ -23,6 +23,7 @@ mod layout;
 mod links;
 mod media;
 mod memory;
+mod notices;
 mod overlay;
 mod package;
 mod picker;
@@ -42,8 +43,8 @@ pub use brightness::BrightnessWatch;
 pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, Picture, Shortcut,
-    buttons_down, clipboard_text, cursor_area, open_target, paste_into, reveal, shortcut_target,
-    store_apps, wallpaper,
+    app_called, buttons_down, clipboard_text, cursor_area, open_target, paste_into, reveal,
+    shortcut_target, store_apps, wallpaper,
 };
 pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, Place, drives, pick_folder, places, recycle, user_folders};
@@ -62,6 +63,7 @@ pub use memory::{
     priority, processes, processor_time, restore_priority, resume, running_services, suspend,
     system_folders, wait_for_exit,
 };
+pub use notices::{Answer, NoticeEvent, NoticeWatch, hide_level_panel};
 pub use package::{is_packaged, package_version, set_startup, startup_enabled};
 pub use picker::pick_color;
 pub use pinned::{PinnedEvent, let_clicks_through, pin_to_desktop};

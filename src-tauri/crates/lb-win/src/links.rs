@@ -8,6 +8,12 @@ use crate::batteries::paired;
 /// Without looking around: only what is connected now.
 pub fn connected() -> Connected {
     let wifi = || -> windows::core::Result<Option<String>> {
+        // Going through all the known networks costs ten times more.
+        if let Ok(profile) = NetworkInformation::GetInternetConnectionProfile()
+            && profile.IsWlanConnectionProfile()?
+        {
+            return Ok(Some(profile.ProfileName()?.to_string()));
+        }
         for profile in NetworkInformation::GetConnectionProfiles()? {
             if profile.IsWlanConnectionProfile()?
                 && profile.GetNetworkConnectivityLevel()? != NetworkConnectivityLevel::None

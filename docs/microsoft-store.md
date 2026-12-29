@@ -38,7 +38,9 @@ themselves.
   > trust to register global keyboard shortcuts, insert accented letters and saved texts
   > in the active application, show the clipboard history, search files, place widgets on
   > the desktop, and list the memory used by running applications. What is typed is
-  > neither recorded nor sent, and the clipboard history stays on the device.
+  > neither recorded nor sent, and the clipboard history stays on the device. The capsule
+  > shows the notifications that Windows displays, read through UI Automation; they are
+  > neither saved nor sent.
 
 - **Why `radios`**:
 

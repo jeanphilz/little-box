@@ -34,7 +34,8 @@ const SLOWLY: u32 = 4;
 const GLANCES: u32 = 5;
 /// Later than this, the computer was asleep.
 const LATE: Duration = Duration::from_secs(10);
-/// With nothing left to show, the window gives its memory back.
+/// While energy is saved, the window that has nothing to show is closed. Else it
+/// waits: a new one takes more than half a second to come.
 const REST: Duration = Duration::from_secs(45);
 
 /// The capsule is wanted: the thread that watches goes on.
@@ -53,6 +54,14 @@ static HEARD: AtomicU32 = AtomicU32::new(u32::MAX);
 /// Says when the brightness changes, while the capsule shows it.
 #[cfg(windows)]
 static LIGHT: Mutex<Option<desktop::BrightnessWatch>> = Mutex::new(None);
+/// Reads the notifications, while the capsule tells them.
+#[cfg(windows)]
+static NOTICES: Mutex<Option<desktop::NoticeWatch>> = Mutex::new(None);
+/// When the last one came: the tool that takes a screenshot tells it itself.
+static NOTICED: Mutex<Option<Instant>> = Mutex::new(None);
+const SAME: Duration = Duration::from_secs(4);
+/// The page has asked for its first state: it hears what is told.
+static READY: AtomicBool = AtomicBool::new(false);
 /// Where the capsule is on its page: the rest lets the clicks through.
 static HIT: Mutex<Option<Area>> = Mutex::new(None);
 static HELD: Mutex<Held> = Mutex::new(Held {
@@ -98,6 +107,7 @@ struct Download {
 struct Song {
     source: String,
     app: String,
+    icon: Option<String>,
     title: String,
     artist: String,
     playing: bool,
@@ -125,7 +135,10 @@ pub fn configure(app: &AppHandle) {
     std::thread::spawn(move || {
         follow_sound(&app, wanted);
         #[cfg(windows)]
-        follow_light(&app, wanted);
+        {
+            follow_light(&app, wanted);
+            follow_notices(&app, wanted);
+        }
         if !wanted {
             let _opening = lock(&OPENING);
             if let Some(window) = app.get_webview_window(WINDOW) {
@@ -221,12 +234,92 @@ fn follow_sound(app: &AppHandle, wanted: bool) {
     }
 }
 
+/// The notifications of the other applications. Over a full screen, and where
+/// the capsule would be under the windows, Windows shows them itself.
+#[cfg(windows)]
+fn follow_notices(app: &AppHandle, wanted: bool) {
+    use lb_win::NoticeEvent;
+    let config = config(app);
+    let shows = wanted && config.front && config.tells("notice");
+    let mut watch = lock(&NOTICES);
+    if watch.is_some() == shows {
+        return;
+    }
+    *watch = None;
+    if !shows {
+        return;
+    }
+    let app = app.clone();
+    let takes = || !FULL.load(Ordering::Acquire);
+    *watch = desktop::NoticeWatch::new(takes, move |event| match event {
+        NoticeEvent::Come(notice) => {
+            *lock(&NOTICED) = Some(Instant::now());
+            lock(&HELD).news.push(News::Notice(notice));
+            changed(&app);
+        }
+        NoticeEvent::Gone(id) => {
+            lock(&HELD)
+                .news
+                .retain(|news| !matches!(news, News::Notice(notice) if notice.id == id));
+            let _ = app.emit_to(WINDOW, "capsule-notice-gone", id);
+        }
+    });
+}
+
+/// Answers a notification: one of its buttons, else it is opened, or put away.
+#[tauri::command]
+pub fn capsule_answer(id: u32, press: Option<usize>, open: bool) {
+    #[cfg(windows)]
+    if let Some(watch) = &*lock(&NOTICES) {
+        use lb_win::Answer;
+        watch.answer(
+            id,
+            match press {
+                Some(at) => Answer::Press(at),
+                None if open => Answer::Open,
+                None => Answer::Close,
+            },
+        );
+    }
+    #[cfg(not(windows))]
+    let _ = (id, press, open);
+}
+
+/// Icon of the application that sent a notification, by the name it has there.
+#[tauri::command]
+pub async fn capsule_app_icon(name: String) -> tauri::ipc::Response {
+    #[cfg(windows)]
+    let read = move || {
+        static KNOWN: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
+        if let Some((_, icon)) = lock(&KNOWN).iter().find(|(known, _)| *known == name) {
+            return icon.clone();
+        }
+        let icon = desktop::app_called(&name)
+            .and_then(|entry| desktop::application_icon(&entry))
+            .unwrap_or_default();
+        let mut known = lock(&KNOWN);
+        known.truncate(30);
+        known.insert(0, (name, icon.clone()));
+        icon
+    };
+    #[cfg(not(windows))]
+    let read = move || {
+        drop(name);
+        Vec::new()
+    };
+    let icon = tauri::async_runtime::spawn_blocking(read).await;
+    tauri::ipc::Response::new(icon.unwrap_or_default())
+}
+
 fn tell_sound(app: &AppHandle, sound: Sound) {
     let now = (sound.level * 100.0).round() as u32 + if sound.muted { 1000 } else { 0 };
     if HEARD.swap(now, Ordering::AcqRel) == now || FULL.load(Ordering::Acquire) {
         return;
     }
-    if app.get_webview_window(WINDOW).is_some() {
+    // Headphones have their own buttons, that Windows answers with its panel.
+    #[cfg(windows)]
+    desktop::hide_level_panel();
+    if is_ready(app) {
         let _ = app.emit_to(WINDOW, "capsule-volume", sound);
     } else {
         lock(&HELD).sound = Some(sound);
@@ -234,7 +327,7 @@ fn tell_sound(app: &AppHandle, sound: Sound) {
     }
 }
 
-/// The brightness of the screen. Windows sets it, and keeps its own panel.
+/// The brightness of the screen. Windows sets it.
 #[cfg(windows)]
 fn follow_light(app: &AppHandle, wanted: bool) {
     let config = config(app);
@@ -256,7 +349,7 @@ fn tell_light(app: &AppHandle, level: u8) {
     if FULL.load(Ordering::Acquire) {
         return;
     }
-    if app.get_webview_window(WINDOW).is_some() {
+    if is_ready(app) {
         let _ = app.emit_to(WINDOW, "capsule-light", level);
     } else {
         lock(&HELD).light = Some(level);
@@ -311,17 +404,25 @@ fn draw_out(app: &AppHandle, pull: Pull) {
     {
         self::place(app, &window);
     }
-    if app.get_webview_window(WINDOW).is_some() {
+    if is_ready(app) {
         let _ = app.emit_to(WINDOW, "capsule-pull", pull);
+        return;
     }
-    // The page may still be loading: it then finds it in its first answer.
+    // It finds it in its first answer, and only there: kept for later, the capsule
+    // would open by itself at the next song.
     lock(&HELD).pull = Some(pull);
     if pull != Pull::Back {
         create(app);
     }
 }
 
+/// The page is there, and listens.
+fn is_ready(app: &AppHandle) -> bool {
+    READY.load(Ordering::Acquire) && app.get_webview_window(WINDOW).is_some()
+}
+
 fn open(app: &AppHandle) -> tauri::Result<()> {
+    READY.store(false, Ordering::Release);
     *lock(&HIT) = None;
     {
         let mut held = lock(&HELD);
@@ -391,7 +492,10 @@ fn follow_pointer(window: WebviewWindow) {
         let mut last = (0, 0);
         let mut inside = false;
         let mut moved = Instant::now();
-        while app.get_webview_window(WINDOW).is_some() {
+        // This one, and not another that was opened since: each has its own thread.
+        while window.hwnd().is_ok_and(|now| now.0 as isize == handle)
+            && app.get_webview_window(WINDOW).is_some()
+        {
             let (x, y, ..) = desktop::cursor_area();
             if (x, y) != last {
                 last = (x, y);
@@ -488,8 +592,11 @@ fn watch(app: &AppHandle) {
             held.saving = saving;
         }
         if let Some(folder) = &mut shots {
+            let told = lock(&NOTICED).is_some_and(|at| at.elapsed() < SAME);
             for name in folder.arrived() {
-                news.push(News::Shot { name });
+                if !told {
+                    news.push(News::Shot { name });
+                }
             }
         }
         let mut coming = Vec::new();
@@ -508,6 +615,7 @@ fn watch(app: &AppHandle) {
                 playing::now().map(|now| Song {
                     source: now.source,
                     app: now.app,
+                    icon: now.icon,
                     title: now.title,
                     artist: now.artist,
                     playing: now.playing,
@@ -546,14 +654,17 @@ fn watch(app: &AppHandle) {
             if !full {
                 held.news.extend(news);
             }
-            held.resting.is_some_and(|since| since.elapsed() > REST)
+            held.saving && held.resting.is_some_and(|since| since.elapsed() > REST)
         };
+        let ready = lock(&HELD).saving || app.get_webview_window(WINDOW).is_some();
         if new {
             changed(app);
         } else if rested && let Some(window) = app.get_webview_window(WINDOW) {
             let _opening = lock(&OPENING);
             let _ = window.destroy();
             lock(&HELD).resting = None;
+        } else if !ready && !full {
+            create(app);
         }
         turn = turn.wrapping_add(1);
         let plugged = || desktop::computer_battery().map(|battery| battery.charging);
@@ -672,6 +783,7 @@ pub async fn capsule_state(app: AppHandle) -> CapsuleState {
         .unwrap_or(true);
     let config = app.state::<AppState>().config();
     let timer = timing(&app);
+    READY.store(true, Ordering::Release);
     let mut held = lock(&HELD);
     CapsuleState {
         language: crate::i18n::language(&config),

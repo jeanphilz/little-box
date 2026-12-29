@@ -37,6 +37,8 @@ type Pull = "start" | "back" | "open";
 
 /** Time to read what does not last. */
 const READ = 4200;
+/** A notification is longer to read. Windows takes its own away after five seconds. */
+const NOTICE = 6500;
 /** The volume and the brightness are seen at a glance. */
 const GLANCE = 1500;
 const OPEN = 7000;
@@ -47,6 +49,7 @@ const HEIGHT = 52;
 const WIDTH = 348;
 /** Open but folded, it is not larger than what it says by itself. */
 const SMALL = 252;
+const GAUGE = 224;
 /** What is seen of each capsule stacked behind the first. */
 const PEEK = 5;
 const PADDING = 20;
@@ -294,8 +297,13 @@ function tell() {
 /* ---------- What it says ---------- */
 
 const others = () => lasting().filter(({ id }) => id !== now?.id).length;
+/** A notification keeps its place until it is read, a call until it is answered. */
+const speaking = () => form === "full" && !!shown.to && !!now?.notice;
+const calling = () => speaking() && !!now?.notice?.call;
 const icon = (one: Activity) => `<span class="ic" style="color:${one.tint}">${one.icon}</span>`;
-const words = (one: Activity) => `<span class="tx"><b dir="auto">${safe(one.title)}</b>${one.text ? `<small dir="auto">${safe(one.text)}</small>` : ""}${one.note ? `<small class="note" dir="auto">${safe(one.note)}</small>` : ""}</span>`;
+const words = (one: Activity) => `<span class="tx"><b dir="auto">${safe(one.title)}</b>${one.text ? `<small dir="auto">${safe(one.text)}</small>` : ""}</span>`;
+/** The volume and the brightness: the picture says which one it is. */
+const line = (one: Activity) => `${icon(one)}${isGauge(one) ? "" : words(one)}${one.end}`;
 
 function fill(html: string | HTMLElement) {
   for (const old of cap.querySelectorAll(".view:not(.out)")) {
@@ -315,9 +323,17 @@ function fill(html: string | HTMLElement) {
 function measure(view: HTMLElement) {
   view.classList.add("is-measured");
   // The widths of text are not whole.
-  const width = view.scrollWidth + 2;
+  const width = Math.max(...[view, ...view.querySelectorAll(".head")].map((part) => part.scrollWidth)) + 2;
   view.classList.remove("is-measured");
   return Math.min(330, Math.max(84, Math.ceil(width)));
+}
+
+/** Height of a notification, in the width that it will have. */
+function tallness(view: HTMLElement) {
+  view.style.cssText = `width:${WIDTH}px;right:auto;bottom:auto`;
+  const height = view.offsetHeight;
+  view.style.cssText = "";
+  return Math.min(innerHeight - 2 * MARGIN, Math.max(64, height));
 }
 
 function row(one: Activity) {
@@ -449,11 +465,17 @@ function show(next: "full" | "mini" | "open") {
     high.to = tallest();
   } else {
     // How many things go on, or how many besides the news.
-    const plus = others() ? `<span class="more">${now.live ? others() + 1 : `+${others()}`}</span>` : "";
-    const view = fill(next === "mini" ? `${icon(now)}${now.id === "music" ? words(now) : ""}${now.end}${plus}` : `${icon(now)}${words(now)}${now.end}${plus}`);
-    wide.to = measure(view);
-    // The song has three lines: its title, who sings it, what plays it.
-    high.to = !now.note ? HEIGHT : next === "full" ? 68 : 62;
+    const plus = others() && !isGauge(now) && !now.notice ? `<span class="more">${now.live ? others() + 1 : `+${others()}`}</span>` : "";
+    const { notice } = now;
+    const view = fill(next === "mini" && now.id !== "music" ? `${icon(now)}${now.end}${plus}` : `${line(now)}${plus}`);
+    if (notice) {
+      view.classList.add("notice", ...(notice.call ? ["is-call"] : []));
+      wide.to = WIDTH;
+      high.to = tallness(view);
+    } else {
+      wide.to = isGauge(now) ? GAUGE : measure(view);
+      high.to = now.id === "music" ? 58 : HEIGHT;
+    }
   }
   stack();
   // From nothing, it comes in its size.
@@ -470,7 +492,7 @@ function show(next: "full" | "mini" | "open") {
 /** What does not last leaves; what lasts becomes small. */
 function later() {
   clearTimeout(leaving);
-  if (form !== "full" && form !== "open") return;
+  if ((form !== "full" && form !== "open") || calling()) return;
   leaving = setTimeout(
     () => {
       // Being read.
@@ -480,7 +502,7 @@ function later() {
       }
       next();
     },
-    form === "open" ? (entered ? LEFT : OPEN) : isGauge(now) ? GLANCE : READ,
+    form === "open" ? (entered ? LEFT : OPEN) : isGauge(now) ? GLANCE : now?.notice ? (over ? LEFT : NOTICE) : READ,
   );
 }
 
@@ -488,6 +510,7 @@ function next() {
   const one = waiting.shift();
   if (one) {
     now = one;
+    over = false;
     return show("full");
   }
   // What was open comes back, if it is still wanted.
@@ -560,12 +583,41 @@ function glance(one: Gauge) {
   show("full");
 }
 
+/** Windows took the notification away: there is nothing left to press. */
+let over = false;
+function taken(id: number) {
+  const name = `notice-${id}`;
+  const at = waiting.findIndex((one) => one.id === name);
+  if (at >= 0) waiting.splice(at, 1);
+  if (now?.id !== name) return;
+  const call = calling();
+  over = true;
+  // Nobody calls any more.
+  if (call) return next();
+  if (speaking()) later();
+}
+
+/** Pressed, or opened: the application does the rest. */
+function answer(press: number | null) {
+  if (!now?.notice) return;
+  if (!over) invoke("capsule_answer", { id: now.notice.id, press, open: press === null }).catch(console.error);
+  inside = false;
+  next();
+}
+
 function announce(one: Activity) {
   // The latest one says more than those that wait for the same thing.
   const known = waiting.findIndex(({ id }) => id === one.id);
   if (known >= 0) waiting.splice(known, 1);
-  waiting.push(one);
+  // The tool that takes the picture of the screen tells it too, and better.
+  const shot = one.notice ? waiting.findIndex(({ id }) => id === "shot") : -1;
+  if (shot >= 0) waiting.splice(shot, 1);
+  if (one.notice?.call) waiting.unshift(one);
+  else waiting.push(one);
 }
+
+/** What is shown gives its place, or finishes first. */
+const gives = (one: Activity) => !speaking() || (!!one.notice && !calling());
 
 /** Only what changes all the time, without a new view. */
 function refresh() {
@@ -586,6 +638,41 @@ function refresh() {
 
 function decorate() {
   for (const node of cap.querySelectorAll<HTMLElement>(".cover")) node.style.backgroundImage = cover && `url("${cover}")`;
+  for (const node of cap.querySelectorAll<HTMLElement>(".logo")) node.style.backgroundImage = logo && `url("${logo}")`;
+  for (const node of cap.querySelectorAll<HTMLElement>("[data-app]")) badge(node);
+}
+
+/** The icon of the application that plays. */
+let logo = "";
+let owner = "";
+async function player() {
+  const { music } = state;
+  if (!music || owner === music.source) return;
+  owner = music.source;
+  const bytes = await invoke<ArrayBuffer>("media_picture", { source: music.source, icon: music.icon ?? null, cover: false }).catch(() => null);
+  if (owner !== music.source) return;
+  if (logo) URL.revokeObjectURL(logo);
+  logo = bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : "";
+  decorate();
+}
+
+/** The icons of the applications that sent something, by name. */
+const badges = new Map<string, Promise<string>>();
+async function badge(node: HTMLElement) {
+  const app = node.dataset.app;
+  if (!app || node.style.backgroundImage) return;
+  if (!badges.has(app))
+    badges.set(
+      app,
+      invoke<ArrayBuffer>("capsule_app_icon", { name: app }).then(
+        (bytes) => (bytes.byteLength ? URL.createObjectURL(new Blob([bytes])) : ""),
+        () => "",
+      ),
+    );
+  const picture = await badges.get(app);
+  if (!picture) return;
+  node.style.backgroundImage = `url("${picture}")`;
+  node.replaceChildren();
 }
 
 async function picture() {
@@ -637,6 +724,19 @@ async function load() {
     return;
   }
   reading = true;
+  try {
+    await read();
+  } finally {
+    reading = false;
+  }
+  if (again) {
+    again = false;
+    load();
+  }
+}
+let again = false;
+
+async function read() {
   const before = state as State | undefined;
   state = await invoke<State>("capsule_state");
   setPlatform(state.os);
@@ -646,7 +746,10 @@ async function load() {
     panel = center(resize, row, () => state.hour24, (lyrics) => {
       const { x, y, width, height } = cap.getBoundingClientRect();
       invoke("saver_open", { rect: [x, y, width, height], lyrics }).catch(console.error);
-    }, { saver: () => settings().saver && !plain(), lyrics: () => !plain() }, flip);
+    }, { saver: () => settings().saver && !plain(), lyrics: () => !plain() }, flip, () => {
+      inside = false;
+      leave();
+    });
   }
   applyAppearance(state.config);
   root.classList.toggle("is-calm", calm() || state.still);
@@ -655,12 +758,20 @@ async function load() {
     waiting.length = 0;
     leave();
   } else {
-    if (state.music) picture();
+    if (state.music) {
+      picture();
+      player();
+    }
     const card = form === "open" ? panel.card : null;
     for (const news of state.news) {
       if (card && !interrupts(news, card)) continue;
       const one = news.kind === "music" ? state.music && playing(state.music) : told(news);
-      if (one) announce(one);
+      if (one && speaking() && one.id === now?.id) {
+        // It says something else now, in the same place.
+        now = one;
+        over = false;
+        show("full");
+      } else if (one) announce(one);
       if (chime && settings().sound && news.kind === "charging") {
         chime.currentTime = 0;
         chime.play().catch(console.error);
@@ -676,7 +787,7 @@ async function load() {
     const moved = before && before.config.widgets.capsule.corner !== settings().corner;
     if (form === "pull") {
       // It opens first.
-    } else if (waiting.length && !isGauge(now)) {
+    } else if (waiting.length && !isGauge(now) && gives(waiting[0])) {
       interrupt();
       next();
     } else if (moved && shown.to && form !== "none") {
@@ -693,13 +804,7 @@ async function load() {
   if (!shown.to && form === "none") tell();
   root.dataset.corner = settings().corner;
   beat();
-  reading = false;
-  if (again) {
-    again = false;
-    load();
-  }
 }
-let again = false;
 
 /** The seconds of the timer, else the minutes of the hour. */
 let beating: ReturnType<typeof setTimeout> | undefined;
@@ -744,6 +849,10 @@ root.addEventListener("click", (event) => {
   if (!now || !shown.to || dragged) return;
   const target = event.target as Element;
   if (form !== "open") {
+    const press = target.closest<HTMLElement>("[data-press]");
+    if (press) return answer(Number(press.dataset.press));
+    // A call is only taken by its button.
+    if (now.notice) return calling() ? undefined : answer(null);
     // What it was saying is what is wanted.
     if (target.closest(".under")) return turn(1);
     else whole = true;
@@ -764,12 +873,14 @@ async function start() {
   await listen<boolean>("capsule-pointer", ({ payload }) => state && pointer(payload));
   await listen<Sound>("capsule-volume", ({ payload }) => state && glance(sounding(payload)));
   await listen<number>("capsule-light", ({ payload }) => state && glance(lighting(payload)));
+  await listen<number>("capsule-notice-gone", ({ payload }) => state && taken(payload));
   await listen("timer-done", () => {
     // The widget of the timer rings itself.
     const tile = state.config.widgets.tiles.some(({ kind }) => kind === "timer");
     if (!tile) chimes();
     if (settings().without.includes("timer")) return;
     announce(rung());
+    if (!gives(waiting[0])) return;
     interrupt();
     next();
   });

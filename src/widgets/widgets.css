@@ -1588,12 +1588,12 @@ html:has(body.desk) {
   height: 46px;
   padding: 0 15px;
   color: #4ade80;
-  background: radial-gradient(120% 130% at 92% 0%, rgb(74 222 128 / 30%), transparent 62%), #0d0f15;
+  background: radial-gradient(130% 84% at 50% 0%, rgb(74 222 128 / 40%), rgb(74 222 128 / 12%) 46%, transparent 84%), #000000;
   border-radius: 20px;
 }
 
 .pill-picture.is-plain > div {
-  background: #0d0f15;
+  background: #000000;
 }
 
 .pill-picture svg {
@@ -1630,69 +1630,231 @@ html:has(body.desk) {
 }
 
 .corners {
-  position: relative;
-  width: 168px;
-  height: 100px;
-  border: 2px solid var(--lb-border-strong);
-  border-radius: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  gap: 12px;
+  max-width: 780px;
 }
 
-.corner-point {
-  position: absolute;
+/* A small screen where the gesture plays. --x and --y: from the middle to the edge. */
+.corner-scene {
+  --x: 0px;
+  --y: 0px;
   display: grid;
-  place-items: center;
-  width: 48px;
-  height: 40px;
-  padding: 0;
+  gap: 8px;
+  justify-items: center;
+  padding: 10px 8px 9px;
+  color: var(--lb-ink-secondary);
+  font: inherit;
+  font-size: 13px;
   cursor: pointer;
   background: none;
-  border: 0;
-  border-radius: 12px;
-}
-
-.corner-point::before {
-  width: 13px;
-  height: 13px;
-  content: "";
-  background: var(--lb-border-strong);
-  border-radius: 6px;
+  border: 1.5px solid var(--lb-border);
+  border-radius: 14px;
   transition:
-    width 320ms var(--spring),
+    border-color 160ms ease-out,
     background 160ms ease-out;
 }
 
-.corner-point:hover::before {
-  background: var(--lb-ink-secondary);
+.corner-scene:hover {
+  border-color: var(--lb-border-strong);
 }
 
-.corner-point[aria-pressed="true"]::before {
-  width: 30px;
-  background: var(--lb-accent);
+.corner-scene[aria-pressed="true"] {
+  color: var(--lb-ink);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--lb-accent) 9%, transparent);
+  border-color: var(--lb-accent);
+}
+
+.scene-screen {
+  position: relative;
+  display: block;
+  width: 120px;
+  height: 75px;
+  overflow: hidden;
+  background: linear-gradient(150deg, #7d9cc4, #44597e);
+  border-radius: 8px;
+}
+
+.scene-window {
+  position: absolute;
+  inset: 22px 28px 14px;
+  background: rgb(255 255 255 / 30%);
+  border-radius: 4px;
+}
+
+.scene-screen svg {
+  position: absolute;
+  top: 34px;
+  left: 56px;
+  width: 10px;
+  height: 14px;
+  fill: #ffffff;
+  stroke: #10131a;
+  stroke-width: 1;
+  translate: var(--x) var(--y);
+}
+
+.scene-pill,
+.scene-edge {
+  position: absolute;
+  background: #000000;
+}
+
+.scene-pill {
+  width: 40px;
+  height: 13px;
+  border-radius: 7px;
+}
+
+/* The edge that stretches under the pointer. */
+.scene-edge {
+  width: 10px;
+  height: 26px;
+  border-radius: 50%;
+  scale: 0 1;
 }
 
 .is-top-left {
-  top: 0;
-  left: 0;
-}
-
-.is-top-center {
-  top: 0;
-  left: calc(50% - 24px);
+  --x: -55px;
+  --y: -24px;
 }
 
 .is-top-right {
-  top: 0;
-  right: 0;
+  --x: 58px;
+  --y: -24px;
 }
 
 .is-bottom-left {
-  bottom: 0;
-  left: 0;
+  --x: -55px;
+  --y: 22px;
 }
 
 .is-bottom-right {
-  right: 0;
+  --x: 58px;
+  --y: 22px;
+}
+
+.is-top-center {
+  --y: -33px;
+}
+
+:is(.is-top-left, .is-top-right) .scene-pill {
+  top: 6px;
+}
+
+:is(.is-bottom-left, .is-bottom-right) .scene-pill {
+  bottom: 6px;
+}
+
+:is(.is-top-left, .is-top-right) .scene-edge {
+  top: 0;
+}
+
+:is(.is-bottom-left, .is-bottom-right) .scene-edge {
   bottom: 0;
+}
+
+:is(.is-top-left, .is-bottom-left) .scene-pill {
+  --out: -52px 0;
+  left: 6px;
+}
+
+:is(.is-top-right, .is-bottom-right) .scene-pill {
+  --out: 52px 0;
+  right: 6px;
+}
+
+:is(.is-top-left, .is-bottom-left) .scene-edge {
+  left: -5px;
+}
+
+:is(.is-top-right, .is-bottom-right) .scene-edge {
+  right: -5px;
+}
+
+.is-top-center .scene-pill {
+  --out: 0 -24px;
+  top: 6px;
+  left: 40px;
+}
+
+.is-top-center .scene-edge {
+  top: -5px;
+  left: 45px;
+  width: 30px;
+  height: 10px;
+  scale: 1 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .corner-scene:is(:hover, :focus-visible, [aria-pressed="true"]) svg {
+    animation: scene-hand 4.2s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+  }
+
+  .corner-scene:is(:hover, :focus-visible, [aria-pressed="true"]) .scene-edge {
+    animation: scene-edge 4.2s ease-out infinite;
+  }
+
+  .corner-scene:is(:hover, :focus-visible, [aria-pressed="true"]) .scene-pill {
+    animation: scene-pill 4.2s linear infinite;
+  }
+}
+
+@keyframes scene-hand {
+  0%,
+  10% {
+    translate: 0 0;
+  }
+
+  32%,
+  82% {
+    translate: var(--x) var(--y);
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes scene-edge {
+  0%,
+  32%,
+  56%,
+  100% {
+    scale: var(--flat, 0 1);
+  }
+
+  46% {
+    scale: 1 1;
+  }
+}
+
+.is-top-center .scene-edge {
+  --flat: 1 0;
+}
+
+@keyframes scene-pill {
+  0%,
+  46% {
+    translate: var(--out);
+    animation-timing-function: cubic-bezier(0.2, 1.35, 0.4, 1);
+  }
+
+  60%,
+  86% {
+    translate: 0 0;
+  }
+
+  96%,
+  100% {
+    translate: var(--out);
+  }
+}
+
+#capsule-edge {
+  margin-top: 12px;
 }
 
 .capsule-tells {

@@ -280,6 +280,8 @@ pub fn run() {
             usage::usage_today,
             capsule::capsule_state,
             capsule::capsule_shown,
+            capsule::capsule_answer,
+            capsule::capsule_app_icon,
             saver::saver_open,
             saver::saver_state,
             saver::saver_ready,
