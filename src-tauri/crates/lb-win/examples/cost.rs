@@ -1,11 +1,15 @@
 //! What each question to Windows costs, and whether the cost grows:
 //! `cargo run -p lb-win --example cost`. Reads only, writes no name.
+#[cfg(windows)]
 use std::time::{Duration, Instant};
+#[cfg(windows)]
 use windows::Win32::Foundation::FILETIME;
+#[cfg(windows)]
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetProcessHandleCount, GetProcessTimes,
 };
 
+#[cfg(windows)]
 fn spent() -> f64 {
     let mut all = [FILETIME::default(); 4];
     let [a, b, c, d] = &mut all;
@@ -16,12 +20,14 @@ fn spent() -> f64 {
     ms(&all[2]) + ms(&all[3])
 }
 
+#[cfg(windows)]
 fn handles() -> u32 {
     let mut count = 0;
     unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut count) }.unwrap();
     count
 }
 
+#[cfg(windows)]
 fn main() {
     let asks: [(&str, fn()); 6] = [
         ("now_playing", || drop(lb_win::now_playing(None))),
@@ -66,3 +72,6 @@ fn main() {
         }
     }
 }
+
+#[cfg(not(windows))]
+fn main() {}

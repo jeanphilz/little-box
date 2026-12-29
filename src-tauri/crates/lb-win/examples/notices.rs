@@ -1,9 +1,13 @@
 //! Tells the notifications for a few seconds: `cargo run -p lb-win --example notices`.
 //! With `press`, presses the last button of each one.
+#[cfg(windows)]
 use lb_win::{Answer, NoticeEvent, NoticeWatch};
+#[cfg(windows)]
 use std::sync::mpsc::channel;
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 fn main() {
     let press = std::env::args().any(|one| one == "press");
     let (send, told) = channel();
@@ -27,3 +31,6 @@ fn main() {
         }
     }
 }
+
+#[cfg(not(windows))]
+fn main() {}
