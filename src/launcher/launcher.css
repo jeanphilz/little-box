@@ -225,7 +225,7 @@
   transform: none;
 }
 
-.is-saying :is(#found, #home, .launcher-foot, #return) {
+.is-saying :is(#found, #launcher-empty, #home, .launcher-foot, #return) {
   visibility: hidden;
   opacity: 0;
 }
@@ -235,7 +235,7 @@
   opacity: 0;
 }
 
-:is(.search-row, #found, #home, .launcher-foot, #return) {
+:is(.search-row, #found, #launcher-empty, #home, .launcher-foot, #return) {
   transition:
     opacity 110ms ease-out,
     visibility 110ms;
@@ -323,9 +323,22 @@
 
 .is-compact #found,
 .is-home #found,
+.is-empty #found,
+.is-compact .launcher-empty,
+.is-home .launcher-empty,
 .is-compact .launcher-foot,
 #launcher:not(.is-home) #home {
   display: none;
+}
+
+.launcher-empty {
+  display: flex;
+  align-items: center;
+  height: calc(var(--height) - 64px - 38px);
+  margin: 0;
+  padding: 4px 22px;
+  color: var(--lb-ink-secondary);
+  font-size: 0.95rem;
 }
 
 .found-row {

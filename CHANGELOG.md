@@ -12,6 +12,10 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Launcher: show an empty-state message when searching open windows (`<`) finds no matches (#86).
+
 ## 1.1.1
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->
