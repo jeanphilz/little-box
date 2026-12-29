@@ -13,7 +13,7 @@ import { applyAppearance, type Config } from "../state";
 import { blockReload } from "../webview-guard";
 import { ring as chimes, type TimerState } from "../widgets/extras";
 import { center } from "./center";
-import { cardOf, coming, idle, interrupts, isGauge, lighting, playing, rung, safe, sounding, timing, told, type Activity, type Card, type Gauge, type News, type Song, type Sound } from "./told";
+import { cardOf, coming, idle, interrupts, isGauge, lighting, playing, rung, safe, sounding, timing, told, tooLate, type Activity, type Card, type Gauge, type News, type Song, type Sound } from "./told";
 
 interface State {
   config: Config;
@@ -197,8 +197,11 @@ function wave(middle: boolean, right: boolean, bottom: boolean) {
 }
 
 function pull(kind: Pull) {
+  // A call keeps its two buttons.
+  if (calling()) return;
   if (kind === "open") {
-    waiting.length = 0;
+    // Nobody else shows the notifications: they come afterwards.
+    waiting.splice(0, waiting.length, ...waiting.filter(({ notice }) => notice));
     clearTimeout(leaving);
     // On its way out, it comes back.
     if (form === "open" && shown.to) return;
@@ -211,7 +214,13 @@ function pull(kind: Pull) {
     }
     // What goes on, else the hour with its switches.
     now ??= lasting()[0] ?? idle(state.hour24);
-    return show("open");
+    show("open");
+    // Somebody called while the edge stretched.
+    if (waiting[0]?.notice?.call) {
+      interrupt();
+      next();
+    }
+    return;
   }
   if (kind === "back") {
     if (form !== "pull" || back) return;
@@ -583,24 +592,36 @@ function glance(one: Gauge) {
   show("full");
 }
 
-/** Windows took the notification away: there is nothing left to press. */
+/** Windows took away the one that is read: it does not stay much longer. */
 let over = false;
+/** There is nothing left to press. One that waits was not seen yet: it still comes. */
 function taken(id: number) {
   const name = `notice-${id}`;
   const at = waiting.findIndex((one) => one.id === name);
-  if (at >= 0) waiting.splice(at, 1);
-  if (now?.id !== name) return;
-  const call = calling();
-  over = true;
+  const missed = waiting[at]?.notice;
+  if (missed) waiting.splice(at, 1, ...(missed.call ? [] : [tooLate(missed)]));
+  if (now?.id !== name || !now.notice) return;
   // Nobody calls any more.
-  if (call) return next();
-  if (speaking()) later();
+  if (calling()) return next();
+  now = tooLate(now.notice);
+  over = true;
+  if (form === "open") {
+    panel.update(listed(), state.clock);
+    return resize();
+  }
+  const view = cap.querySelector<HTMLElement>(".view:not(.out)");
+  if (!speaking() || !view) return;
+  view.querySelector(".acts")?.remove();
+  high.to = tallness(view);
+  tell().then(wake);
+  later();
 }
 
 /** Pressed, or opened: the application does the rest. */
 function answer(press: number | null) {
   if (!now?.notice) return;
-  if (!over) invoke("capsule_answer", { id: now.notice.id, press, open: press === null }).catch(console.error);
+  if (!now.late) invoke("capsule_answer", { id: now.notice.id, press, open: press === null }).catch(console.error);
+  else invoke("capsule_app_open", { name: now.notice.app }).catch(console.error);
   inside = false;
   next();
 }
@@ -848,9 +869,9 @@ if (!navigator.userAgent.includes("Windows")) {
 root.addEventListener("click", (event) => {
   if (!now || !shown.to || dragged) return;
   const target = event.target as Element;
+  const press = target.closest<HTMLElement>("[data-press]");
+  if (press) return answer(Number(press.dataset.press));
   if (form !== "open") {
-    const press = target.closest<HTMLElement>("[data-press]");
-    if (press) return answer(Number(press.dataset.press));
     // A call is only taken by its button.
     if (now.notice) return calling() ? undefined : answer(null);
     // What it was saying is what is wanted.

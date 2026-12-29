@@ -266,6 +266,12 @@ fn follow_notices(app: &AppHandle, wanted: bool) {
     });
 }
 
+/// little-box closes: the notification that is there goes back to Windows.
+pub fn release() {
+    #[cfg(windows)]
+    drop(lock(&NOTICES).take());
+}
+
 /// Answers a notification: one of its buttons, else it is opened, or put away.
 #[tauri::command]
 pub fn capsule_answer(id: u32, press: Option<usize>, open: bool) {
@@ -283,6 +289,20 @@ pub fn capsule_answer(id: u32, press: Option<usize>, open: bool) {
     }
     #[cfg(not(windows))]
     let _ = (id, press, open);
+}
+
+/// Opens the application that sent a notification that Windows took away since.
+#[tauri::command]
+pub async fn capsule_app_open(name: String) {
+    #[cfg(windows)]
+    let open = move || {
+        if let Some(entry) = desktop::app_called(&name) {
+            desktop::open_target(&entry);
+        }
+    };
+    #[cfg(not(windows))]
+    let open = move || drop(name);
+    let _ = tauri::async_runtime::spawn_blocking(open).await;
 }
 
 /// Icon of the application that sent a notification, by the name it has there.

@@ -285,6 +285,7 @@ pub fn run() {
             capsule::capsule_shown,
             capsule::capsule_answer,
             capsule::capsule_app_icon,
+            capsule::capsule_app_open,
             saver::saver_open,
             saver::saver_state,
             saver::saver_ready,
@@ -429,6 +430,7 @@ pub fn run() {
                 if let Some(state) = app.try_state::<memory::MemoryState>() {
                     state.release_all();
                 }
+                capsule::release();
             }
             _ => {}
         }

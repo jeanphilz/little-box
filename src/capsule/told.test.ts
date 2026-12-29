@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cardOf, clock, interrupts, playing, safe, told, weight } from "./told";
+import { cardOf, clock, interrupts, playing, safe, told, tooLate, weight } from "./told";
 
 describe("what the capsule tells", () => {
   it("writes the time left without needless hours", () => {
@@ -71,6 +71,9 @@ describe("what the capsule tells", () => {
     expect(call?.end.match(/<svg/g)).toHaveLength(2);
     expect(call?.end).toContain('aria-label="Decline"');
     expect(interrupts(notice, "home")).toBe(true);
+    // Windows took it away before it was read.
+    const late = tooLate(notice);
+    expect([late.id, late.title, late.end, late.late]).toEqual(["notice-7", "Ana <3", "", true]);
     // Without a title, the name of the application is the first line.
     expect(told({ ...notice, title: "" })?.title).toBe("Chat");
   });

@@ -49,6 +49,8 @@ export interface Activity {
   text: string;
   /** A notification of another application, with its buttons. */
   notice?: Notice;
+  /** Windows took it away: it can still be read, but not answered. */
+  late?: boolean;
   /** At the end of the line. */
   end: string;
   /** It stays while it lasts. */
@@ -147,6 +149,9 @@ export function noticed(notice: Notice): Activity {
     notice,
   };
 }
+
+/** Without its buttons, once Windows took it away. */
+export const tooLate = (notice: Notice): Activity => ({ ...noticed({ ...notice, actions: [] }), late: true });
 
 /** Seen at a glance, while it changes. `level`: in hundredths. */
 export interface Gauge extends Activity {
