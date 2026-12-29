@@ -363,6 +363,11 @@ code.command {
   min-width: 0;
 }
 
+/* Nothing to show in it: the other one takes its place. */
+.column:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 /* ---------- Panels ---------- */
 
 .panel {
