@@ -194,8 +194,10 @@ Linux never sells. It also needs `ACTIVATION_PUBLIC_KEY` (see below). The servic
 | `POST /api/checkout` `{install, os, version}` | `{key, url}`: a new key reserved for this purchase, and its payment page, on the same origin. `429` if asked too often |
 | `POST /api/activation` | For that key: `pending` until it is paid, then `active` with the licence; `refused` if the payment fails or expires |
 
-The buyer must also receive the key (on the receipt), to enter it in **Activation keys** on their
-other Windows computers, Store copy included: the service decides on how many. The licence has the
+The key opens the computer where it was bought, and the window says so. The buyer must also receive
+it (on the receipt), to enter it in **Activation keys** if this computer forgot it. A purchase that
+is not finished stays followed when another key is entered, and is opened again rather than made
+twice; a key that waits for its approval also stays followed during a purchase. The licence has the
 scope `premium`, so it covers the widgets sold later. A purchase made in the Store is not seen by
 the copy of the site: that one offers to move to the Store.
 

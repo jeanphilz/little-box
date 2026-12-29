@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { joinColon, t } from "../i18n";
+import { joinColon, t, type Key } from "../i18n";
 import { iconElement } from "../icons";
 import { element, renderers, save, state, type Capsule, type Config } from "../state";
 import { KINDS, room, SIZES, type Kind, type Size } from "../widgets/layout";
@@ -88,6 +88,7 @@ export function initWidgets() {
   /** For whoever bought in the Store, and for what it sends. */
   const bought = element("gold-store");
   const privacy = element("gold-privacy");
+  const hints = document.querySelectorAll<HTMLElement>('[data-i18n="widgets.shopHint"]');
   let lit = false;
   let buying = false;
   const nothing = element("widgets-nothing");
@@ -460,6 +461,11 @@ export function initWidgets() {
     thanks.hidden = !offer.owned;
     drawPrice(buy, offer.price, offer.installed);
     bought.hidden = privacy.hidden = offer.store || !offer.checkout;
+    // The Store opens every computer of the account; a key, the one where it is used.
+    for (const hint of hints) {
+      hint.dataset.i18n = !offer.store && offer.checkout ? "widgets.shopHintKey" : "widgets.shopHint";
+      hint.textContent = t(hint.dataset.i18n as Key);
+    }
     if (!shop.hidden && !lit) {
       lit = true;
       drawBeams(element<HTMLCanvasElement>("shop-beams"));

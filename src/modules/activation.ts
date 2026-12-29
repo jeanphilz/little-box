@@ -13,6 +13,8 @@ interface View {
   state: "none" | "pending" | "active" | "refused" | "unknown" | "used" | "revoked";
   end: string;
   checkout: boolean;
+  /** Another one still waits, a payment first. */
+  aside: { end: string; checkout: boolean } | null;
 }
 
 /** A little more than what the application waits between two questions. */
@@ -46,13 +48,16 @@ export function initActivation(openPage: () => void) {
   function draw() {
     element("activation-panel").hidden = have.hidden = !view?.offered;
     if (!view) return;
-    const { state, end } = view;
+    const { state, end, aside } = view;
     const asking = state !== "pending" && state !== "active";
     const refused = state === "refused" || state === "unknown" || state === "used";
     const bought = view.checkout && (refused || state === "pending");
     const paid = refused ? "payFailed" : "paying";
     const word = bought ? paid : state;
     element("activation-state").textContent = word === "none" ? "" : t(`activation.${word}`, end);
+    const other = element("activation-aside");
+    other.hidden = !aside || state === "active";
+    other.textContent = aside ? t(aside.checkout ? "activation.paying" : "activation.pending", aside.end) : "";
     form.hidden = element("activation-privacy").hidden = !asking;
     element("activation-waits").hidden = state !== "pending";
     failure.hidden = !failed;
@@ -66,7 +71,8 @@ export function initActivation(openPage: () => void) {
   /** The answer comes from a person: it is looked for while the page is there. */
   function wait() {
     clearTimeout(timer);
-    if (view?.state === "pending" || view?.state === "revoked") timer = setTimeout(() => (document.hidden ? wait() : ask("activation_check", {}, true)), EVERY);
+    const waits = view?.state === "pending" || view?.state === "revoked" || (view?.aside && view.state !== "active");
+    if (waits) timer = setTimeout(() => (document.hidden ? wait() : ask("activation_check", {}, true)), EVERY);
   }
 
   function ask(command: string, values: Record<string, unknown> = {}, quietly = false) {
@@ -99,7 +105,8 @@ export function initActivation(openPage: () => void) {
   };
   // Back from the browser: the payment may be done.
   const back = () => {
-    if (!document.hidden && !send.disabled && view?.checkout && view.state === "pending") ask("activation_check", {}, true);
+    const unpaid = (view?.checkout && view.state === "pending") || (view?.aside?.checkout && view.state !== "active");
+    if (!document.hidden && !send.disabled && unpaid) ask("activation_check", {}, true);
   };
   window.addEventListener("focus", back);
   document.addEventListener("visibilitychange", back);
@@ -126,6 +133,6 @@ export function initActivation(openPage: () => void) {
   listen("status-changed", () => ask("activation_view", {}, true));
   renderers.push(draw);
   ask("activation_view", {}, true).then(() => {
-    if (view?.offered && view.state !== "none") ask("activation_check", {}, true);
+    if (view?.offered && (view.state !== "none" || view.aside)) ask("activation_check", {}, true);
   });
 }

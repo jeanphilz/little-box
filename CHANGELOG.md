@@ -21,7 +21,7 @@ version. It can be changed later on the status service.
 - Capsule (Windows): it shows the notifications of the other applications, with their buttons, in place of the banner of Windows. Do not disturb still holds. It can be turned off.
 - Capsule (Windows): for a call, a green button to answer and a red one to decline, when the application offers them.
 - Settings: small animated screens show how to pull the capsule out, for each of its places.
-- Premium widgets: the version from the website can be paid for, once little-box.site takes payments.
+- Premium widgets: the version from the website can be paid for, once little-box.site takes payments. A key given earlier and a payment that is not finished are both still followed, and the window says that a key opens this computer.
 - Purchases: the window names everything that is sold, follows the light theme, and shows where the payment is.
 
 ### Changes
