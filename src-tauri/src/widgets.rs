@@ -21,10 +21,12 @@ pub const WINDOW: &str = "widgets";
 
 /// The ready-made versions sell the widgets chosen in the administration;
 /// whoever compiles little-box has them all. Set by the release workflow.
-const SELLS: bool = match option_env!("LITTLE_BOX_SELLS_PREMIUM") {
-    Some(value) => !value.is_empty(),
-    None => false,
-};
+/// Never on Linux, where everything is free.
+const SELLS: bool = cfg!(windows)
+    && match option_env!("LITTLE_BOX_SELLS_PREMIUM") {
+        Some(value) => !value.is_empty(),
+        None => false,
+    };
 /// Product identifier of the add-on in Partner Center: one purchase for all.
 const OFFER: &str = "widgets";
 /// little-box in the Microsoft Store.
@@ -990,10 +992,15 @@ pub struct Offer {
     capsule: bool,
     /// They were bought: said with thanks.
     owned: bool,
-    /// As Windows writes it; nothing outside the Store, or when it cannot tell.
+    /// As Windows writes it in the Store, as the service says it elsewhere;
+    /// nothing when neither can tell.
     price: Option<String>,
-    /// This copy can sell: it comes from the Store.
+    /// This copy comes from the Store, which sells by itself.
     store: bool,
+    /// Outside the Store, the service takes the payment.
+    checkout: bool,
+    /// The copy of the Store is also on this computer.
+    installed: bool,
 }
 
 #[tauri::command]
@@ -1007,24 +1014,32 @@ pub async fn widgets_offer(app: AppHandle) -> Offer {
             .iter()
             .any(|name| name == "widgets.capsule");
     let some = !premium.is_empty() || capsule;
-    let price = if !some || owned || !status::is_store_package() {
+    let store = status::is_store_package();
+    let for_sale = crate::activation::price_for_sale(&app);
+    let checkout = for_sale.is_some();
+    let price = if !some || owned {
         None
-    } else {
+    } else if store {
         tauri::async_runtime::spawn_blocking(|| desktop::price(OFFER).ok().flatten())
             .await
             .unwrap_or_default()
+    } else {
+        for_sale
     };
     Offer {
         owned: owned && some,
         premium,
         capsule,
         price,
-        store: status::is_store_package(),
+        store,
+        checkout,
+        installed: some && crate::moving::is_installed(),
     }
 }
 
 /// In the copy of the Store, its purchase window; elsewhere, the page of
-/// little-box in the Store. Returns whether the widgets can be used.
+/// little-box in the Store, while the service does not take the payment (see
+/// `activation_buy`). Returns whether the widgets can be used.
 #[tauri::command]
 pub async fn widgets_buy(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
     if locked(&app).is_empty() && !is_sold(&app, "widgets.capsule") {

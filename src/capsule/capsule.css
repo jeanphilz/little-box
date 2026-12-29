@@ -20,12 +20,27 @@ html {
 #cap,
 .under {
   position: absolute;
-  background: #0d0f15;
+  background: #000000;
 }
 
 #cap {
   overflow: hidden;
   box-shadow: 0 6px 14px rgb(0 0 0 / 34%);
+}
+
+/* A thin edge of light, that dies out on the way down. */
+#cap::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(rgb(255 255 255 / 42%), rgb(255 255 255 / 7%) 62%);
+  border-radius: inherit;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
 }
 
 /* Drawn out, only the edge of the screen is seen. */
@@ -42,13 +57,33 @@ html {
   display: none;
 }
 
+/* Its picture, that goes behind: the text does not come again, and it leaves softly. */
+.turned .view {
+  animation: none !important;
+}
+
+.turned {
+  animation: gone 560ms linear both;
+}
+
+@keyframes gone {
+  62% {
+    opacity: 1;
+  }
+
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
 #edge {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  fill: #0d0f15;
+  fill: #000000;
   filter: drop-shadow(0 2px 7px rgb(0 0 0 / 34%));
 }
 
@@ -58,14 +93,14 @@ html {
   box-shadow: 0 2px 6px rgb(0 0 0 / 22%);
 }
 
-/* The light of what it shows, from the corner of the screen. */
+/* The light of what it shows comes from above; below, it is black. */
 #cap::before {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   content: "";
-  background: radial-gradient(120% 130% at var(--from, 92% 0%), color-mix(in srgb, var(--tint, #ffffff) 34%, transparent), transparent 62%);
+  background: radial-gradient(130% 84% at 50% 0%, color-mix(in oklab, var(--tint, #ffffff) 46%, transparent), color-mix(in oklab, var(--tint, #ffffff) 15%, transparent) 46%, transparent 84%);
 }
 
 /* On Linux: black, and nothing else. */
@@ -73,24 +108,8 @@ html {
   display: none;
 }
 
-[data-corner="top-left"] {
-  --from: 8% 0%;
-}
-
-[data-corner="top-center"] {
-  --from: 50% 0%;
-}
-
-[data-corner="bottom-left"] {
-  --from: 8% 100%;
-}
-
-[data-corner="bottom-right"] {
-  --from: 92% 100%;
-}
-
 /* The colours of the cover, under that light: they fade into the
- * black from the corner. */
+ * black on the way down. */
 #decor {
   position: absolute;
   inset: 0;
@@ -101,8 +120,8 @@ html {
 }
 
 .has-decor #decor {
-  opacity: 0.8;
-  mask-image: radial-gradient(115% 170% at var(--from, 92% 0%), #000000, transparent 78%);
+  opacity: 0.9;
+  mask-image: linear-gradient(#000000 6%, rgb(0 0 0 / 42%) 42%, transparent 78%);
 }
 
 .has-decor .tx small {
@@ -191,10 +210,6 @@ html {
   font-size: 12.5px;
 }
 
-.tx small.note {
-  font-size: 10px;
-}
-
 .num {
   font-size: 16px;
   font-weight: 600;
@@ -275,36 +290,159 @@ html {
   border-radius: 7px;
 }
 
-.eq {
+/* What plays it. */
+.logo {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background: center / contain no-repeat;
+}
+
+/* ---------- A notification ---------- */
+
+.view.notice {
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  padding: 13px 16px 14px;
+  cursor: pointer;
+}
+
+.notice .tx b {
+  font-size: 14.5px;
+}
+
+.notice .tx small {
+  display: -webkit-box;
+  margin-top: 1px;
+  color: #c3c9d6;
+  font-size: 13px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.app {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: center / contain no-repeat;
+}
+
+.notice .ic {
+  width: 34px;
+  height: 34px;
+}
+
+.acts {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.act {
+  flex: 1 1 0;
+  min-width: 88px;
+  height: 34px;
+  padding: 0 12px;
+  overflow: hidden;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: rgb(255 255 255 / 15%);
+  border: 0;
+  border-radius: 17px;
+  transition:
+    background 160ms ease-out,
+    scale 160ms var(--spring);
+}
+
+.act:hover {
+  background: rgb(255 255 255 / 26%);
+}
+
+.is-call.notice {
+  flex-wrap: nowrap;
+  cursor: default;
+}
+
+.is-call .tx small {
+  -webkit-line-clamp: 1;
+}
+
+.dials {
   display: flex;
   flex: none;
-  gap: 3px;
-  align-items: center;
-  height: 20px;
+  gap: 10px;
 }
 
-.eq i {
-  width: 3px;
-  height: 100%;
-  background: var(--tint);
-  border-radius: 2px;
-  scale: 1 0.35;
+.dial {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  color: #ffffff;
+  cursor: pointer;
+  background: #22b455;
+  border: 0;
+  border-radius: 50%;
+  transition:
+    filter 160ms ease-out,
+    scale 160ms var(--spring);
 }
 
-.is-playing .eq i {
-  animation: eq 760ms ease-in-out infinite alternate;
+.dial.is-decline {
+  background: #f0392d;
 }
 
-.eq i:nth-child(2) {
-  animation-delay: -300ms;
+.dial:hover {
+  filter: brightness(1.14);
 }
 
-.eq i:nth-child(3) {
-  animation-delay: -560ms;
+:is(.act, .dial):active {
+  scale: 0.93;
 }
 
-.eq i:nth-child(4) {
-  animation-delay: -130ms;
+:is(.act, .dial):focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.dial svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* The handset moves while it rings. */
+.dial:is(.is-answer, .is-video) svg {
+  animation: rings 1.5s ease-in-out infinite;
+}
+
+@keyframes rings {
+  0%,
+  46%,
+  100% {
+    rotate: 0deg;
+  }
+
+  8%,
+  24%,
+  40% {
+    rotate: -13deg;
+  }
+
+  16%,
+  32% {
+    rotate: 13deg;
+  }
 }
 
 /* ---------- Open ---------- */
@@ -334,24 +472,44 @@ html {
   padding: 4px 4px 0;
 }
 
-/* What plays the song, under who sings it. */
-.player {
+/* What plays the song, under who sings it: a click shows it. */
+.center .player {
   display: flex;
-  gap: 4px;
+  gap: 5px;
   align-items: center;
+  max-width: 100%;
+  height: 20px;
+  margin-inline-start: -5px;
+  padding: 0 7px 0 5px;
   overflow: hidden;
   color: #a9b1c2;
-  font-size: 10px;
+  font-size: 11.5px;
+  background: none;
+  border-radius: 7px;
 }
 
-.has-decor .player {
+.center .player:hover {
+  color: #ffffff;
+  background: rgb(255 255 255 / 16%);
+}
+
+.center .logo {
+  padding: 0;
+  background-color: transparent;
+}
+
+.center .logo:hover {
+  filter: brightness(1.15);
+}
+
+.has-decor .center .player {
   color: rgb(255 255 255 / 88%);
 }
 
 .player i {
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
   background: center / contain no-repeat;
 }
 
@@ -373,7 +531,7 @@ html {
 }
 
 .center .lyrics-switch[aria-pressed="true"] {
-  color: #0d0f15;
+  color: #000000;
   background: #ffffff;
 }
 
@@ -609,7 +767,7 @@ html {
 }
 
 .center .is-start {
-  color: #0d0f15;
+  color: #000000;
   background: #ffb067;
 }
 
@@ -627,7 +785,6 @@ html {
   padding: 0 2px;
 }
 
-/* The song has three lines. */
 .pill:has(> .cover) {
   gap: 9px;
   height: 42px;
@@ -734,7 +891,7 @@ html {
 }
 
 .center .home .rb.is-on {
-  color: #0d0f15;
+  color: #000000;
   background: #ffffff;
 }
 
@@ -761,8 +918,7 @@ html {
 /* ---------- The volume ---------- */
 
 .level {
-  flex: none;
-  width: 118px;
+  flex: 1;
   height: 7px;
   background: linear-gradient(90deg, #ffffff var(--level), rgb(255 255 255 / 20%) var(--level));
   border-radius: 7px;
@@ -772,12 +928,6 @@ html {
   flex: none;
   min-width: 4.2ch;
   text-align: end;
-}
-
-@keyframes eq {
-  to {
-    scale: 1 1;
-  }
 }
 
 .fill {
@@ -802,6 +952,6 @@ html {
 }
 
 /* Battery saver, or an application over the whole screen: nothing goes on moving. */
-.is-calm :is(.eq i, .fill, .low) {
+.is-calm :is(.dial svg, .fill, .low) {
   animation: none;
 }

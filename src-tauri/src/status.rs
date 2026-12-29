@@ -111,6 +111,10 @@ struct Store {
     /// What the ready-made versions sell, as the service said last.
     #[serde(default)]
     premium: Vec<String>,
+    /// The price that the service asks outside the Store; empty while it does
+    /// not take payments.
+    #[serde(default)]
+    price: String,
     /// Modules turned off for everyone, as the service said last.
     #[serde(default)]
     hidden: Vec<String>,
@@ -201,6 +205,13 @@ impl StatusState {
         } else {
             Vec::new()
         }
+    }
+
+    /// What the service asks for outside the Store. Nothing while it does not
+    /// take payments.
+    pub fn price(&self) -> Option<String> {
+        let price = active().then(|| lock(&self.inner).price.clone())?;
+        (!price.is_empty()).then_some(price)
     }
 
     /// Modules turned off from the administration, known from the last answer.
@@ -486,6 +497,8 @@ struct RemoteStatus {
     #[serde(default)]
     premium: Vec<String>,
     #[serde(default)]
+    price: String,
+    #[serde(default)]
     hidden: Vec<String>,
     #[serde(default)]
     other: Vec<String>,
@@ -632,6 +645,10 @@ fn tick(app: &AppHandle, extras: bool) {
                 store.fixes = clip_lines(remote.fixes);
                 store.beta = remote.beta;
                 store.premium = names(remote.premium);
+                // Shown on a button: a longer one would not be a price.
+                store.price = Some(remote.price)
+                    .filter(|price| price.len() <= 24)
+                    .unwrap_or_default();
                 store.hidden = names(remote.hidden);
                 store.other = names(remote.other);
                 store.offline_while_required = false;

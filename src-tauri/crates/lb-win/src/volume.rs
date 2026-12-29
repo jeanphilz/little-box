@@ -102,15 +102,24 @@ pub fn computer_sound(change: impl FnOnce(Sound) -> Option<Sound>) -> Option<Sou
 type Listener = std::sync::Arc<dyn Fn(Sound) + Send + Sync>;
 
 #[implement(IAudioEndpointVolumeCallback)]
-struct Heard(Listener);
+struct Heard(Listener, std::sync::Mutex<Option<(u32, bool)>>);
 
 impl IAudioEndpointVolumeCallback_Impl for Heard_Impl {
     fn OnNotify(&self, data: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
         if let Some(data) = unsafe { data.as_ref() } {
-            (self.0)(Sound {
-                level: data.fMasterVolume,
-                muted: data.bMuted.as_bool(),
-            });
+            let now = (data.fMasterVolume.to_bits(), data.bMuted.as_bool());
+            // Windows also tells it when nothing changed.
+            let before = self
+                .1
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .replace(now);
+            if before != Some(now) {
+                (self.0)(Sound {
+                    level: data.fMasterVolume,
+                    muted: now.1,
+                });
+            }
         }
         Ok(())
     }
@@ -159,8 +168,14 @@ impl SoundWatch {
                             leave(&mut heard);
                             let output = device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None);
                             if let Ok(output) = output {
+                                let known = output
+                                    .GetMasterVolumeLevelScalar()
+                                    .and_then(|level| {
+                                        Ok((level.to_bits(), output.GetMute()?.as_bool()))
+                                    })
+                                    .ok();
                                 let callback: IAudioEndpointVolumeCallback =
-                                    Heard(listener.clone()).into();
+                                    Heard(listener.clone(), std::sync::Mutex::new(known)).into();
                                 if output.RegisterControlChangeNotify(&callback).is_ok() {
                                     heard = Some((name, output, callback));
                                 }

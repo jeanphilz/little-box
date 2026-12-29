@@ -3,9 +3,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::notice::Notice;
+
 /// What it can tell, each one with its switch.
-pub const ACTIVITIES: [&str; 10] = [
-    "volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music",
+pub const ACTIVITIES: [&str; 11] = [
+    "notice", "volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer",
+    "music",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,7 +80,8 @@ impl CapsuleConfig {
 const TITLE_BAR: f64 = 38.0;
 /// Length of the edge that opens the capsule, in pixels of the page.
 const EDGE: f64 = 110.0;
-const TOP_EDGE: f64 = 340.0;
+/// Not wider than the capsule: the tabs of the windows are beside it.
+const TOP_EDGE: f64 = 260.0;
 
 /// The pointer is against the edge of the screen, where the capsule is: beside
 /// a corner, above the middle. `free`: left, top, width and height of the screen
@@ -133,7 +137,7 @@ pub struct Edge {
 impl Edge {
     /// Before anything moves, then until it opens.
     const PASSING: u64 = 120;
-    pub const HELD: u64 = 520;
+    pub const HELD: u64 = 420;
 
     pub fn look(&mut self, against: bool, pressed: bool, now: u64) -> Option<Pull> {
         if !against || pressed {
@@ -165,17 +169,36 @@ impl Edge {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum News {
-    Charging { level: u8 },
-    Unplugged { level: u8 },
+    Charging {
+        level: u8,
+    },
+    Unplugged {
+        level: u8,
+    },
     Full,
-    Low { level: u8 },
-    Device { name: String, level: Option<u8> },
-    Gone { name: String },
-    Wifi { name: String },
+    Low {
+        level: u8,
+    },
+    Device {
+        name: String,
+        level: Option<u8>,
+    },
+    Gone {
+        name: String,
+    },
+    Wifi {
+        name: String,
+    },
     Offline,
-    Shot { name: String },
-    Downloaded { name: String },
+    Shot {
+        name: String,
+    },
+    Downloaded {
+        name: String,
+    },
     Music,
+    /// A notification of another application.
+    Notice(Notice),
 }
 
 impl News {
@@ -189,6 +212,7 @@ impl News {
             Self::Shot { .. } => "shot",
             Self::Downloaded { .. } => "download",
             Self::Music => "music",
+            Self::Notice(_) => "notice",
         }
     }
 }

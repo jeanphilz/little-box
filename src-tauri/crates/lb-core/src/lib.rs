@@ -18,6 +18,7 @@ pub mod locale;
 pub mod lyrics;
 pub mod media;
 pub mod memory;
+pub mod notice;
 pub mod picture;
 pub mod remap;
 pub mod search;

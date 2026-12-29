@@ -2,8 +2,9 @@
 //! external screen that Windows does not drive never does.
 
 use std::ffi::c_void;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE};
 use windows::Win32::System::Power::{
@@ -12,6 +13,12 @@ use windows::Win32::System::Power::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_POWERSETTINGCHANGE};
 use windows::core::GUID;
+
+use crate::notices::{has_level_panel, hide_level_panel};
+
+/// The panel of Windows comes this long after the change, at most.
+const PANEL: Duration = Duration::from_millis(900);
+const GLANCE: Duration = Duration::from_millis(12);
 
 /// `GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS`, in hundredths.
 const BRIGHTNESS: GUID = GUID::from_u128(0xaded5e82_b909_4619_9949_f5d71dac0bcb);
@@ -69,9 +76,29 @@ impl BrightnessWatch {
         std::thread::spawn(move || {
             // Windows starts with the present one.
             let mut known = Known::default();
-            for level in levels {
-                if known.is_told(level, power()) {
-                    listener(level);
+            let mut changed = None;
+            loop {
+                let next = match changed {
+                    None => levels.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                    Some(_) => levels.recv_timeout(GLANCE),
+                };
+                match next {
+                    Ok(level) if known.is_told(level, power()) => {
+                        changed = Some((level, Instant::now()));
+                    }
+                    Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+                // Windows shows its panel for the keys only, and not when it follows
+                // the light of the room: then nobody asked for anything.
+                if let Some((level, at)) = changed {
+                    if has_level_panel() {
+                        changed = None;
+                        hide_level_panel();
+                        listener(level);
+                    } else if at.elapsed() > PANEL {
+                        changed = None;
+                    }
                 }
             }
         });

@@ -630,15 +630,28 @@ pub fn open_target(target: &str) -> bool {
 /// Applications of the Microsoft Store: name, and address to open them. The other
 /// ones have a shortcut in the Start menu.
 pub fn store_apps() -> Vec<(String, String)> {
+    // Only the identifier of a packaged application has a "!".
+    read_apps(|id| id.contains('!'))
+}
+
+/// The application that Windows shows under this name, as an address to open it.
+pub fn app_called(name: &str) -> Option<String> {
+    let mut apps = read_apps(|_| true).into_iter();
+    apps.find_map(|(known, entry)| (known == name).then_some(entry))
+}
+
+fn read_apps(keeps: fn(&str) -> bool) -> Vec<(String, String)> {
     let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let list = unsafe { read_store_apps() }.unwrap_or_default();
+    let list = unsafe { read_apps_folder(keeps) }.unwrap_or_default();
     if com.is_ok() {
         unsafe { CoUninitialize() };
     }
     list
 }
 
-unsafe fn read_store_apps() -> windows::core::Result<Vec<(String, String)>> {
+unsafe fn read_apps_folder(
+    keeps: fn(&str) -> bool,
+) -> windows::core::Result<Vec<(String, String)>> {
     let text = |item: &IShellItem, form: SIGDN| unsafe {
         let raw = item.GetDisplayName(form).ok()?;
         let text = raw.to_string().ok();
@@ -655,9 +668,8 @@ unsafe fn read_store_apps() -> windows::core::Result<Vec<(String, String)>> {
             break;
         }
         let [Some(item)] = item else { break };
-        // Only the identifier of a packaged application has a "!".
         if let Some(id) = text(&item, SIGDN_PARENTRELATIVEPARSING)
-            && id.contains('!')
+            && keeps(&id)
             && let Some(name) = text(&item, SIGDN_NORMALDISPLAY)
         {
             list.push((name, format!("{APPS_FOLDER}\\{id}")));

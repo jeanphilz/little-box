@@ -59,7 +59,7 @@ function name(node: HTMLElement, label: string) {
 
 /** `changed`: another card, or its height is another one. `row`: the line of an activity.
  * `offers`: what it has here besides its cards. */
-export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, offers: { saver: () => boolean; lyrics: () => boolean }, flip: (change: () => void, way: number) => void) {
+export function center(changed: () => void, row: (one: Activity) => string, hour24: () => boolean, saver: (lyrics: boolean) => void, offers: { saver: () => boolean; lyrics: () => boolean }, flip: (change: () => void, way: number) => void, opened: () => void) {
   let card: Card = "home";
   /** The pill, or the whole card. */
   let folded = true;
@@ -93,15 +93,18 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
   const pillTitle = make("b");
   const pillArtist = make("small");
   title.dir = artist.dir = pillTitle.dir = pillArtist.dir = "auto";
-  /** The application that plays, on the pill and on the card. */
-  const players = [0, 1].map(() => {
-    const picture = make("i");
+  /** The application that plays: its logo on the pill, its name too on the card. A
+   * click shows it. */
+  const players = ["logo", "player"].map((look) => {
     const label = make("span");
     label.dir = "auto";
-    return { node: make("span", "player", picture, label), picture, label };
+    const node = button(look, "", "", reveal);
+    const picture = look === "logo" ? node : make("i");
+    if (picture !== node) node.append(picture, label);
+    return { node, picture, label };
   });
   const pillPlay = button("rb is-plain", ICONS.play, t("media.play"), () => send("toggle"));
-  const songPill = make("div", "pill", make("span", "cover"), make("span", "tx", pillTitle, pillArtist, players[0].node), counter(), pillPlay);
+  const songPill = make("div", "pill", make("span", "cover"), make("span", "tx", pillTitle, pillArtist), counter(), players[0].node, pillPlay);
   const words = button("rb lyrics-switch", ICONS.lyrics, t("media.lyrics"), () => {
     wanting = !wanting;
     if (!wanting) quietLyrics();
@@ -136,6 +139,12 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     jump(Number(seek.value));
   });
 
+  async function reveal() {
+    if (!now) return;
+    const { source, app, title, icon } = now;
+    if (await invoke<boolean>("media_open", { source, app, title, icon }).catch(() => false)) opened();
+  }
+
   async function send(command: string) {
     if (!now) return;
     if (command === "toggle") {
@@ -162,8 +171,9 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     artist.textContent = pillArtist.textContent = now.artist;
     // Without a title, it is already the first line.
     for (const { node, label } of players) {
-      node.hidden = !now.title || !now.app;
+      node.hidden = !now.app;
       label.textContent = now.app;
+      name(node, t("capsule.show", now.app));
     }
     // The lyrics take the place of the controls, and give it back.
     song.classList.toggle("is-singing", wanting);
@@ -202,7 +212,7 @@ export function center(changed: () => void, row: (one: Activity) => string, hour
     if (badge) URL.revokeObjectURL(badge);
     badge = bytes?.byteLength ? URL.createObjectURL(new Blob([bytes])) : "";
     for (const { picture } of players) {
-      picture.hidden = !badge;
+      if (picture.matches("i")) picture.hidden = !badge;
       picture.style.backgroundImage = badge && `url("${badge}")`;
     }
   }

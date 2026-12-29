@@ -235,7 +235,10 @@ function watchHand() {
   });
   addEventListener("pointerdown", () => performance.now() - start > GRACE / 2 && leave());
   addEventListener("keydown", (event) => {
-    if (event.key === "Escape") return leave();
+    if (["Escape", "Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      return leave();
+    }
     if (event.key.toLowerCase() !== "l" || event.repeat || !song || !state.config.launcher.lyrics) return;
     singing = !singing;
     lyrics();

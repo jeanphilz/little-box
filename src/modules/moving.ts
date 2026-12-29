@@ -1,5 +1,5 @@
-// From the copy of the website, which sells nothing, to the one of the Microsoft
-// Store: what will happen, then where it is. See src-tauri/src/moving.rs.
+// From the copy of the website to the one of the Microsoft Store, for what was
+// bought there: what will happen, then where it is. See src-tauri/src/moving.rs.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -34,7 +34,14 @@ export function storeMove() {
     go.disabled = payload === "leaving";
   });
 
-  return () => {
+  /** `installed`: the copy of the Store is already on this computer. */
+  return (installed: boolean) => {
+    const first = element("store-move-first");
+    // The attribute too: the language can change afterwards.
+    first.dataset.i18n = installed ? "move.there" : "move.first";
+    first.textContent = t(installed ? "move.there" : "move.first");
+    go.dataset.i18n = installed ? "move.switch" : "move.go";
+    go.textContent = t(installed ? "move.switch" : "move.go");
     say("");
     go.disabled = false;
     if (!dialog.open) dialog.showModal();

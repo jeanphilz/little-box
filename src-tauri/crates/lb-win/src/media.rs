@@ -2,6 +2,7 @@
 //! as the flyout of the volume and the keys of the keyboard.
 
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use lb_core::media::{Command, Playing, Repeat, is_sound, position_now};
@@ -12,15 +13,44 @@ use windows::Media::Control::{
 };
 use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
 use windows::Storage::Streams::DataReader;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation8, IUIAutomation2, IUIAutomationRangeValuePattern, TreeScope_Descendants,
+    UIA_AutomationIdPropertyId, UIA_RangeValuePatternId,
+};
 use windows::core::Result;
 
 use crate::desktop::{APPS_FOLDER, shell_name};
+use crate::foreground::open_windows;
 
 /// Hundreds of nanoseconds in a millisecond.
 const TICKS: i64 = 10_000;
 /// Between the origin of the dates of Windows (1601) and that of Unix, in ms.
 const EPOCH: i64 = 11_644_473_600_000;
+/// Time that a player has to find its slider.
+const PATIENCE: u32 = 1500;
 const MAX_COVER: u64 = 8 * 1024 * 1024;
+
+/// The one door to the players, kept open. Windows never closes one of its own: with
+/// a new one for each question, every move of a song wakes them all, more each minute.
+fn manager() -> Result<Manager> {
+    static KEPT: Mutex<Option<Manager>> = Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    // Its service may have been started again.
+    if let Some(manager) = kept
+        .as_ref()
+        .filter(|manager| manager.GetSessions().is_ok())
+    {
+        return Ok(manager.clone());
+    }
+    let manager = Manager::RequestAsync()?.join()?;
+    *kept = Some(manager.clone());
+    Ok(manager)
+}
 
 fn status(session: &Session) -> Result<Status> {
     session.GetPlaybackInfo()?.PlaybackStatus()
@@ -29,7 +59,7 @@ fn status(session: &Session) -> Result<Status> {
 /// What plays, else what is paused: `last` first, then what the system considers
 /// current.
 fn best(last: Option<&str>) -> Result<Option<Session>> {
-    let manager = Manager::RequestAsync()?.join()?;
+    let manager = manager()?;
     for session in manager.GetSessions()? {
         if status(&session) == Ok(Status::Playing) && !is_short(&session) {
             return Ok(Some(session));
@@ -70,7 +100,7 @@ fn repeat(session: &Session) -> Repeat {
 }
 
 fn find(source: &str) -> Result<Option<Session>> {
-    let manager = Manager::RequestAsync()?.join()?;
+    let manager = manager()?;
     Ok(manager
         .GetSessions()?
         .into_iter()
@@ -111,7 +141,7 @@ fn describe(session: &Session) -> Result<Playing> {
         toggle: controls.IsPlayPauseToggleEnabled()?
             || controls.IsPlayEnabled()?
             || controls.IsPauseEnabled()?,
-        seek: duration > 0 && controls.IsPlaybackPositionEnabled()?,
+        seek: duration > 0 && (controls.IsPlaybackPositionEnabled()? || slider(&source).is_some()),
         shuffle: controls.IsShuffleEnabled()?.then(|| shuffle(session)),
         repeat: controls.IsRepeatEnabled()?.then(|| repeat(session)),
         position,
@@ -192,12 +222,54 @@ pub fn media_command(source: Option<&str>, command: Command) -> bool {
     send().unwrap_or(false)
 }
 
+/// Players that let Windows move nothing in the song, with their program and the
+/// name of the slider that does it in their own window.
+fn slider(source: &str) -> Option<(&'static str, &'static str)> {
+    source
+        .starts_with("AppleInc.AppleMusic")
+        .then_some(("AppleMusic.exe", "LCDScrubber"))
+}
+
+/// Moves this slider, that counts in seconds. The window stays where it is.
+fn slide(program: &str, slider: &str, position: u64) -> Result<bool> {
+    let window = open_windows()
+        .into_iter()
+        .find(|window| window.path.rsplit('\\').next() == Some(program));
+    let Some(window) = window else {
+        return Ok(false);
+    };
+    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let run = || unsafe {
+        let automation: IUIAutomation2 =
+            CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+        automation.SetTransactionTimeout(PATIENCE)?;
+        let named = automation
+            .CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(slider))?;
+        automation
+            .ElementFromHandle(HWND(window.id as *mut _))?
+            .FindFirst(TreeScope_Descendants, &named)?
+            .GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)?
+            .SetValue(position as f64 / 1000.0)
+    };
+    let done = run();
+    if com.is_ok() {
+        unsafe { CoUninitialize() };
+    }
+    done.map(|()| true)
+}
+
 /// `position`: milliseconds from the start.
 pub fn media_seek(source: &str, position: u64) -> bool {
     let send = || -> Result<bool> {
         let Some(session) = find(source)? else {
             return Ok(false);
         };
+        let controls = session.GetPlaybackInfo()?.Controls()?;
+        if !controls.IsPlaybackPositionEnabled()?
+            && let Some((program, slider)) = slider(source)
+        {
+            return slide(program, slider, position);
+        }
         let start = session.GetTimelineProperties()?.StartTime()?.Duration;
         let ticks = i64::try_from(position)
             .unwrap_or_default()

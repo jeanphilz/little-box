@@ -11,15 +11,15 @@ mod platform {
     use lb_core::memory::{self, App, Mark, ServiceGroup};
 
     pub use lb_win::{
-        BrightnessWatch, Content, Desktop, DesktopEvent, DesktopSettings, FoundFile, Picture,
-        PinnedEvent, Shortcut, SoundWatch, active_program, animations_enabled, batteries,
-        battery_saver, busy_pids, buttons_down, buy, clipboard_text, close_windows,
+        BrightnessWatch, Content, Desktop, DesktopEvent, DesktopSettings, FoundFile, NoticeWatch,
+        Picture, PinnedEvent, Shortcut, SoundWatch, active_program, animations_enabled, app_called,
+        batteries, battery_saver, busy_pids, buttons_down, buy, clipboard_text, close_windows,
         computer_battery, computer_sound, connected, control_services, cursor_area, desktop_icons,
         desktop_icons_mark, dismiss_shell_panel, drives, everything_runs, everything_search,
-        fahrenheit, file_description, focus_window, hour24, idle, is_fullscreen, is_maximized_at,
-        let_clicks_through, local_time, lower, media_command, media_cover, media_seek,
-        media_volume, memory_status, now_playing, open_target, open_windows, own_mark, owns,
-        package_version, paste_into, pick_color, pick_folder, pin_to_desktop, places, price,
+        fahrenheit, file_description, focus_window, hide_level_panel, hour24, idle, is_fullscreen,
+        is_maximized_at, let_clicks_through, local_time, lower, media_command, media_cover,
+        media_seek, media_volume, memory_status, now_playing, open_target, open_windows, own_mark,
+        owns, package_version, paste_into, pick_color, pick_folder, pin_to_desktop, places, price,
         priority, processor_time, radios, recycle, restore_priority, resume, reveal,
         running_services, session_command, set_radio, shortcut_target, store_apps, suspend,
         user_folders, wait_for_exit, wallpaper, week_start,

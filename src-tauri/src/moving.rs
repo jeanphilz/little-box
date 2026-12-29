@@ -1,16 +1,16 @@
-//! From the copy of the website to the one of the Microsoft Store: only that one
-//! can sell. Its page opens, Windows installs it, then this copy removes itself
+//! From the copy of the website to the one of the Microsoft Store, for what was
+//! bought there, or while the website does not take payments. Its page opens, Windows installs it, then this copy removes itself
 //! and opens the other one. Nothing is removed before the other copy is there, and
 //! the settings stay on the disk, where both copies read them.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::{desktop, status};
+use crate::{desktop, gate, status, widgets};
 
 /// The package in the Store. Its name and its publisher give the end.
 const FAMILY: &str = "Otium.LittleBox_1y7w9ktbrxqz0";
@@ -21,6 +21,8 @@ const LONG: Duration = Duration::from_secs(30 * 60);
 
 /// Each request has its number: 0 when nothing is waited for.
 static ASKED: AtomicU32 = AtomicU32::new(0);
+/// The Store copy was started while this one runs: the page has to know.
+static OPENED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Serialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +36,47 @@ enum Stage {
     /// It cannot remove itself: Windows can.
     ByHand,
     Stopped,
+}
+
+/// The copy of the Store is on this computer, next to this one.
+pub fn is_installed() -> bool {
+    !status::is_store_package() && desktop::package_version(FAMILY).is_some()
+}
+
+/// This program is the one of the Store package, in any version:
+/// `…\WindowsApps\Name_1.2.1.0_x64__publisher\little-box.exe`.
+fn is_store_copy(program: &str) -> bool {
+    let Some((name, publisher)) = FAMILY.split_once('_') else {
+        return false;
+    };
+    let program = program.to_ascii_lowercase();
+    let start = format!("{}_", name.to_ascii_lowercase());
+    let end = format!("__{publisher}");
+    let mut folders = program.split(['\\', '/']);
+    folders.any(|folder| folder == "windowsapps")
+        && folders
+            .next()
+            .is_some_and(|folder| folder.starts_with(&start) && folder.ends_with(&end))
+}
+
+/// Both copies share one lock: started from the Store, the other one hands over
+/// to this one and closes. The window then offers to change copies. `arguments`:
+/// those of the program that has just closed, with its path first.
+pub fn note_second(app: &AppHandle, arguments: &[String]) {
+    let from_store = arguments
+        .first()
+        .is_some_and(|program| is_store_copy(program));
+    if from_store && widgets::sells() && !status::is_store_package() && !gate::suspended() {
+        OPENED.store(true, Ordering::Release);
+        let _ = app.emit("store-copy-opened", ());
+    }
+}
+
+/// Whether the Store copy was started since the last question. The window may
+/// not have been there to hear it.
+#[tauri::command]
+pub fn store_copy_opened() -> bool {
+    OPENED.swap(false, Ordering::AcqRel)
 }
 
 fn stage(installed: Option<&str>, own: &str) -> Stage {
@@ -135,6 +178,25 @@ mod tests {
         assert_eq!(stage(Some("1.1.1"), "1.2.1"), Stage::Older);
         assert_eq!(stage(Some("1.2.1"), "1.2.1"), Stage::Leaving);
         assert_eq!(stage(Some("1.3.0"), "1.2.1"), Stage::Leaving);
+    }
+
+    #[test]
+    fn the_copy_of_the_store_is_known_by_its_folder() {
+        let folder = r"C:\Program Files\WindowsApps\Otium.LittleBox_1.2.1.0_x64__1y7w9ktbrxqz0";
+        assert!(is_store_copy(&format!(r"{folder}\little-box.exe")));
+        assert!(is_store_copy(
+            &format!(r"{folder}\little-box.exe").to_uppercase()
+        ));
+        for other in [
+            "",
+            "--show",
+            r"C:\Users\me\AppData\Local\little-box\little-box.exe",
+            r"C:\Program Files\WindowsApps\Other.App_1.0.0.0_x64__1y7w9ktbrxqz0\app.exe",
+            r"C:\Program Files\WindowsApps\Otium.LittleBox_1.2.1.0_x64__other\app.exe",
+            r"C:\Otium.LittleBox_1.2.1.0_x64__1y7w9ktbrxqz0\little-box.exe",
+        ] {
+            assert!(!is_store_copy(other), "{other}");
+        }
     }
 
     #[test]

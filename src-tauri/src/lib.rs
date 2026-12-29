@@ -96,7 +96,10 @@ fn handle_second_instance(app: &tauri::AppHandle, args: &[String]) {
     }
     match requested_popup(args) {
         Some(label) => tools::request(app, label),
-        None => settings::open(app),
+        None => {
+            moving::note_second(app, args);
+            settings::open(app);
+        }
     }
 }
 
@@ -280,6 +283,9 @@ pub fn run() {
             usage::usage_today,
             capsule::capsule_state,
             capsule::capsule_shown,
+            capsule::capsule_answer,
+            capsule::capsule_app_icon,
+            capsule::capsule_app_open,
             saver::saver_open,
             saver::saver_state,
             saver::saver_ready,
@@ -306,6 +312,7 @@ pub fn run() {
             memory::memory_profile,
             memory::memory_restart_services,
             activation::activation_view,
+            activation::activation_buy,
             activation::activation_send,
             activation::activation_check,
             activation::activation_forget,
@@ -320,6 +327,7 @@ pub fn run() {
             status::open_download,
             status::check_update,
             moving::store_move,
+            moving::store_copy_opened,
             moving::store_move_cancel,
         ])
         .on_window_event(|window, event| {
@@ -422,6 +430,7 @@ pub fn run() {
                 if let Some(state) = app.try_state::<memory::MemoryState>() {
                     state.release_all();
                 }
+                capsule::release();
             }
             _ => {}
         }

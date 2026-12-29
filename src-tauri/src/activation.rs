@@ -5,9 +5,12 @@
 //! has the public key, thus the agreement is checked without the network, and a
 //! file changed by hand opens nothing. The contract is in `lib/activation.ts` of
 //! the service.
+//!
+//! A purchase made outside the Microsoft Store goes the same way: the service
+//! reserves a key, takes the payment in the browser, then agrees to that key.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -18,7 +21,7 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{status, widgets};
+use crate::{desktop, settings, status, widgets};
 
 /// Public key of the service, 32 bytes in base64. Set by the release workflow;
 /// without it, there is no page for the keys.
@@ -55,6 +58,51 @@ struct Store {
     key: String,
     state: State,
     license: String,
+    /// The key is being bought, or was: nobody has to agree to it.
+    checkout: bool,
+    /// The page of its payment, to open it again.
+    url: String,
+    /// Others that still wait: one was typed or bought since. Each can open everything.
+    aside: Vec<Request>,
+}
+
+/// A key that still waits, while another one is in its place.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Request {
+    key: String,
+    checkout: bool,
+    url: String,
+}
+
+impl Store {
+    /// Leaves the place to another key, without losing the one that waits there.
+    fn set_aside(&mut self) {
+        let request = Request {
+            key: std::mem::take(&mut self.key),
+            checkout: std::mem::take(&mut self.checkout),
+            url: std::mem::take(&mut self.url),
+        };
+        // Refused or unknown, there is nothing left to wait for.
+        if !request.key.is_empty() {
+            self.aside.push(request);
+        }
+        self.license.clear();
+        self.state = State::None;
+    }
+
+    /// Puts this key in the place of the present one, with what is known of it.
+    fn bring(&mut self, key: &str) {
+        if self.key == key {
+            return;
+        }
+        self.set_aside();
+        let known = self.aside.iter().position(|request| request.key == key);
+        let request = known.map(|at| self.aside.remove(at)).unwrap_or_default();
+        self.key = key.into();
+        self.checkout = request.checkout;
+        self.url = request.url;
+    }
 }
 
 pub struct ActivationState {
@@ -62,6 +110,8 @@ pub struct ActivationState {
     inner: Mutex<Store>,
     /// One request at a time, and when the last one was made.
     asked: Mutex<Option<Instant>>,
+    /// The next one of those that were set aside to be asked about.
+    turn: AtomicUsize,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -132,26 +182,36 @@ struct Answer {
 
 /// What an answer of the service leaves. `false`: it is not believed.
 fn apply(store: &mut Store, key: &str, answer: Answer, service: &[u8]) -> bool {
+    let agreed = || is_license(&answer.license, &store.install, service);
+    if answer.state == State::None || (answer.state == State::Active && !agreed()) {
+        return false;
+    }
+    // Another one waited there: it is not lost.
+    store.bring(key);
     match answer.state {
-        State::None => return false,
-        State::Active => {
-            if !is_license(&answer.license, &store.install, service) {
-                return false;
-            }
-            store.key = key.into();
-            store.license = answer.license;
-        }
+        State::Active => store.license = answer.license,
         // Withdrawn, it can be given back: it is still asked about.
-        State::Pending | State::Revoked => {
-            store.key = key.into();
-            store.license.clear();
-        }
+        State::Pending | State::Revoked => store.license.clear(),
         _ => {
             store.key.clear();
             store.license.clear();
         }
     }
     store.state = answer.state;
+    true
+}
+
+/// The same for a key that was set aside: it only takes the place of the present one
+/// once it opens something.
+fn apply_aside(store: &mut Store, key: &str, answer: Answer, service: &[u8]) -> bool {
+    match answer.state {
+        State::Active => return apply(store, key, answer, service),
+        State::None => return false,
+        State::Pending | State::Revoked => {}
+        State::Refused | State::Unknown | State::Used => {
+            store.aside.retain(|request| request.key != key);
+        }
+    }
     true
 }
 
@@ -180,6 +240,7 @@ impl ActivationState {
             path,
             inner: Mutex::new(store),
             asked: Mutex::new(None),
+            turn: AtomicUsize::new(0),
         }
     }
 }
@@ -192,8 +253,31 @@ fn new_install() -> Result<String, String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// One request. The error is a word that the page knows.
-fn ask(app: &AppHandle, key: &str) -> Result<(), String> {
+fn failed(error: reqwest::Error) -> String {
+    // Without its address: nothing of the key is in it, and nothing has to be.
+    eprintln!("activation: {}", error.without_url());
+    "failed".to_string()
+}
+
+/// The error is a word that the page knows.
+fn post(path: &str, body: &serde_json::Value) -> Result<reqwest::blocking::Response, String> {
+    let response = status::client()
+        .map_err(failed)?
+        .post(format!("{}{path}", status::origin()))
+        .json(body)
+        .send()
+        .map_err(failed)?;
+    if response.status().as_u16() == 429 {
+        return Err("wait".into());
+    }
+    response.error_for_status().map_err(failed)
+}
+
+/// How an answer changes what is kept.
+type Apply = fn(&mut Store, &str, Answer, &[u8]) -> bool;
+
+/// One request about a key.
+fn ask(app: &AppHandle, key: &str, apply: Apply) -> Result<(), String> {
     let service = service().ok_or("failed")?;
     let state = app.state::<ActivationState>();
     let install = {
@@ -204,30 +288,17 @@ fn ask(app: &AppHandle, key: &str) -> Result<(), String> {
         }
         store.install.clone()
     };
-    let failed = |error: reqwest::Error| {
-        // Without its address: nothing of the key is in it, and nothing has to be.
-        eprintln!("activation: {}", error.without_url());
-        "failed".to_string()
-    };
-    let response = status::client()
-        .map_err(failed)?
-        .post(format!("{}/api/activation", status::origin()))
-        .json(&serde_json::json!({
+    let response = post(
+        "/api/activation",
+        &serde_json::json!({
             "key": key,
             "install": install,
             "os": status::os_name(),
             "version": env!("CARGO_PKG_VERSION"),
-        }))
-        .send()
-        .map_err(failed)?;
-    if response.status().as_u16() == 429 {
-        return Err("wait".into());
-    }
-    let answer: Answer = response
-        .error_for_status()
-        .and_then(|response| response.json())
-        .map_err(failed)?;
-    let changed = {
+        }),
+    )?;
+    let answer: Answer = response.json().map_err(failed)?;
+    let (changed, bought) = {
         let mut store = lock(&state.inner);
         let before = store.clone();
         if !apply(&mut store, key, answer, &service) {
@@ -238,8 +309,13 @@ fn ask(app: &AppHandle, key: &str) -> Result<(), String> {
             save(&state.path, &store);
         }
         ACTIVE.store(store.state == State::Active, Ordering::Release);
-        changed
+        let bought =
+            store.checkout && before.state != State::Active && store.state == State::Active;
+        (changed, bought)
     };
+    if bought {
+        settings::change(app, |config| config.widgets.enabled = true);
+    }
     if changed {
         widgets::configure(app);
         let _ = app.emit("status-changed", ());
@@ -252,12 +328,34 @@ fn ask(app: &AppHandle, key: &str) -> Result<(), String> {
 pub fn follow(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<ActivationState>();
     let mut asked = lock(&state.asked);
-    let key = lock(&state.inner).key.clone();
-    if key.is_empty() || !is_offered() || asked.is_some_and(|at| at.elapsed() < PATIENCE) {
+    let (key, nothing) = {
+        let store = lock(&state.inner);
+        let nothing = store.key.is_empty() && store.aside.is_empty();
+        (store.key.clone(), nothing)
+    };
+    if nothing || !is_offered() || asked.is_some_and(|at| at.elapsed() < PATIENCE) {
         return Ok(());
     }
     *asked = Some(Instant::now());
-    ask(app, &key)
+    let present = if key.is_empty() {
+        Ok(())
+    } else {
+        ask(app, &key, apply)
+    };
+    // Everything is open: the others have nothing to add.
+    if is_active() {
+        return present;
+    }
+    // One of them each time, that the service is not asked too often.
+    let aside = {
+        let store = lock(&state.inner);
+        let turn = state.turn.fetch_add(1, Ordering::Relaxed) % store.aside.len().max(1);
+        store.aside.get(turn).map(|request| request.key.clone())
+    };
+    if let Some(key) = aside {
+        ask(app, &key, apply_aside)?;
+    }
+    present
 }
 
 /// This copy sells something, and can check an agreement. Never on Linux, where
@@ -266,12 +364,124 @@ fn is_offered() -> bool {
     cfg!(windows) && widgets::sells() && status::active() && service().is_some()
 }
 
+/// The price of a purchase that this copy can start outside the Store. Nothing
+/// there, on Linux, or while the service does not take payments.
+pub fn price_for_sale(app: &AppHandle) -> Option<String> {
+    (is_offered() && !status::is_store_package())
+        .then(|| app.state::<status::StatusState>().price())
+        .flatten()
+}
+
+#[derive(Deserialize)]
+struct Checkout {
+    key: String,
+    url: String,
+}
+
+/// Only a page of the service is opened.
+fn is_page_of(url: &str, origin: &str) -> bool {
+    url.strip_prefix(origin)
+        .is_some_and(|path| path.starts_with('/'))
+        && !url
+            .chars()
+            .any(|letter| letter.is_whitespace() || letter.is_control())
+}
+
+/// The key that the service reserves waits for its payment.
+fn reserve(store: &mut Store, checkout: Checkout, origin: &str) -> Option<()> {
+    let key = letters(&checkout.key)?;
+    if !is_page_of(&checkout.url, origin) {
+        return None;
+    }
+    // A key that waits for an agreement still waits.
+    store.bring(&key);
+    store.license.clear();
+    store.state = State::Pending;
+    store.checkout = true;
+    store.url = checkout.url;
+    Some(())
+}
+
+/// The page of the purchase that is not paid yet, which takes its place back.
+fn unpaid(store: &mut Store, origin: &str) -> Option<String> {
+    if !(store.checkout && store.state == State::Pending) {
+        let is_unpaid = |request: &&Request| request.checkout && is_page_of(&request.url, origin);
+        let key = store.aside.iter().find(is_unpaid)?.key.clone();
+        store.bring(&key);
+        store.state = State::Pending;
+    }
+    Some(store.url.clone()).filter(|url| is_page_of(url, origin))
+}
+
+/// Opens the page of the payment, the same one while it is waited for: a second
+/// key could be paid for on top of the first.
+fn pay(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<ActivationState>();
+    let mut asked = lock(&state.asked);
+    let origin = status::origin();
+    let (install, waiting) = {
+        let mut store = lock(&state.inner);
+        if store.install.is_empty() {
+            store.install = new_install()?;
+        }
+        let waiting = unpaid(&mut store, &origin);
+        save(&state.path, &store);
+        (store.install.clone(), waiting)
+    };
+    let url = match waiting {
+        Some(url) => url,
+        None => {
+            let response = post(
+                "/api/checkout",
+                &serde_json::json!({
+                    "install": install,
+                    "os": status::os_name(),
+                    "version": env!("CARGO_PKG_VERSION"),
+                }),
+            )?;
+            let checkout: Checkout = response.json().map_err(failed)?;
+            let mut store = lock(&state.inner);
+            reserve(&mut store, checkout, &origin).ok_or("failed")?;
+            save(&state.path, &store);
+            // Nobody has paid yet: the first question can wait.
+            *asked = Some(Instant::now());
+            store.url.clone()
+        }
+    };
+    if !desktop::open_target(&url) {
+        return Err("failed".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn activation_buy(app: AppHandle) -> Result<ActivationView, String> {
+    if price_for_sale(&app).is_none() || is_active() {
+        return Err("failed".into());
+    }
+    run(app, pay).await
+}
+
 #[derive(Serialize)]
 pub struct ActivationView {
     offered: bool,
     state: State,
     /// The end of the key, enough to recognize it.
     end: String,
+    /// The request is a purchase.
+    checkout: bool,
+    /// Another one that still waits.
+    aside: Option<AsideView>,
+}
+
+#[derive(Serialize)]
+struct AsideView {
+    end: String,
+    checkout: bool,
+}
+
+fn end_of(key: &str) -> String {
+    key.get(LETTERS - 5..).unwrap_or_default().to_string()
 }
 
 #[tauri::command]
@@ -286,7 +496,17 @@ pub fn activation_view(app: AppHandle) -> ActivationView {
         } else {
             store.state
         },
-        end: store.key.get(LETTERS - 5..).unwrap_or_default().to_string(),
+        end: end_of(&store.key),
+        checkout: store.checkout,
+        // A payment first: it is the one that must not be forgotten.
+        aside: store
+            .aside
+            .iter()
+            .max_by_key(|request| request.checkout)
+            .map(|request| AsideView {
+                end: end_of(&request.key),
+                checkout: request.checkout,
+            }),
     }
 }
 
@@ -300,7 +520,7 @@ pub async fn activation_send(app: AppHandle, key: String) -> Result<ActivationVi
         let state = app.state::<ActivationState>();
         let mut asked = lock(&state.asked);
         *asked = Some(Instant::now());
-        ask(app, &key)
+        ask(app, &key, apply)
     })
     .await
 }
@@ -310,16 +530,18 @@ pub async fn activation_check(app: AppHandle) -> Result<ActivationView, String> 
     run(app, follow).await
 }
 
-/// Another key is going to be used: this request is left.
+/// Another key is going to be used: this request is left. A purchase is still
+/// followed, as it may be paid in the browser.
 #[tauri::command]
 pub fn activation_forget(app: AppHandle) -> ActivationView {
     {
         let state = app.state::<ActivationState>();
         let mut store = lock(&state.inner);
         if !is_active() {
-            store.key.clear();
-            store.license.clear();
-            store.state = State::None;
+            if !store.checkout {
+                store.key.clear();
+            }
+            store.set_aside();
             save(&state.path, &store);
         }
     }
@@ -462,5 +684,141 @@ mod tests {
             let answer: Answer = serde_json::from_str(&format!(r#"{{"state":"{word}"}}"#)).unwrap();
             assert_eq!(answer.state, state);
         }
+    }
+
+    fn checkout(url: &str) -> Checkout {
+        // Named so that it is not taken for a secret.
+        let shown = "LBX-01ABC-10DEF-GHJKM-NPQRS-TVWXY-Z2345-67890-11100";
+        Checkout {
+            key: shown.into(),
+            url: url.into(),
+        }
+    }
+
+    #[test]
+    fn only_a_page_of_the_service_is_opened_for_a_payment() {
+        let origin = "https://little-box.site";
+        let mut store = Store::default();
+        for url in [
+            "https://little-box.site.example.org/pay",
+            "https://little-box.site@example.org/pay",
+            "http://little-box.site/pay",
+            "file:///C:/Windows/notepad.exe",
+            "https://little-box.site/pay now",
+        ] {
+            assert!(
+                reserve(&mut store, checkout(url), origin).is_none(),
+                "{url}"
+            );
+        }
+        assert_eq!(store.state, State::None);
+        let url = "https://little-box.site/pay/1";
+        assert!(reserve(&mut store, checkout(url), origin).is_some());
+        assert_eq!((store.state, store.checkout), (State::Pending, true));
+        assert_eq!((store.key.len(), store.url.as_str()), (LETTERS, url));
+    }
+
+    #[test]
+    fn a_purchase_is_followed_like_a_key() {
+        let service = pair().public_key().as_ref().to_vec();
+        let mut store = Store {
+            install: INSTALL.into(),
+            ..Store::default()
+        };
+        let origin = "https://little-box.site";
+        reserve(&mut store, checkout("https://little-box.site/pay"), origin).unwrap();
+        let key = store.key.clone();
+        for state in [State::Pending, State::Active] {
+            let agreement = if state == State::Active {
+                license(INSTALL)
+            } else {
+                String::new()
+            };
+            assert!(apply(&mut store, &key, answer(state, agreement), &service));
+            assert_eq!((store.state, store.checkout), (state, true));
+        }
+        // A payment that failed is still known to be a payment.
+        assert!(apply(
+            &mut store,
+            &key,
+            answer(State::Refused, String::new()),
+            &service
+        ));
+        assert_eq!((store.state, store.checkout), (State::Refused, true));
+        // A key typed afterwards is not.
+        assert!(apply(
+            &mut store,
+            "KEY",
+            answer(State::Pending, String::new()),
+            &service
+        ));
+        assert!(!store.checkout && store.url.is_empty());
+    }
+
+    #[test]
+    fn neither_a_key_nor_a_payment_is_lost_for_another() {
+        let service = pair().public_key().as_ref().to_vec();
+        let origin = "https://little-box.site";
+        let url = "https://little-box.site/pay";
+        let word = |state| answer(state, String::new());
+        let mut store = Store {
+            install: INSTALL.into(),
+            ..Store::default()
+        };
+        // A key was given, then its owner buys: both are waited for.
+        assert!(apply(&mut store, "GIFT", word(State::Pending), &service));
+        reserve(&mut store, checkout(url), origin).unwrap();
+        let bought = store.key.clone();
+        assert!(store.checkout && store.aside.len() == 1);
+        assert!(apply_aside(
+            &mut store,
+            "GIFT",
+            word(State::Pending),
+            &service
+        ));
+        assert_eq!((store.key == bought, store.aside.len()), (true, 1));
+
+        // Another key is wanted: the payment goes on, and is not made twice.
+        store.set_aside();
+        assert_eq!((store.state, store.aside.len()), (State::None, 2));
+        assert!(apply(&mut store, "TYPO", word(State::Unknown), &service));
+        assert_eq!((store.state, store.aside.len()), (State::Unknown, 2));
+        assert_eq!(unpaid(&mut store, origin).as_deref(), Some(url));
+        assert!(store.key == bought && store.checkout && store.aside.len() == 1);
+
+        // The one that was given is agreed to, with its signature only.
+        assert!(!apply_aside(
+            &mut store,
+            "GIFT",
+            word(State::Active),
+            &service
+        ));
+        let agreed = answer(State::Active, license(INSTALL));
+        assert!(apply_aside(&mut store, "GIFT", agreed, &service));
+        assert_eq!((store.state, store.key.as_str()), (State::Active, "GIFT"));
+        assert!(!store.checkout && store.aside[0].key == bought);
+
+        // The key of the receipt, typed by hand, is still the purchase.
+        assert!(apply(&mut store, &bought, word(State::Pending), &service));
+        assert!(store.checkout && store.url == url);
+
+        // A payment that failed is not waited for any more.
+        store.set_aside();
+        assert!(apply_aside(
+            &mut store,
+            &bought,
+            word(State::Refused),
+            &service
+        ));
+        assert!(store.aside.iter().all(|request| request.key != bought));
+        assert_eq!(unpaid(&mut store, origin), None);
+        assert_eq!(store.state, State::None);
+    }
+
+    #[test]
+    fn a_file_of_the_last_version_is_read() {
+        let old = r#"{"install":"a","key":"K","state":"pending","license":""}"#;
+        let store: Store = serde_json::from_str(old).unwrap();
+        assert!(store.state == State::Pending && store.aside.is_empty());
     }
 }

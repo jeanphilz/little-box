@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cardOf, clock, interrupts, playing, safe, told, weight } from "./told";
+import { cardOf, clock, interrupts, playing, safe, told, tooLate, weight } from "./told";
 
 describe("what the capsule tells", () => {
   it("writes the time left without needless hours", () => {
@@ -33,7 +33,7 @@ describe("what the capsule tells", () => {
     expect(interrupts({ kind: "wifi", name: "Home" }, "timer")).toBe(true);
   });
 
-  it("names the application under who sings", () => {
+  it("shows the logo of the application beside who sings, not its name", () => {
     const song = playing({
       source: "a",
       app: "Spotify",
@@ -41,7 +41,41 @@ describe("what the capsule tells", () => {
       artist: "Singer",
       playing: true,
     });
-    expect([song.title, song.text, song.note]).toEqual(["Song", "Singer", "Spotify"]);
+    expect([song.title, song.text]).toEqual(["Song", "Singer"]);
+    expect(song.end).toContain("logo");
+    expect(song.end).not.toContain("Spotify");
+  });
+
+  it("gives a notification its buttons, and a call its two handsets", () => {
+    const notice = {
+      kind: "notice" as const,
+      id: 7,
+      app: "Chat",
+      title: "Ana <3",
+      text: "Hi",
+      call: false,
+      actions: [{ label: "Open & read", role: "plain" as const, at: 1 }],
+    };
+    const message = told(notice);
+    expect(message?.id).toBe("notice-7");
+    expect(message?.end).toContain('data-press="1"');
+    expect(message?.end).toContain("Open &#38; read");
+    const call = told({
+      ...notice,
+      call: true,
+      actions: [
+        { label: "Decline", role: "decline", at: 1 },
+        { label: "Accept", role: "answer", at: 0 },
+      ],
+    });
+    expect(call?.end.match(/<svg/g)).toHaveLength(2);
+    expect(call?.end).toContain('aria-label="Decline"');
+    expect(interrupts(notice, "home")).toBe(true);
+    // Windows took it away before it was read.
+    const late = tooLate(notice);
+    expect([late.id, late.title, late.end, late.late]).toEqual(["notice-7", "Ana <3", "", true]);
+    // Without a title, the name of the application is the first line.
+    expect(told({ ...notice, title: "" })?.title).toBe("Chat");
   });
 
   it("says a low battery with its level", () => {

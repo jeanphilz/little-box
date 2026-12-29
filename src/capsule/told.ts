@@ -9,11 +9,25 @@ export type News =
   | { kind: "charging" | "unplugged" | "low"; level: number }
   | { kind: "full" | "offline" | "music" }
   | { kind: "device"; name: string; level: number | null }
+  | ({ kind: "notice" } & Notice)
   | { kind: "gone" | "wifi" | "shot" | "downloaded"; name: string };
+
+/** As `Notice` in src-tauri/crates/lb-core/src/notice.rs. */
+export interface Notice {
+  id: number;
+  app: string;
+  title: string;
+  text: string;
+  actions: { label: string; role: "plain" | "answer" | "video" | "decline"; at: number }[];
+  /** Somebody calls: it stays until there is an answer. */
+  call: boolean;
+}
 
 export interface Song {
   source: string;
   app: string;
+  /** What its picture is read from. */
+  icon?: string | null;
   title: string;
   artist: string;
   playing: boolean;
@@ -33,8 +47,10 @@ export interface Activity {
   icon: string;
   title: string;
   text: string;
-  /** Under it, smaller. */
-  note?: string;
+  /** A notification of another application, with its buttons. */
+  notice?: Notice;
+  /** Windows took it away: it can still be read, but not answered. */
+  late?: boolean;
   /** At the end of the line. */
   end: string;
   /** It stays while it lasts. */
@@ -109,10 +125,33 @@ export function told(news: News): Activity | null {
       return say("shot", "#d8a5ff", ICONS.shot, "capsule.shot", news.name);
     case "downloaded":
       return say("downloaded", "#5ee6c5", ICONS.done, "capsule.downloaded", news.name);
+    case "notice":
+      return noticed(news);
     case "music":
       return null;
   }
 }
+
+/** What an application has to say, in its own words. */
+export function noticed(notice: Notice): Activity {
+  const { id, app, title, text, call, actions } = notice;
+  const buttons = actions
+    .map(({ label, role, at }) => (call ? `<button type="button" class="dial is-${role}" data-press="${at}" aria-label="${safe(label)}">${ICONS[role === "plain" ? "answer" : role]}</button>` : `<button type="button" class="act" data-press="${at}" dir="auto">${safe(label)}</button>`))
+    .join("");
+  return {
+    id: `notice-${id}`,
+    tint: call ? GREEN : "#cfd6e4",
+    icon: `<span class="app" data-app="${safe(app)}">${ICONS.bell}</span>`,
+    // Some only have a text.
+    title: title || app,
+    text: title ? text : text || app,
+    end: buttons && `<span class="${call ? "dials" : "acts"}">${buttons}</span>`,
+    notice,
+  };
+}
+
+/** Without its buttons, once Windows took it away. */
+export const tooLate = (notice: Notice): Activity => ({ ...noticed({ ...notice, actions: [] }), late: true });
 
 /** Seen at a glance, while it changes. `level`: in hundredths. */
 export interface Gauge extends Activity {
@@ -159,8 +198,7 @@ export function playing(song: Song): Activity {
     icon: '<span class="cover"></span>',
     title: song.title,
     text: song.artist,
-    note: song.app,
-    end: '<span class="eq"><i></i><i></i><i></i><i></i></span>',
+    end: '<span class="logo"></span>',
     live: true,
   };
 }

@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { joinColon, t } from "../i18n";
+import { joinColon, t, type Key } from "../i18n";
 import { iconElement } from "../icons";
 import { element, renderers, save, state, type Capsule, type Config } from "../state";
 import { KINDS, room, SIZES, type Kind, type Size } from "../widgets/layout";
@@ -16,6 +16,7 @@ import type { Chosen, Face } from "../widgets/face";
 import { isHidden } from "./arrange";
 import { createFace } from "../widgets/tiles";
 import { storeMove } from "./moving";
+import { startCheckout } from "./activation";
 import { drawBeams, drawPrice, goldWindow } from "./premium";
 
 type Place = NonNullable<Config["widgets"]["place"]>;
@@ -26,8 +27,12 @@ interface Offer {
   premium: Kind[];
   owned: boolean;
   price: string | null;
-  /** This copy can sell: it comes from the Microsoft Store. */
+  /** This copy comes from the Microsoft Store, which sells by itself. */
   store: boolean;
+  /** Outside the Store, the service takes the payment. */
+  checkout: boolean;
+  /** The copy of the Store is also on this computer. */
+  installed: boolean;
 }
 
 /** As `Screen` in src-tauri/src/widgets.rs, in pixels of the desktop. */
@@ -50,7 +55,7 @@ interface Screens {
 }
 
 /** Until it is known, nothing is refused. */
-let offer: Offer = { premium: [], capsule: false, owned: false, price: null, store: true };
+let offer: Offer = { premium: [], capsule: false, owned: false, price: null, store: true, checkout: false, installed: false };
 const locked = (kind: Kind) => !offer.owned && offer.premium.includes(kind);
 /** At least one can be used. */
 export const widgetsAllowed = () => !KINDS.every(locked);
@@ -79,6 +84,11 @@ export function initWidgets() {
   const refusals = [element("widgets-shop-status"), element("gold-status")];
   const reward = goldWindow(purchase);
   const move = storeMove();
+  const gold = element<HTMLDialogElement>("gold");
+  /** For whoever bought in the Store, and for what it sends. */
+  const bought = element("gold-store");
+  const privacy = element("gold-privacy");
+  const hints = document.querySelectorAll<HTMLElement>('[data-i18n="widgets.shopHint"]');
   let lit = false;
   let buying = false;
   const nothing = element("widgets-nothing");
@@ -322,22 +332,23 @@ export function initWidgets() {
     options(element("capsule-corners"), corners.map((corner) => [corner, ""]), capsule.corner, change("corner"));
     corners.forEach((corner, at) => {
       const button = element("capsule-corners").children[at] as HTMLElement;
-      button.className = `corner-point is-${corner}`;
-      button.title = t(`capsule.${corner}`);
-      button.setAttribute("aria-label", button.title);
+      button.className = `corner-scene is-${corner}`;
+      // The gesture itself: the pointer goes to the edge, and the capsule comes out.
+      button.innerHTML = '<span class="scene-screen"><i class="scene-window"></i><i class="scene-edge"></i><i class="scene-pill"></i><svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1v12l3.2-2.900 2 4.600 2.100-.9-2-4.500H11z"/></svg></span><span class="scene-name"></span>';
+      button.lastElementChild!.textContent = t(`capsule.${corner}`);
     });
     options(element("capsule-level"), [[true, t("capsule.front")], [false, t("capsule.behind")]], capsule.front, change("front"));
     options(element("capsule-when"), [[false, t("capsule.events")], [true, t("capsule.always")]], capsule.stays, change("stays"));
     chime.checked = capsule.sound;
     rest.checked = capsule.saver;
-    const told = ["volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
+    const told = ["notice", "volume", "light", "charge", "low", "device", "wifi", "shot", "download", "timer", "music"] as const;
     const holder = element("capsule-tells");
     if (!holder.childElementCount) {
       for (const name of told) {
         const label = document.createElement("label");
         label.className = "check";
         // Only Windows tells it.
-        label.hidden = name === "light" && state.platform?.os === "linux";
+        label.hidden = (name === "light" || name === "notice") && state.platform?.os === "linux";
         const box = document.createElement("input");
         box.type = "checkbox";
         box.addEventListener("change", () => {
@@ -448,7 +459,13 @@ export function initWidgets() {
     forget.hidden = !place;
     shop.hidden = offer.owned || !(offer.premium.length || offer.capsule);
     thanks.hidden = !offer.owned;
-    drawPrice(buy, offer.price);
+    drawPrice(buy, offer.price, offer.installed);
+    bought.hidden = privacy.hidden = offer.store || !offer.checkout;
+    // The Store opens every computer of the account; a key, the one where it is used.
+    for (const hint of hints) {
+      hint.dataset.i18n = !offer.store && offer.checkout ? "widgets.shopHintKey" : "widgets.shopHint";
+      hint.textContent = t(hint.dataset.i18n as Key);
+    }
     if (!shop.hidden && !lit) {
       lit = true;
       drawBeams(element<HTMLCanvasElement>("shop-beams"));
@@ -524,6 +541,8 @@ export function initWidgets() {
   async function readOffer() {
     offer = await invoke<Offer>("widgets_offer").catch(() => offer);
     if (state.config) draw();
+    // Paid, in the browser or with a key: nothing is left to sell.
+    if (offer.owned && gold.open) gold.close();
   }
 
   enabled.addEventListener("change", () => {
@@ -573,13 +592,18 @@ export function initWidgets() {
     for (const refused of refusals) refused.hidden = true;
     const sold = KINDS.filter((kind) => locked(kind) && kind !== wanted);
     if (wanted) sold.splice(Math.min(2, Math.ceil(sold.length / 2)), 0, wanted);
-    return reward.open(sold, offer.price);
+    return reward.open(sold, offer.price, isCapsuleLocked(), offer.installed);
   }
 
   /** Whether the widgets can be used now. */
   async function purchase() {
+    if (!offer.store && offer.checkout) {
+      // It stays open while the payment is made.
+      await startCheckout();
+      return false;
+    }
     if (!offer.store) {
-      move();
+      move(offer.installed);
       // The golden window gives its place.
       return true;
     }
@@ -599,6 +623,20 @@ export function initWidgets() {
     return offer.owned;
   }
   buy.addEventListener("click", () => showOffer());
+  bought.addEventListener("click", () => {
+    gold.close();
+    move(offer.installed);
+  });
+  /** "Open", in the Store, leads here while this copy runs: it offers the way. */
+  async function followStore() {
+    if (!(await invoke<boolean>("store_copy_opened").catch(() => false))) return;
+    await readOffer();
+    const sells = offer.premium.length > 0 || offer.capsule;
+    if (offer.store || offer.owned || !sells) return;
+    if (gold.open) gold.close();
+    move(offer.installed);
+  }
+  listen("store-copy-opened", followStore);
   // The administration has changed what is sold.
   listen("status-changed", readOffer);
   // A screen was plugged in, or unplugged.
@@ -606,6 +644,8 @@ export function initWidgets() {
 
   renderers.push(draw, picture);
   readOffer();
+  // It may have been started before this window was there.
+  followStore();
   return {
     show() {
       shown = true;

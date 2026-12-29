@@ -1316,6 +1316,7 @@
                   <summary><h2 data-i18n="activation.title"></h2></summary>
                   <p class="hint tip" data-i18n="activation.about"></p>
                   <p id="activation-state" class="activation-state" role="status"></p>
+                  <p id="activation-aside" role="status" hidden></p>
                   <form id="activation-form" class="activation-form">
                     <input id="activation-key" class="lb-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" maxlength="120" placeholder="LBX-…" data-i18n-label="activation.key" />
                     <button type="submit" id="activation-send" class="lb-btn lb-btn-solid" data-i18n="activation.send"></button>
@@ -1398,7 +1399,7 @@
       <h2 id="store-move-title" data-i18n="move.title"></h2>
       <p data-i18n="move.why"></p>
       <ol class="move-steps">
-        <li data-i18n="move.first"></li>
+        <li id="store-move-first" data-i18n="move.first"></li>
         <li data-i18n="move.second"></li>
         <li data-i18n="move.third"></li>
       </ol>
@@ -1416,9 +1417,13 @@
         <div id="gold-hand" aria-hidden="true" inert></div>
         <h2 id="gold-title" data-i18n="widgets.shopTitle"></h2>
         <p data-i18n="widgets.shopHint"></p>
+        <ul id="gold-list"></ul>
         <button type="button" id="gold-buy" class="gold-plate"></button>
+        <p id="gold-payment" role="status" hidden></p>
         <p class="gold-error" id="gold-status" role="status" hidden></p>
         <button type="button" id="gold-key" data-i18n="activation.have" hidden></button>
+        <button type="button" id="gold-store" data-i18n="widgets.storeOwner" hidden></button>
+        <p id="gold-privacy" data-i18n="widgets.payPrivacy" hidden></p>
       </div>
     </dialog>
 

@@ -38,7 +38,9 @@ themselves.
   > trust to register global keyboard shortcuts, insert accented letters and saved texts
   > in the active application, show the clipboard history, search files, place widgets on
   > the desktop, and list the memory used by running applications. What is typed is
-  > neither recorded nor sent, and the clipboard history stays on the device.
+  > neither recorded nor sent, and the clipboard history stays on the device. The capsule
+  > shows the notifications that Windows displays, read through UI Automation; they are
+  > neither saved nor sent.
 
 - **Why `radios`**:
 
@@ -49,7 +51,8 @@ themselves.
   `lrclib.net`, once lyrics are turned on; the chosen city to
   `nominatim.openstreetmap.org` and its position to `api.met.no`, for the weather; an
   activation key, once sent, with the version, the system and a random number of this
-  installation to `little-box.site`.
+  installation to `little-box.site`; the same three, without a key, when a payment outside
+  the Store is started (never from the Store copy).
 
 - **Notes for certification**:
 
@@ -171,12 +174,32 @@ them, chosen in the administration of the site, with one payment for all:
    under **Widgets premium**. The running copies follow within six hours.
 
 A widget that is sold stays visible in the settings, with the word "Premium". The Store copy opens
-the purchase window of Windows. The one of the site cannot sell: it explains the way, opens the
+the purchase window of Windows. The one of the site pays on the website (see below). While the
+website does not take payments, it cannot sell: it explains the way, opens the
 page of little-box in the Store and waits. Once the Store copy is installed, in the same version
 or a later one, the copy of the site removes itself silently (`/S /STORE=…`, see
 `src-tauri/src/moving.rs` and `installer-hooks.nsh`) and opens the other one. The settings stay in
 `%APPDATA%`, where the Store copy reads them the first time. While the Store is still behind,
-nothing is removed.
+nothing is removed. If the Store copy is already installed, its page only says "Open": while the
+copy of the site runs, it is the one that answers, and it then offers to switch.
+
+### Payment outside the Store
+
+The copy of the site sells once the service says a price. Until then, nothing changes for it.
+Linux never sells. It also needs `ACTIVATION_PUBLIC_KEY` (see below). The service provides:
+
+| Request | Expected |
+|---|---|
+| `GET /api/status` | `price`: text of at most 24 bytes, for example `4,99 €`, only while payments are open |
+| `POST /api/checkout` `{install, os, version}` | `{key, url}`: a new key reserved for this purchase, and its payment page, on the same origin. `429` if asked too often |
+| `POST /api/activation` | For that key: `pending` until it is paid, then `active` with the licence; `refused` if the payment fails or expires |
+
+The key opens the computer where it was bought, and the window says so. The buyer must also receive
+it (on the receipt), to enter it in **Activation keys** if this computer forgot it. A purchase that
+is not finished stays followed when another key is entered, and is opened again rather than made
+twice; a key that waits for its approval also stays followed during a purchase. The licence has the
+scope `premium`, so it covers the widgets sold later. A purchase made in the Store is not seen by
+the copy of the site: that one offers to move to the Store.
 
 ### Activation keys
 
