@@ -29,6 +29,8 @@ interface State {
   hour24: boolean;
   /** An application is in full screen. */
   paused: boolean;
+  /** An application is in front, whatever its size. */
+  behind: boolean;
   /** The battery saver is on. */
   saving: boolean;
 }
@@ -54,7 +56,7 @@ const opens = (kind: Kind) => (state.os === "windows" && (kind === "date" || kin
 const DISCRETE: Kind[] = ["clock", "digital", "date", "month", "world", "notes"];
 /** Drawn every second: calm, they go from minute to minute. */
 const TICKING: Kind[] = ["clock", "digital"];
-/** The music is asked for less often on the battery saver. */
+/** The music is asked for less often behind an application and on the battery saver. */
 const SLOW = 3000;
 /** Without an answer, the close button leaves by itself. */
 const CLOSING = 6000;
@@ -84,6 +86,7 @@ let held: { kind: Kind; x: number; y: number; far: boolean; at: { x: number; y: 
 let sizing: { kind: Kind; x: number; y: number; moved: boolean } | null = null;
 
 let paused = false;
+let behind = false;
 let saving = false;
 let plain = false;
 /** The tile that shows its close button, after a right click. */
@@ -117,9 +120,9 @@ async function follow(kind: Kind) {
   clearTimeout(tile.timer);
   // The full screen came during the answer: the end of it starts again.
   if (paused && !DISCRETE.includes(kind)) return tile.face.pause?.();
-  if (paused || ((saving || plain) && TICKING.includes(kind))) next = Math.max(next, untilMinute());
+  if (paused || ((behind || saving || plain) && TICKING.includes(kind))) next = Math.max(next, untilMinute());
   // Whoever started the timer looks at its seconds.
-  else if (saving && kind !== "timer") next = Math.max(next, SLOW);
+  else if ((behind || saving) && kind !== "timer") next = Math.max(next, SLOW);
   tile.timer = setTimeout(() => follow(kind), next);
 }
 
@@ -151,15 +154,21 @@ function pause(on: boolean) {
   calm();
 }
 
+function goBehind(on: boolean) {
+  if (behind === on) return;
+  behind = on;
+  calm();
+}
+
 function saveBattery(on: boolean) {
   if (saving === on) return;
   saving = on;
   calm();
 }
 
-const still = () => paused || saving || plain;
+const still = () => paused || behind || saving || plain;
 
-/** Behind an application that fills the screen and on the battery saver, nothing
+/** Behind an application, whatever its size, and on the battery saver, nothing
  * moves by itself. */
 function calm() {
   group.classList.toggle("is-calm", still());
@@ -464,6 +473,7 @@ async function load() {
   group.classList.toggle("is-still", placed);
   calm();
   tiles = state.config.widgets.tiles;
+  goBehind(state.behind);
   saveBattery(state.saving);
   pause(state.paused);
   lay();
@@ -499,6 +509,7 @@ async function start() {
   });
   await listen("widgets-changed", load);
   await listen<boolean>("widgets-paused", ({ payload }) => pause(payload));
+  await listen<boolean>("widgets-behind", ({ payload }) => goBehind(payload));
   await listen<boolean>("widgets-saving", ({ payload }) => saveBattery(payload));
   await listen<TimerState>("timer-changed", ({ payload }) => {
     tell("timer", payload);

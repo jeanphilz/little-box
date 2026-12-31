@@ -12,6 +12,11 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Fixes
+
+- Widgets (Windows): they are still behind any application in front, not only one that fills the screen. The second hand, the lines of the seconds and the controls of the music come back with the desktop (#93).
+- Widgets: the lines around the digital clock are hidden while the widgets are still (#93).
+
 ## 1.2.2
 
 <!-- status force="false" min="0.0.0" message="" beta="false" -->

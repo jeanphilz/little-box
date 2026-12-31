@@ -314,7 +314,7 @@ function music(tile: HTMLElement, ask: Ask): Face {
   /** Lyrics, except on the small tile: wanted, and of which track. */
   let wanting = false;
   let sung = "";
-  /** Neither a full screen nor the battery saver. */
+  /** Neither an application in front nor the battery saver. */
   let allowed = true;
   /** What the pane shows: nothing yet, a sentence, or the lyrics. */
   let words: "" | "note" | "lines" = "";

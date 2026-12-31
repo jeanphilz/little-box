@@ -42,6 +42,8 @@ static HOLDING: AtomicBool = AtomicBool::new(false);
 static HITS_READY: AtomicBool = AtomicBool::new(false);
 /// An application fills the screen: nothing moves behind it.
 static PAUSED: AtomicBool = AtomicBool::new(false);
+/// An application is in front, whatever its size: nothing moves by itself.
+static BEHIND: AtomicBool = AtomicBool::new(false);
 /// The battery saver is on: nothing moves by itself.
 static SAVING: AtomicBool = AtomicBool::new(false);
 /// Middle of the window, in pixels of the desktop: tells its screen.
@@ -295,6 +297,7 @@ fn redraw(app: &AppHandle) {
 fn open(app: &AppHandle) -> tauri::Result<()> {
     *lock(&ICONS) = desktop::desktop_icons();
     PAUSED.store(desktop::is_fullscreen(), Ordering::Release);
+    BEHIND.store(desktop::is_app_in_front(), Ordering::Release);
     SAVING.store(desktop::battery_saver(), Ordering::Release);
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("widgets.html".into()))
         .title("little-box widgets")
@@ -451,8 +454,8 @@ const SCREENS_EVERY: Duration = Duration::from_secs(5);
 /// Later than this, the computer was asleep, or its time was changed.
 const LATE: Duration = Duration::from_secs(10);
 
-/// Tells the page when an application fills the screen and when it leaves, when the computer wakes up
-/// and when the icons of the desktop move.
+/// Tells the page when an application comes in front or fills the screen and when it leaves,
+/// when the computer wakes up and when the icons of the desktop move.
 fn watch_desktop(app: AppHandle) {
     std::thread::spawn(move || {
         let mut read = Instant::now();
@@ -469,6 +472,10 @@ fn watch_desktop(app: AppHandle) {
             let hidden = full || is_covered();
             if PAUSED.swap(hidden, Ordering::AcqRel) != hidden {
                 let _ = app.emit_to(WINDOW, "widgets-paused", hidden);
+            }
+            let behind = desktop::is_app_in_front();
+            if BEHIND.swap(behind, Ordering::AcqRel) != behind {
+                let _ = app.emit_to(WINDOW, "widgets-behind", behind);
             }
             let now = SystemTime::now();
             // Backwards, the time was changed.
@@ -655,6 +662,7 @@ pub struct WidgetsState {
     /// Hours from 0 to 23, rather than twice 12.
     hour24: bool,
     paused: bool,
+    behind: bool,
     saving: bool,
 }
 
@@ -698,6 +706,7 @@ pub async fn widgets_state(app: AppHandle) -> Option<WidgetsState> {
         fahrenheit,
         hour24,
         paused: PAUSED.load(Ordering::Acquire),
+        behind: BEHIND.load(Ordering::Acquire),
         saving: SAVING.load(Ordering::Acquire),
     })
 }

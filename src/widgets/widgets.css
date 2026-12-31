@@ -272,7 +272,7 @@ html:has(body.desk) {
   will-change: transform;
 }
 
-/* Behind an application that fills the screen, and on the battery saver, only the
+/* Behind an application, whatever its size, and on the battery saver, only the
    minutes go on. */
 .is-calm .seconds {
   opacity: 0;
@@ -312,8 +312,7 @@ html:has(body.desk) {
 }
 
 .is-calm .rim path {
-  stroke: var(--lb-ink-primary);
-  opacity: 0.16;
+  opacity: 0;
 }
 
 /* The controls of the music only come with the pointer. */
