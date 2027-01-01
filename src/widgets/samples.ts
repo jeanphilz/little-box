@@ -3,8 +3,8 @@
 
 import type { Playing } from "../playing";
 import type { Battery } from "../launcher/quick";
-import type { TimerState, Usage } from "./extras";
-import type { Ask } from "./face";
+import type { TimerState, Usage, Wifi } from "./extras";
+import type { Ask, Countdown } from "./face";
 import type { Weather } from "./tiles";
 
 /** Drawn for little-box: nobody's album. */
@@ -52,6 +52,8 @@ function answer(command: string, args: Record<string, unknown> = {}): unknown {
       return new TextEncoder().encode(COVER).buffer;
     case "computer_load":
       return { processor: 18, memory: 54, disk: 71 };
+    case "computer_wifi":
+      return { on: true, name: "little-box" } satisfies Wifi;
     case "media_now":
       return { ...playing };
     case "media_picture":
@@ -63,6 +65,13 @@ function answer(command: string, args: Record<string, unknown> = {}): unknown {
     }
   }
   return null;
+}
+
+/** A day not far away, whenever it is looked at. */
+export function sampleCountdown(name: string): Countdown {
+  const now = new Date();
+  const day = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 12));
+  return { date: day.toISOString().slice(0, 10), name };
 }
 
 export const sample: Ask = async <T>(command: string, args?: Record<string, unknown>) => answer(command, args) as T;

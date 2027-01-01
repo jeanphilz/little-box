@@ -57,7 +57,7 @@ pub use foreground::{active_program, idle};
 pub use hook::{Engine, KeyReport, Listener, Options, VolumeListener};
 pub use icons::icon_png;
 pub use layout::{Layout, key_chars, layouts};
-pub use links::connected;
+pub use links::{connected, wifi};
 pub use media::{media_command, media_cover, media_seek, now_playing};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, lower, memory_status, own_mark,

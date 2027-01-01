@@ -29,7 +29,7 @@ mod x11;
 pub use apps::{Application, application_icon, applications, user_folders};
 pub use awake::Awake;
 pub use batteries::{batteries, battery_saver, computer_battery};
-pub use controls::{SoundWatch, computer_sound, connected, radios, set_radio};
+pub use controls::{SoundWatch, computer_sound, connected, radios, set_radio, wifi};
 pub use deskicons::{desktop_icons, desktop_icons_mark};
 pub use desktop::{
     Content, Desktop, DesktopEvent, DesktopListener, DesktopSettings, OpenWindow, Picture,

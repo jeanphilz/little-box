@@ -790,6 +790,7 @@ fn opens(kind: Kind) -> (&'static [&'static str], &'static str) {
         }
         Kind::Weather => (&["Microsoft.BingWeather_"], ""),
         Kind::Battery => (&[], "ms-settings:bluetooth"),
+        Kind::Network => (&[], "ms-settings:network-wifi"),
         Kind::Date
         | Kind::Month
         | Kind::Music
@@ -797,7 +798,8 @@ fn opens(kind: Kind) -> (&'static [&'static str], &'static str) {
         | Kind::Notes
         | Kind::Photos
         | Kind::System
-        | Kind::Usage => (&[], ""),
+        | Kind::Usage
+        | Kind::Countdown => (&[], ""),
     }
 }
 
@@ -839,7 +841,19 @@ fn opens(kind: Kind) -> (&'static [&'static str], &'static str) {
             "kcm_bluetooth",
             "org.gnome.settings",
         ],
-        Kind::Music | Kind::Timer | Kind::Notes | Kind::Photos | Kind::System | Kind::Usage => &[],
+        Kind::Network => &[
+            "gnome-wifi-panel",
+            "gnome-network-panel",
+            "kcm_networkmanagement",
+            "org.gnome.settings",
+        ],
+        Kind::Music
+        | Kind::Timer
+        | Kind::Notes
+        | Kind::Photos
+        | Kind::System
+        | Kind::Usage
+        | Kind::Countdown => &[],
     };
     (names, "")
 }
@@ -863,6 +877,7 @@ pub async fn widgets_open(app: AppHandle, kind: Kind) -> bool {
     let page = match kind {
         Kind::Weather if config.place.is_none() => "widgets",
         Kind::Notes => "widgetsnote",
+        Kind::Countdown => "widgetscountdown",
         Kind::Photos if config.photos.is_empty() => "widgetsphotos",
         Kind::System => "memory",
         _ => "",

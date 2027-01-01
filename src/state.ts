@@ -127,6 +127,8 @@ export interface Config {
     photos: string;
     /** Time zones of the world clock; a few big cities without any. */
     zones: string[];
+    /** Day that is waited for, "2027-07-14"; empty until one is chosen. */
+    countdown: { date: string; name: string };
     capsule: Capsule;
   };
 }

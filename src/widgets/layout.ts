@@ -3,7 +3,7 @@
 // Whoever took the icons of the desktop off their grid places the tiles freely
 // too. The sizes are those of `Kind::sizes` in src-tauri/crates/lb-core/src/widgets.rs.
 
-export type Kind = "clock" | "digital" | "date" | "weather" | "battery" | "month" | "music" | "timer" | "notes" | "photos" | "system" | "world" | "usage";
+export type Kind = "clock" | "digital" | "date" | "weather" | "battery" | "month" | "music" | "timer" | "notes" | "photos" | "system" | "world" | "usage" | "network" | "countdown";
 export type Size = "small" | "medium" | "large";
 export interface Tile {
   kind: Kind;
@@ -29,6 +29,8 @@ export const SIZES: Record<Kind, Size[]> = {
   system: ["small", "medium"],
   world: ["medium", "small"],
   usage: ["medium", "small"],
+  network: ["small", "medium"],
+  countdown: ["small", "medium"],
 };
 export const KINDS = Object.keys(SIZES) as Kind[];
 

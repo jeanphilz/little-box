@@ -1188,6 +1188,15 @@
                   <select id="widgets-zone" class="lb-input" data-i18n-label="widgets.zonesAdd"></select>
                   <p class="hint tip" data-i18n="widgets.zonesHint"></p>
                 </section>
+                <section class="panel" id="widgets-countdown-panel" hidden>
+                  <h2><label for="widgets-countdown-date" data-i18n="widgets.countdown"></label></h2>
+                  <div class="actions">
+                    <input id="widgets-countdown-date" class="lb-input" type="date" min="1970-01-01" max="9999-12-31" placeholder="2027-07-14" />
+                    <input id="widgets-countdown-name" class="lb-input" type="text" maxlength="60" autocomplete="off" dir="auto" data-i18n-label="widgets.countdownName" data-i18n-placeholder="widgets.countdownName" />
+                    <button type="button" class="lb-btn" id="widgets-countdown-forget" data-i18n="widgets.countdownForget" hidden></button>
+                  </div>
+                  <p class="hint tip" data-i18n="widgets.countdownHint"></p>
+                </section>
                 <section class="panel" id="widgets-weather-panel">
                   <h2 data-i18n="widgets.weather"></h2>
                   <p id="widgets-place" dir="auto"></p>

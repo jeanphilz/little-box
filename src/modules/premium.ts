@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { iconElement } from "../icons";
 import { element } from "../state";
 import { room, SIZES, type Kind } from "../widgets/layout";
-import { sample } from "../widgets/samples";
+import { sample, sampleCountdown } from "../widgets/samples";
 import { createFace } from "../widgets/tiles";
 
 /** From the shadow to the light. */
@@ -76,7 +76,7 @@ function card(kind: Kind) {
   const name = document.createElement("span");
   name.textContent = t(`widgets.${kind}`);
   node.append(desk, name);
-  const face = createFace(kind, tile, () => ({ city: t("widgets.city"), note: t("widgets.noteSample"), zones: [] }), sample);
+  const face = createFace(kind, tile, () => ({ city: t("widgets.city"), note: t("widgets.noteSample"), zones: [], countdown: sampleCountdown(t("widgets.countdownSample")) }), sample);
   face.draw(size);
   face.refresh();
   return node;

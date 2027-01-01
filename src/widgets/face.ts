@@ -17,6 +17,13 @@ export interface Face {
 /** Answers to the commands: the application, or the samples of the settings. */
 export type Ask = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
+/** As `Countdown` in src-tauri/crates/lb-core/src/widgets.rs. */
+export interface Countdown {
+  /** "2027-07-14"; empty until one is chosen. */
+  date: string;
+  name: string;
+}
+
 /** What the user has chosen for the widgets, besides their places. */
 export interface Chosen {
   /** City of the weather; empty without one. */
@@ -24,6 +31,7 @@ export interface Chosen {
   note: string;
   /** Time zones of the world clock. */
   zones: string[];
+  countdown: Countdown;
 }
 
 export const MINUTE = 60_000;
@@ -57,3 +65,8 @@ export const format = (options: Intl.DateTimeFormatOptions, at = new Date()) =>
 
 /** Until the time shown changes. A little late rather than early. */
 export const untilMinute = (now = new Date()) => MINUTE - (now.getSeconds() * 1000 + now.getMilliseconds()) + 20;
+
+export const untilMidnight = () => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 500;
+};

@@ -135,7 +135,7 @@ listen("config-changed", load);
 /** Page asked by the launcher, at opening or later. */
 function openPage(page: string) {
   // A tile opens what it shows, on the page of the widgets.
-  const [spot, kind] = ({ widgetsnote: ["widgets-note", "notes"], widgetsphotos: ["widgets-photos-pick", "photos"] } as const)[page] ?? [];
+  const [spot, kind] = ({ widgetsnote: ["widgets-note", "notes"], widgetsphotos: ["widgets-photos-pick", "photos"], widgetscountdown: ["widgets-countdown-date", "countdown"] } as const)[page] ?? [];
   if (spot && kind && !isHidden("widgets")) {
     open("widgets");
     openWidget(kind);

@@ -1,13 +1,14 @@
 //! What the computer is connected to: its Wi-Fi network and a Bluetooth device.
 
-use lb_core::controls::Connected;
+use lb_core::controls::{Connected, Wifi};
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 
 use crate::batteries::paired;
+use crate::radios::radios;
 
-/// Without looking around: only what is connected now.
-pub fn connected() -> Connected {
-    let wifi = || -> windows::core::Result<Option<String>> {
+/// Name of the Wi-Fi network the computer is on.
+fn network() -> Option<String> {
+    let read = || -> windows::core::Result<Option<String>> {
         // Going through all the known networks costs ten times more.
         if let Ok(profile) = NetworkInformation::GetInternetConnectionProfile()
             && profile.IsWlanConnectionProfile()?
@@ -23,8 +24,18 @@ pub fn connected() -> Connected {
         }
         Ok(None)
     };
+    read().ok().flatten()
+}
+
+/// Blocks for a moment. Nothing on a computer without Wi-Fi.
+pub fn wifi() -> Option<Wifi> {
+    Wifi::read(radios().wifi, network())
+}
+
+/// Without looking around: only what is connected now.
+pub fn connected() -> Connected {
     Connected {
-        wifi: wifi().ok().flatten(),
+        wifi: network(),
         bluetooth: paired()
             .into_iter()
             .find_map(|(_, name, connected)| connected.then_some(name)),
