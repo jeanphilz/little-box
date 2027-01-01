@@ -20,6 +20,8 @@ pub enum Kind {
     System,
     World,
     Usage,
+    Network,
+    Countdown,
 }
 
 /// One square, two side by side, or four.
@@ -32,7 +34,7 @@ pub enum Size {
 }
 
 impl Kind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Clock,
         Self::Digital,
         Self::Date,
@@ -46,15 +48,20 @@ impl Kind {
         Self::System,
         Self::World,
         Self::Usage,
+        Self::Network,
+        Self::Countdown,
     ];
 
     /// Sizes it can take, the usual one first.
     pub fn sizes(self) -> &'static [Size] {
         match self {
             Self::Clock | Self::Date => &[Size::Small],
-            Self::Digital | Self::Battery | Self::Timer | Self::System => {
-                &[Size::Small, Size::Medium]
-            }
+            Self::Digital
+            | Self::Battery
+            | Self::Timer
+            | Self::System
+            | Self::Network
+            | Self::Countdown => &[Size::Small, Size::Medium],
             Self::Weather | Self::World | Self::Usage => &[Size::Medium, Size::Small],
             Self::Month => &[Size::Small, Size::Large],
             Self::Notes | Self::Photos => &[Size::Small, Size::Medium, Size::Large],
@@ -78,6 +85,8 @@ impl Kind {
             Self::System => "widgets.system",
             Self::World => "widgets.world",
             Self::Usage => "widgets.usage",
+            Self::Network => "widgets.network",
+            Self::Countdown => "widgets.countdown",
         }
     }
 }
@@ -116,6 +125,40 @@ pub struct Place {
     pub longitude: f64,
 }
 
+/// The day that the countdown waits for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Countdown {
+    /// "2027-07-14"; empty until one is chosen.
+    pub date: String,
+    /// What happens that day, in the words of the user.
+    pub name: String,
+}
+
+/// A day of the calendar, written as "2027-07-14".
+fn is_day(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(at, byte)| match at {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    if !shaped {
+        return false;
+    }
+    let read = |from: usize, to: usize| text[from..to].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (read(0, 4), read(5, 7), read(8, 10));
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return false,
+    };
+    year >= 1970 && (1..=days).contains(&day)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct WidgetsConfig {
@@ -132,6 +175,7 @@ pub struct WidgetsConfig {
     pub photos: String,
     /// Time zones of the world clock ("Europe/Paris"); a few big cities without any.
     pub zones: Vec<String>,
+    pub countdown: Countdown,
     pub capsule: CapsuleConfig,
 }
 
@@ -140,6 +184,8 @@ const MAX_SCREEN: usize = 200;
 /// In characters.
 const MAX_NOTE: usize = 2000;
 const MAX_ZONES: usize = 4;
+/// In characters.
+const MAX_OCCASION: usize = 60;
 
 impl WidgetsConfig {
     pub fn sanitize(&mut self) {
@@ -148,6 +194,13 @@ impl WidgetsConfig {
         }
         if let Some((end, _)) = self.note.char_indices().nth(MAX_NOTE) {
             self.note.truncate(end);
+        }
+        let Countdown { date, name } = &mut self.countdown;
+        if !is_day(date) {
+            date.clear();
+        }
+        if let Some((end, _)) = name.char_indices().nth(MAX_OCCASION) {
+            name.truncate(end);
         }
         self.capsule.sanitize();
         let mut zones = Vec::new();
@@ -532,6 +585,38 @@ mod tests {
         config.sanitize();
         assert_eq!(config.note.chars().count(), MAX_NOTE);
         assert_eq!(config.zones, ["Asia/Tokyo", "UTC", "A/B", "C"]);
+    }
+
+    #[test]
+    fn a_countdown_waits_for_a_day_that_exists() {
+        for day in ["2027-07-14", "2028-02-29", "2000-02-29", "2027-12-31"] {
+            assert!(is_day(day), "{day}");
+        }
+        for day in [
+            "",
+            "2027-02-29",
+            "2100-02-29",
+            "2027-13-01",
+            "2027-00-10",
+            "2027-04-31",
+            "2027-04-00",
+            "0027-04-01",
+            "2027-4-1",
+            "14/07/2027",
+            "2027-07-1é",
+        ] {
+            assert!(!is_day(day), "{day}");
+        }
+        let mut config = WidgetsConfig {
+            countdown: Countdown {
+                date: "tomorrow".into(),
+                name: "é".repeat(MAX_OCCASION + 5),
+            },
+            ..Default::default()
+        };
+        config.sanitize();
+        assert!(config.countdown.date.is_empty());
+        assert_eq!(config.countdown.name.chars().count(), MAX_OCCASION);
     }
 
     #[test]

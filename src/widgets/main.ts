@@ -47,13 +47,15 @@ const OPENS: Partial<Record<Kind, Key>> = {
   notes: "widgets.openNote",
   photos: "widgets.nextPhoto",
   system: "widgets.openMemory",
+  network: "widgets.openNetwork",
+  countdown: "widgets.openCountdown",
 };
 /** They answer to a click themselves. */
 const OWN: Kind[] = ["music", "timer", "photos"];
 /** Windows has no calendar to open. */
 const opens = (kind: Kind) => (state.os === "windows" && (kind === "date" || kind === "month") ? undefined : OPENS[kind]);
 /** They go on behind a full screen, one minute after the other. */
-const DISCRETE: Kind[] = ["clock", "digital", "date", "month", "world", "notes"];
+const DISCRETE: Kind[] = ["clock", "digital", "date", "month", "world", "notes", "countdown"];
 /** Drawn every second: calm, they go from minute to minute. */
 const TICKING: Kind[] = ["clock", "digital"];
 /** The music is asked for less often behind an application and on the battery saver. */
@@ -97,8 +99,8 @@ let sent: number[][] = [];
 let without = "";
 
 const chosen = (): Chosen => {
-  const { place, note, zones } = state.config.widgets;
-  return { city: place?.name ?? "", note, zones };
+  const { place, note, zones, countdown } = state.config.widgets;
+  return { city: place?.name ?? "", note, zones, countdown };
 };
 /** The folder of the pictures is chosen on the page of the settings. */
 const own = (kind: Kind) => OWN.includes(kind) && !(kind === "photos" && !state.config.widgets.photos);
@@ -487,6 +489,7 @@ async function load() {
     if (was.note !== is.note) redraw("notes");
     if (was.zones.join() !== is.zones.join()) follow("world");
     if (was.photos !== is.photos) tell("photos");
+    if (was.countdown.date !== is.countdown.date || was.countdown.name !== is.countdown.name) redraw("countdown");
     const habit = before.weekStart !== state.weekStart || before.fahrenheit !== state.fahrenheit || before.hour24 !== state.hour24;
     if (before.language !== state.language || habit) {
       for (const [kind, { node, face, size }] of shown) {

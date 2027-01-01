@@ -31,6 +31,7 @@ function context(disabledPlugins: string[] = [], os = "windows"): Context {
       note: "",
       photos: "",
       zones: [],
+      countdown: { date: "", name: "" },
       capsule: {
         enabled: false,
         corner: "top-right",

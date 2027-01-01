@@ -12,6 +12,11 @@ version. It can be changed later on the status service.
 
 ## Unreleased
 
+### Features
+
+- Widgets: the network shows whether Wi-Fi is on and the name of the network. A click opens the settings of the system (#99).
+- Widgets: the countdown shows the days left until a date, with what it is for. Both stay on the computer (#99).
+
 ### Fixes
 
 - Widgets (Windows): they are still behind any application in front, not only one that fills the screen. The second hand, the lines of the seconds and the controls of the music come back with the desktop (#93).

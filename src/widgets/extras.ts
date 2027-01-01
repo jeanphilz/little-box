@@ -1,9 +1,10 @@
-// The timer, the note, the pictures, the load of the computer and the world clock.
+// The timer, the note, the pictures, the load of the computer, the world clock,
+// the Wi-Fi and the days left.
 
 import { t } from "../i18n";
 import { iconElement, type IconName } from "../icons";
 import { moving } from "../motion";
-import { type Ask, empty, type Face, face, format, habits, MINUTE, part, put, untilMinute } from "./face";
+import { type Ask, type Countdown, empty, type Face, face, format, habits, MINUTE, part, put, untilMidnight, untilMinute } from "./face";
 import { room, type Size } from "./layout";
 
 const SECOND = 1000;
@@ -479,6 +480,113 @@ export function world(tile: HTMLElement, zones: () => string[]): Face {
     refresh() {
       draw();
       return untilMinute();
+    },
+  };
+}
+
+/* ---------- Network ---------- */
+
+/** As `Wifi` in src-tauri/crates/lb-core/src/controls.rs. */
+export interface Wifi {
+  on: boolean;
+  name: string | null;
+}
+
+const SIGNAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M2.800 9.300a13.200 13.200 0 0 1 18.400 0M6.100 13.200a8.500 8.500 0 0 1 11.800 0"/></g><circle cx="12" cy="17.800" r="2.300" fill="currentColor"/></svg>';
+const WAVES = '<svg class="waves" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="24"/><circle cx="100" cy="100" r="52"/><circle cx="100" cy="100" r="80"/></svg>';
+
+export function network(tile: HTMLElement, ask: Ask): Face {
+  /** `undefined` until it is read, `null` on a computer without Wi-Fi. */
+  let known: Wifi | null | undefined;
+  const draw = () => {
+    tile.classList.toggle("is-online", !!known?.name);
+    if (known === undefined) return put(tile, face(""));
+    if (!known) return put(tile, empty("wifi", t("widgets.noWifi")));
+    const state = known.on ? (known.name ?? t("widgets.notConnected")) : t("notice.off");
+    const holder = face("network");
+    holder.innerHTML = `${known.name ? WAVES : ""}<div class="signal">${SIGNAL}</div>`;
+    const about = part("div");
+    about.append(part("small", "", t("capsule.act.wifi")), part("strong", "", state));
+    holder.append(about);
+    holder.classList.toggle("is-off", !known.name);
+    put(tile, holder);
+  };
+  return {
+    draw,
+    async refresh() {
+      const next = await ask<Wifi | null>("computer_wifi");
+      if (known === undefined || next?.on !== known?.on || next?.name !== known?.name) {
+        known = next;
+        draw();
+      }
+      return 15 * SECOND;
+    },
+  };
+}
+
+/* ---------- Days left ---------- */
+
+/** Midnight that day, in days; nothing for what is not a day. */
+function dayOf(date: string) {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) ?? [];
+  if (!year) return null;
+  const at = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return at.toISOString().startsWith(date) ? at.getTime() / 86_400_000 : null;
+}
+
+/** Days from today to this one, below zero once it is over. */
+export function daysLeft(date: string, now = new Date()) {
+  const day = dayOf(date);
+  return day === null ? null : day - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000;
+}
+
+/** "in", "12", "days", in the order of the language; only `count` for "tomorrow". */
+export function inDays(days: number, language: string) {
+  const parts = new Intl.RelativeTimeFormat(language, { numeric: "auto" }).formatToParts(days, "day");
+  const from = parts.findIndex(({ type }) => type !== "literal");
+  const text = (some: typeof parts) => some.map(({ value }) => value).join("").trim();
+  if (from < 0) return { before: "", count: text(parts), after: "", isWord: true };
+  // A thousand days are written in several parts.
+  const rest = parts.slice(from).findIndex(({ type }) => type === "literal");
+  const to = rest < 0 ? parts.length : from + rest;
+  return { before: text(parts.slice(0, from)), count: text(parts.slice(from, to)), after: text(parts.slice(to)), isWord: false };
+}
+
+export function countdown(tile: HTMLElement, chosen: () => Countdown): Face {
+  let size: Size = "small";
+  const draw = () => {
+    const { date, name } = chosen();
+    const days = daysLeft(date);
+    tile.classList.toggle("has-day", days !== null);
+    tile.classList.toggle("is-past", days !== null && days < 0);
+    if (days === null) return put(tile, empty("time", t("widgets.countdownEmpty")));
+    const { before, count, after, isWord } = inDays(days, document.documentElement.lang || "en");
+    const day = (options: Intl.DateTimeFormatOptions) => format({ ...options, timeZone: "UTC" }, new Date(`${date}T00:00:00Z`));
+    const number = part("strong", isWord ? "is-word" : count.length > 3 ? "is-long" : "", count);
+    // "12 days" is enough for what is to come; "12 days ago" needs all its words.
+    const words = [days < 0 && before ? part("span", "", before) : null, number, after ? part("span", "", after) : null];
+    const left = part("div", "left");
+    left.append(...words.filter((word) => word !== null));
+    const about = part("div", "until");
+    about.append(part("b", "", name.trim() || t("widgets.countdown")));
+    const holder = face("countdown", about);
+    if (size === "small") about.append(part("small", "", day({ day: "numeric", month: "short", year: "numeric" })));
+    else {
+      const leaf = part("div", "leaf");
+      leaf.append(part("span", "", day({ month: "short", year: "numeric" })), part("strong", "", day({ day: "numeric" }).replace(/\D+$/, "")), part("small", "", day({ weekday: "long" })));
+      holder.append(leaf);
+    }
+    about.append(left);
+    put(tile, holder);
+  };
+  return {
+    draw(next) {
+      size = next;
+      draw();
+    },
+    refresh() {
+      draw();
+      return untilMidnight();
     },
   };
 }

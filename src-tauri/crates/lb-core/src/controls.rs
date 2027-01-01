@@ -32,6 +32,43 @@ pub struct Connected {
     pub bluetooth: Option<String>,
 }
 
+/// The Wi-Fi of the computer, and the network it is on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Wifi {
+    pub on: bool,
+    pub name: Option<String>,
+}
+
+impl Wifi {
+    /// `on`: state of the radio, when the system tells it. Nothing for a computer
+    /// without Wi-Fi.
+    pub fn read(on: Option<bool>, name: Option<String>) -> Option<Self> {
+        match (on, name) {
+            // The network is still named for a moment after the radio is off.
+            (Some(false), _) => Some(Self {
+                on: false,
+                name: None,
+            }),
+            (None, None) => None,
+            (_, name) => Some(Self { on: true, name }),
+        }
+    }
+}
+
+/// Wi-Fi cards in `nmcli -t -f TYPE,CONNECTION device`: nothing without one, else
+/// the name of the network, when there is one.
+pub fn wifi_card(devices: &str) -> Option<Option<String>> {
+    let cards = devices
+        .lines()
+        .filter_map(|line| line.strip_prefix("wifi:"));
+    cards
+        .map(|name| {
+            let name = name.trim().replace("\\:", ":").replace("\\\\", "\\");
+            (!name.is_empty() && name != "--").then_some(name)
+        })
+        .reduce(|known, next| known.or(next))
+}
+
 /// First device of `bluetoothctl devices`: "Device AA:BB:CC:DD:EE:FF Name".
 pub fn first_device(devices: &str) -> Option<String> {
     devices
@@ -115,6 +152,27 @@ mod tests {
         level: 0.5,
         muted: false,
     };
+
+    #[test]
+    fn a_computer_without_wifi_says_nothing() {
+        let home = || Some("Home".to_string());
+        let wifi = |on, name| Some(Wifi { on, name });
+        assert_eq!(Wifi::read(None, None), None);
+        assert_eq!(Wifi::read(Some(false), home()), wifi(false, None));
+        assert_eq!(Wifi::read(Some(true), None), wifi(true, None));
+        assert_eq!(Wifi::read(None, home()), wifi(true, home()));
+    }
+
+    #[test]
+    fn the_wifi_card_is_found_among_the_others() {
+        assert_eq!(wifi_card("ethernet:Wired\nloopback:lo\n"), None);
+        assert_eq!(wifi_card("wifi-p2p:\nethernet:\n"), None);
+        assert_eq!(wifi_card("wifi:\nwifi-p2p:\n"), Some(None));
+        assert_eq!(
+            wifi_card("wifi:\nethernet:Wired\nwifi:Caf\u{e9}\\: 5G\n"),
+            Some(Some("Caf\u{e9}: 5G".into()))
+        );
+    }
 
     #[test]
     fn the_volume_stays_in_its_bounds() {
