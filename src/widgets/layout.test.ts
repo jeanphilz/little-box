@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   CELL,
   type Desk,
-  EDGE,
   GAP,
   grid,
   KINDS,
@@ -33,20 +32,20 @@ const desk = (more: Partial<Desk> = {}): Desk => ({
 
 /** Whole cells, on the screen, without two tiles on the same ones. */
 function tidy(places: (Place | null)[], on: Desk) {
-  const { columns, rows, left, top, across, down } = grid(on);
-  /** On a cell from one margin, or against the other one. */
-  const aligned = (at: number, start: number, step: number, cells: number, end: number) =>
-    Array.from({ length: cells }, (_, cell) => start + cell * step)
+  const { columns, rows, across, down } = grid(on);
+  /** On a cell from one side, or against the other one. */
+  const aligned = (at: number, step: number, cells: number, end: number) =>
+    Array.from({ length: cells }, (_, cell) => cell * step)
       .concat(end)
       .some((place) => Math.abs(place - at) < 0.01);
   const seen = places.filter((place) => place !== null);
   for (const { x, y, w, h } of seen) {
-    expect(aligned(x, left, across, columns, on.width - left - w)).toBe(true);
-    expect(aligned(y, top, down, rows, on.height - top - h)).toBe(true);
-    expect(x).toBeGreaterThanOrEqual(EDGE);
-    expect(y).toBeGreaterThanOrEqual(EDGE);
-    expect(x + w).toBeLessThanOrEqual(on.width - EDGE + 0.01);
-    expect(y + h).toBeLessThanOrEqual(on.height - EDGE + 0.01);
+    expect(aligned(x, across, columns, on.width - w)).toBe(true);
+    expect(aligned(y, down, rows, on.height - h)).toBe(true);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(x + w).toBeLessThanOrEqual(on.width + 0.01);
+    expect(y + h).toBeLessThanOrEqual(on.height + 0.01);
   }
   for (const [at, a] of seen.entries()) {
     for (const b of seen.slice(at + 1)) {
@@ -57,7 +56,7 @@ function tidy(places: (Place | null)[], on: Desk) {
 }
 
 describe("grid of the widgets", () => {
-  it("leaves the same gap in both directions, and along the screen", () => {
+  it("leaves the same gap in both directions, and none along the screen", () => {
     for (const [width, height] of [
       [1920, 1032],
       [1646, 1029],
@@ -69,8 +68,8 @@ describe("grid of the widgets", () => {
       const { columns, rows, wide, high, across, down } = grid(desk({ width, height }));
       expect(across - wide).toBeCloseTo(GAP);
       expect(down - high).toBeCloseTo(GAP);
-      expect(EDGE + columns * across - GAP + EDGE).toBeCloseTo(width);
-      expect(EDGE + rows * down - GAP + EDGE).toBeCloseTo(height);
+      expect(columns * across - GAP).toBeCloseTo(width);
+      expect(rows * down - GAP).toBeCloseTo(height);
       // The tiles still look square.
       expect(Math.max(wide, high) / Math.min(wide, high)).toBeLessThan(1.15);
       expect(Math.min(wide, high)).toBeGreaterThanOrEqual(150);
@@ -85,8 +84,8 @@ describe("grid of the widgets", () => {
     // The date goes back up next to the clock.
     expect(
       places.map((place) => [
-        Math.round((place!.x - EDGE) / across) - (columns - 2),
-        Math.round((place!.y - EDGE) / down),
+        Math.round(place!.x / across) - (columns - 2),
+        Math.round(place!.y / down),
       ]),
     ).toEqual([
       [0, 0],
@@ -97,11 +96,11 @@ describe("grid of the widgets", () => {
   });
 
   it("takes more columns on a low screen", () => {
-    const on = desk({ height: span(2) + 2 * EDGE });
+    const on = desk({ height: span(2) });
     const seen = tidy(settle(tiles, on), on);
     expect(seen).toHaveLength(4);
     const { columns, across } = grid(on);
-    expect(Math.min(...seen.map(({ x }) => x))).toBeCloseTo(EDGE + (columns - 4) * across);
+    expect(Math.min(...seen.map(({ x }) => x))).toBeCloseTo((columns - 4) * across);
   });
 
   it("drops a tile on the nearest cells", () => {
@@ -112,13 +111,13 @@ describe("grid of the widgets", () => {
       "clock",
     );
     const { across, down } = grid(on);
-    expect(place).toMatchObject({ x: EDGE + 2 * across, y: EDGE + down });
+    expect(place).toMatchObject({ x: 2 * across, y: down });
   });
 
   it("goes next to the tile that has the place, which does not move", () => {
     const on = desk();
     const { across, down } = grid(on);
-    const there = { x: EDGE + across, y: EDGE + down };
+    const there = { x: across, y: down };
     const [dropped, other] = settle(
       [
         { kind: "clock", size: "small", x: there.x + 5, y: there.y + 5 },
@@ -151,7 +150,7 @@ describe("grid of the widgets", () => {
     }
   });
 
-  it("keeps the same margin along the four sides, for every size", () => {
+  it("reaches the four sides, for every size", () => {
     for (const [width, height] of [
       [1920, 1040],
       [1645.7, 1028.6],
@@ -164,16 +163,16 @@ describe("grid of the widgets", () => {
       ] as const) {
         const on = desk({ width, height });
         const at = (x: number, y: number) => settle([{ kind, size, x, y }], on)[0]!;
-        expect(at(0, 0)).toMatchObject({ x: EDGE, y: EDGE, size });
+        expect(at(0, 0)).toMatchObject({ x: 0, y: 0, size });
         const far = at(width, height);
-        expect(far.x + far.w).toBeCloseTo(width - EDGE);
-        expect(far.y + far.h).toBeCloseTo(height - EDGE);
+        expect(far.x + far.w).toBeCloseTo(width);
+        expect(far.y + far.h).toBeCloseTo(height);
       }
     }
   });
 
   it("becomes smaller, or waits, when there is no room left", () => {
-    const on = desk({ width: span(2) + 2 * EDGE, height: span(2) + 2 * EDGE });
+    const on = desk({ width: span(2), height: span(2) });
     const places = settle(
       [
         { kind: "clock", size: "small", x: 0, y: 0 },
@@ -236,8 +235,8 @@ describe("grid of the widgets", () => {
   it("goes back to its place when the icons are hidden again", () => {
     const wish: Tile = { kind: "clock", size: "small", x: 0, y: 0 };
     const on = desk({ icons: [[0, 0, 76, 104]] });
-    expect(settle([wish], on)[0]).not.toMatchObject({ x: EDGE, y: EDGE });
-    expect(settle([wish], { ...on, icons: [] })[0]).toMatchObject({ x: EDGE, y: EDGE });
+    expect(settle([wish], on)[0]).not.toMatchObject({ x: 0, y: 0 });
+    expect(settle([wish], { ...on, icons: [] })[0]).toMatchObject({ x: 0, y: 0 });
   });
 
   it("leaves a tile exactly where it was dropped without a grid", () => {
@@ -253,7 +252,7 @@ describe("grid of the widgets", () => {
       "clock",
     );
     expect(clock).toMatchObject({ x: 311, y: 207, size: "small" });
-    expect(music).toMatchObject({ x: 1920 - EDGE - span(2), y: EDGE, size: "large" });
+    expect(music).toMatchObject({ x: 1920 - span(2), y: 0, size: "large" });
     // Never moved: it is still arranged for the user.
     expect(date).not.toBeNull();
   });
