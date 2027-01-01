@@ -11,8 +11,6 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "transitive zvariant via tauri-plugin-single-instance -> zbus 5.x" },
     { id = "RUSTSEC-2026-0371", reason = "transitive zbus_names via tauri-plugin-single-instance -> zbus 5.x" },
     { id = "RUSTSEC-2026-0372", reason = "transitive zvariant_derive via tauri-plugin-single-instance -> zbus 5.x" },
-    # zbus 5.19.0 is required by lb-linux and tauri-plugin-single-instance; the fix is only in 6.9.0.
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5.x via lb-linux and tauri-plugin-single-instance; patched only in zbus 6.9.0" },
 ]
 
 [licenses]
