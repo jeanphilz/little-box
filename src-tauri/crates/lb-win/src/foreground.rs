@@ -18,9 +18,9 @@ use windows::Win32::UI::Shell::{
     QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
-    GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_APPWINDOW,
+    EnumWindows, FindWindowExW, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
+    GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_APPWINDOW,
     WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR, w};
@@ -181,6 +181,30 @@ pub fn is_ours() -> bool {
     }
 }
 
+/// The desktop itself, or a taskbar.
+fn is_shell(window: HWND) -> bool {
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(window, &mut class) }.max(0) as usize;
+    matches!(
+        String::from_utf16_lossy(&class[..len]).as_str(),
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
+/// An application is in front, whatever its size: neither the desktop, the
+/// taskbar, the Start menu nor a popup of little-box.
+pub fn is_app_in_front() -> bool {
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_invalid() || unsafe { IsIconic(window) }.as_bool() || is_shell(window) {
+        return false;
+    }
+    // A dialog stands for the window that opened it.
+    let owner = unsafe { GetAncestor(window, GA_ROOTOWNER) };
+    (is_app_window(window) || (!owner.is_invalid() && is_app_window(owner)))
+        && !OWN_POPUPS.contains(&title_of(window).as_str())
+        && !is_above_all()
+}
+
 /// Full-screen game, video or presentation.
 pub fn is_fullscreen() -> bool {
     unsafe {
@@ -196,10 +220,7 @@ pub fn is_fullscreen() -> bool {
         if window.is_invalid() {
             return false;
         }
-        let mut class = [0u16; 64];
-        let len = GetClassNameW(window, &mut class).max(0) as usize;
-        let class = String::from_utf16_lossy(&class[..len]);
-        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+        if is_shell(window) {
             return false;
         }
         if GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 {
@@ -287,6 +308,19 @@ pub(crate) fn app_windows() -> Vec<HWND> {
     windows
 }
 
+/// Windows of little-box that are not applications to the user.
+const OWN_POPUPS: [&str; 3] = [
+    "little-box launcher",
+    "little-box clipboard",
+    "little-box widgets",
+];
+
+fn title_of(window: HWND) -> String {
+    let mut title = [0u16; 256];
+    let len = unsafe { GetWindowTextW(window, &mut title) }.max(0) as usize;
+    String::from_utf16_lossy(&title[..len])
+}
+
 /// A window that the launcher can bring back.
 #[derive(Debug, Clone)]
 pub struct OpenWindow {
@@ -302,15 +336,8 @@ pub fn open_windows() -> Vec<OpenWindow> {
     app_windows()
         .into_iter()
         .filter_map(|window| {
-            let mut title = [0u16; 256];
-            let len = unsafe { GetWindowTextW(window, &mut title) }.max(0) as usize;
-            let title = String::from_utf16_lossy(&title[..len]);
-            let own_popup = [
-                "little-box launcher",
-                "little-box clipboard",
-                "little-box widgets",
-            ];
-            if len == 0 || own_popup.contains(&title.as_str()) {
+            let title = title_of(window);
+            if title.is_empty() || OWN_POPUPS.contains(&title.as_str()) {
                 return None;
             }
             Some(OpenWindow {

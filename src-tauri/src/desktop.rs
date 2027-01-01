@@ -16,13 +16,14 @@ mod platform {
         batteries, battery_saver, busy_pids, buttons_down, buy, clipboard_text, close_windows,
         computer_battery, computer_sound, connected, control_services, cursor_area, desktop_icons,
         desktop_icons_mark, dismiss_shell_panel, drives, everything_runs, everything_search,
-        fahrenheit, file_description, focus_window, hide_level_panel, hour24, idle, is_fullscreen,
-        is_maximized_at, let_clicks_through, local_time, lower, media_command, media_cover,
-        media_seek, media_volume, memory_status, now_playing, open_target, open_windows, own_mark,
-        owns, package_version, paste_into, pick_color, pick_folder, pin_to_desktop, places, price,
-        priority, processor_time, radios, recycle, restore_priority, resume, reveal,
-        running_services, session_command, set_radio, shortcut_target, store_apps, suspend,
-        user_folders, wait_for_exit, wallpaper, week_start,
+        fahrenheit, file_description, focus_window, hide_level_panel, hour24, idle,
+        is_app_in_front, is_fullscreen, is_maximized_at, let_clicks_through, local_time, lower,
+        media_command, media_cover, media_seek, media_volume, memory_status, now_playing,
+        open_target, open_windows, own_mark, owns, package_version, paste_into, pick_color,
+        pick_folder, pin_to_desktop, places, price, priority, processor_time, radios, recycle,
+        restore_priority, resume, reveal, running_services, session_command, set_radio,
+        shortcut_target, store_apps, suspend, user_folders, wait_for_exit, wallpaper, week_start,
+        wifi,
     };
 
     /// Services that the memory profile can stop.
@@ -71,7 +72,7 @@ mod platform {
         is_maximized_at, knows_foreground, listing, lower, media_command, media_cover, media_raise,
         media_seek, media_volume, memory_status, now_playing, open_target, own_command, own_mark,
         paste_into, pick_color, priority, processor_time, radios, restore_priority, resume, reveal,
-        running_services, set_radio, suspend, wait_for_exit, wallpaper, week_start,
+        running_services, set_radio, suspend, wait_for_exit, wallpaper, week_start, wifi,
     };
     pub use lb_linux::{
         activate_window, active_window, application_icon, applications, clipboard_text,
@@ -81,6 +82,11 @@ mod platform {
     };
 
     pub const SERVICES: &[ServiceGroup] = memory::LINUX_SERVICES;
+
+    /// Not asked for: the widgets are always still on Linux.
+    pub fn is_app_in_front() -> bool {
+        false
+    }
 
     pub fn owns(_offer: &'static str) -> Result<bool, String> {
         Ok(false)

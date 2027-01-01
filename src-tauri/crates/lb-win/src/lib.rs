@@ -50,13 +50,14 @@ pub use everything::{FoundFile, everything_runs, everything_search};
 pub use files::{Drive, Place, drives, pick_folder, places, recycle, user_folders};
 pub use focus::dismiss_shell_panel;
 pub use foreground::{
-    OpenWindow, RunningApp, is_fullscreen, is_maximized_at, open_windows, running_apps,
+    OpenWindow, RunningApp, is_app_in_front, is_fullscreen, is_maximized_at, open_windows,
+    running_apps,
 };
 pub use foreground::{active_program, idle};
 pub use hook::{Engine, KeyReport, Listener, Options, VolumeListener};
 pub use icons::icon_png;
 pub use layout::{Layout, key_chars, layouts};
-pub use links::connected;
+pub use links::{connected, wifi};
 pub use media::{media_command, media_cover, media_seek, now_playing};
 pub use memory::{
     busy_pids, close_windows, control_services, file_description, lower, memory_status, own_mark,

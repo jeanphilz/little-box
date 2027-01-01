@@ -29,6 +29,8 @@ interface State {
   hour24: boolean;
   /** An application is in full screen. */
   paused: boolean;
+  /** An application is in front, whatever its size. */
+  behind: boolean;
   /** The battery saver is on. */
   saving: boolean;
 }
@@ -45,16 +47,18 @@ const OPENS: Partial<Record<Kind, Key>> = {
   notes: "widgets.openNote",
   photos: "widgets.nextPhoto",
   system: "widgets.openMemory",
+  network: "widgets.openNetwork",
+  countdown: "widgets.openCountdown",
 };
 /** They answer to a click themselves. */
 const OWN: Kind[] = ["music", "timer", "photos"];
 /** Windows has no calendar to open. */
 const opens = (kind: Kind) => (state.os === "windows" && (kind === "date" || kind === "month") ? undefined : OPENS[kind]);
 /** They go on behind a full screen, one minute after the other. */
-const DISCRETE: Kind[] = ["clock", "digital", "date", "month", "world", "notes"];
+const DISCRETE: Kind[] = ["clock", "digital", "date", "month", "world", "notes", "countdown"];
 /** Drawn every second: calm, they go from minute to minute. */
 const TICKING: Kind[] = ["clock", "digital"];
-/** The music is asked for less often on the battery saver. */
+/** The music is asked for less often behind an application and on the battery saver. */
 const SLOW = 3000;
 /** Without an answer, the close button leaves by itself. */
 const CLOSING = 6000;
@@ -84,6 +88,7 @@ let held: { kind: Kind; x: number; y: number; far: boolean; at: { x: number; y: 
 let sizing: { kind: Kind; x: number; y: number; moved: boolean } | null = null;
 
 let paused = false;
+let behind = false;
 let saving = false;
 let plain = false;
 /** The tile that shows its close button, after a right click. */
@@ -94,8 +99,8 @@ let sent: number[][] = [];
 let without = "";
 
 const chosen = (): Chosen => {
-  const { place, note, zones } = state.config.widgets;
-  return { city: place?.name ?? "", note, zones };
+  const { place, note, zones, countdown } = state.config.widgets;
+  return { city: place?.name ?? "", note, zones, countdown };
 };
 /** The folder of the pictures is chosen on the page of the settings. */
 const own = (kind: Kind) => OWN.includes(kind) && !(kind === "photos" && !state.config.widgets.photos);
@@ -117,9 +122,9 @@ async function follow(kind: Kind) {
   clearTimeout(tile.timer);
   // The full screen came during the answer: the end of it starts again.
   if (paused && !DISCRETE.includes(kind)) return tile.face.pause?.();
-  if (paused || ((saving || plain) && TICKING.includes(kind))) next = Math.max(next, untilMinute());
+  if (paused || ((behind || saving || plain) && TICKING.includes(kind))) next = Math.max(next, untilMinute());
   // Whoever started the timer looks at its seconds.
-  else if (saving && kind !== "timer") next = Math.max(next, SLOW);
+  else if ((behind || saving) && kind !== "timer") next = Math.max(next, SLOW);
   tile.timer = setTimeout(() => follow(kind), next);
 }
 
@@ -151,15 +156,21 @@ function pause(on: boolean) {
   calm();
 }
 
+function goBehind(on: boolean) {
+  if (behind === on) return;
+  behind = on;
+  calm();
+}
+
 function saveBattery(on: boolean) {
   if (saving === on) return;
   saving = on;
   calm();
 }
 
-const still = () => paused || saving || plain;
+const still = () => paused || behind || saving || plain;
 
-/** Behind an application that fills the screen and on the battery saver, nothing
+/** Behind an application, whatever its size, and on the battery saver, nothing
  * moves by itself. */
 function calm() {
   group.classList.toggle("is-calm", still());
@@ -464,6 +475,7 @@ async function load() {
   group.classList.toggle("is-still", placed);
   calm();
   tiles = state.config.widgets.tiles;
+  goBehind(state.behind);
   saveBattery(state.saving);
   pause(state.paused);
   lay();
@@ -477,6 +489,7 @@ async function load() {
     if (was.note !== is.note) redraw("notes");
     if (was.zones.join() !== is.zones.join()) follow("world");
     if (was.photos !== is.photos) tell("photos");
+    if (was.countdown.date !== is.countdown.date || was.countdown.name !== is.countdown.name) redraw("countdown");
     const habit = before.weekStart !== state.weekStart || before.fahrenheit !== state.fahrenheit || before.hour24 !== state.hour24;
     if (before.language !== state.language || habit) {
       for (const [kind, { node, face, size }] of shown) {
@@ -499,6 +512,7 @@ async function start() {
   });
   await listen("widgets-changed", load);
   await listen<boolean>("widgets-paused", ({ payload }) => pause(payload));
+  await listen<boolean>("widgets-behind", ({ payload }) => goBehind(payload));
   await listen<boolean>("widgets-saving", ({ payload }) => saveBattery(payload));
   await listen<TimerState>("timer-changed", ({ payload }) => {
     tell("timer", payload);

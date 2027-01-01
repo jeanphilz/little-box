@@ -5,7 +5,9 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use lb_core::controls::{Connected, Radio, Radios, Sound, first_device, parse_pactl};
+use lb_core::controls::{
+    Connected, Radio, Radios, Sound, Wifi, first_device, parse_pactl, wifi_card,
+};
 
 /// What it writes, in English; `None` if it is missing or fails.
 fn ask(program: &str, arguments: &[&str]) -> Option<String> {
@@ -18,8 +20,18 @@ fn ask(program: &str, arguments: &[&str]) -> Option<String> {
     output.status.success().then_some(text)
 }
 
+fn wifi_on() -> Option<bool> {
+    ask("nmcli", &["radio", "wifi"]).map(|text| text.trim() == "enabled")
+}
+
+/// Nothing on a computer without Wi-Fi: its radio is said to be on all the same.
+pub fn wifi() -> Option<Wifi> {
+    let name = wifi_card(&ask("nmcli", &["-t", "-f", "TYPE,CONNECTION", "device"])?)?;
+    Wifi::read(wifi_on(), name)
+}
+
 pub fn radios() -> Radios {
-    let wifi = ask("nmcli", &["radio", "wifi"]).map(|text| text.trim() == "enabled");
+    let wifi = wifi_on();
     // Without a controller, `show` fails.
     let bluetooth =
         ask("bluetoothctl", &["show"]).map(|text| text.lines().any(|l| l.trim() == "Powered: yes"));

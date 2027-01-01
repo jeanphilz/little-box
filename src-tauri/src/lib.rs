@@ -277,6 +277,7 @@ pub fn run() {
             widgets::widgets_buy,
             widgets::computer_batteries,
             tiles::computer_load,
+            tiles::computer_wifi,
             tiles::timer_state,
             tiles::timer_do,
             tiles::widgets_photo,

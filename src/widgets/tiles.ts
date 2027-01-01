@@ -8,8 +8,8 @@ import { type Lyrics, lyricsPane } from "../launcher/lyrics";
 import type { Playing } from "../playing";
 import type { Battery } from "../launcher/quick";
 import { curve, moving } from "../motion";
-import { notes, photos, system, timer, usage, world } from "./extras";
-import { type Ask, type Chosen, empty, type Face, face, format, habits, MINUTE, part, put } from "./face";
+import { countdown, network, notes, photos, system, timer, usage, world } from "./extras";
+import { type Ask, type Chosen, empty, type Face, face, format, habits, MINUTE, part, put, untilMidnight } from "./face";
 import { room, seconds, type Kind, type Size } from "./layout";
 import { drawSky, sky, skyName } from "./weather";
 
@@ -26,11 +26,6 @@ function same<T extends object>(a: T | null | undefined, b: T | null | undefined
   return (Object.keys(b) as (keyof T)[]).every((key) => a[key] === b[key]);
 }
 const sameList = <T extends object>(a: T[], b: T[]) => a.length === b.length && a.every((item, at) => same(item, b[at]));
-
-const untilMidnight = () => {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 500;
-};
 
 /* ---------- Clocks ---------- */
 
@@ -314,7 +309,7 @@ function music(tile: HTMLElement, ask: Ask): Face {
   /** Lyrics, except on the small tile: wanted, and of which track. */
   let wanting = false;
   let sung = "";
-  /** Neither a full screen nor the battery saver. */
+  /** Neither an application in front nor the battery saver. */
   let allowed = true;
   /** What the pane shows: nothing yet, a sentence, or the lyrics. */
   let words: "" | "note" | "lines" = "";
@@ -636,5 +631,9 @@ export function createFace(kind: Kind, tile: HTMLElement, chosen: () => Chosen, 
       return world(tile, () => chosen().zones);
     case "usage":
       return usage(tile, ask);
+    case "network":
+      return network(tile, ask);
+    case "countdown":
+      return countdown(tile, () => chosen().countdown);
   }
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use lb_core::controls::Wifi;
 use lb_core::timer::{Action, Timer};
 use serde::Serialize;
 use tauri::ipc::Response;
@@ -166,6 +167,15 @@ fn disk() -> u32 {
         .map_or(0, |drive| share(drive.total - drive.free, drive.total));
     *last = Some((Instant::now(), used));
     used
+}
+
+/// Nothing on a computer without Wi-Fi.
+#[tauri::command]
+pub async fn computer_wifi() -> Option<Wifi> {
+    tauri::async_runtime::spawn_blocking(desktop::wifi)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// The processor since the last question.

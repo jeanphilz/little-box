@@ -9,8 +9,8 @@ import { joinColon, t, type Key } from "../i18n";
 import { iconElement } from "../icons";
 import { element, renderers, save, state, type Capsule, type Config } from "../state";
 import { KINDS, room, SIZES, type Kind, type Size } from "../widgets/layout";
-import { sample } from "../widgets/samples";
-import { cityOf, ZONES } from "../widgets/extras";
+import { sample, sampleCountdown } from "../widgets/samples";
+import { cityOf, daysLeft, ZONES } from "../widgets/extras";
 import { battery } from "../capsule/icons";
 import type { Chosen, Face } from "../widgets/face";
 import { isHidden } from "./arrange";
@@ -97,6 +97,9 @@ export function initWidgets() {
   const forgetFolder = element<HTMLButtonElement>("widgets-photos-forget");
   const zoneList = element("widgets-zones");
   const zone = element<HTMLSelectElement>("widgets-zone");
+  const day = element<HTMLInputElement>("widgets-countdown-date");
+  const occasion = element<HTMLInputElement>("widgets-countdown-name");
+  const forgetDay = element<HTMLButtonElement>("widgets-countdown-forget");
   const restart = element("widgets-restart");
   const unsupported = element("widgets-unsupported");
   const full = element("widgets-full");
@@ -113,6 +116,7 @@ export function initWidgets() {
       city: widgets().place?.name ?? t("widgets.city"),
       note: widgets().note || t("widgets.noteSample"),
       zones: widgets().zones,
+      countdown: widgets().countdown.date ? widgets().countdown : sampleCountdown(widgets().countdown.name || t("widgets.countdownSample")),
     };
   }
 
@@ -297,7 +301,7 @@ export function initWidgets() {
     element("widget-name").textContent = t(isCapsule ? "capsule.title" : `widgets.${page as Kind}`);
     element("widget-about").textContent = t(isCapsule ? "capsule.about" : page === "usage" ? "widgets.usageHint" : "widgets.moveHint");
     switched.checked = widgets().enabled && (isCapsule ? widgets().capsule.enabled && !isCapsuleLocked() : has(page as Kind) && !locked(page as Kind));
-    for (const [kind, panel] of [["notes", "note"], ["photos", "photos"], ["world", "zones"], ["weather", "weather"], ["music", "music"], ["capsule", "capsule"], ["capsule", "tells"]]) {
+    for (const [kind, panel] of [["notes", "note"], ["photos", "photos"], ["world", "zones"], ["countdown", "countdown"], ["weather", "weather"], ["music", "music"], ["capsule", "capsule"], ["capsule", "tells"]]) {
       // The lyrics are all there is to choose for the music, and Linux has none.
       element(`widgets-${panel}-panel`).hidden = page !== kind || (kind === "music" && state.platform?.os === "linux");
     }
@@ -477,6 +481,9 @@ export function initWidgets() {
     drawPage();
     // Not under the hand of who writes.
     if (document.activeElement !== note) note.value = widgets().note;
+    if (document.activeElement !== day) day.value = widgets().countdown.date;
+    if (document.activeElement !== occasion) occasion.value = widgets().countdown.name;
+    forgetDay.hidden = !widgets().countdown.date;
     folder.textContent = widgets().photos;
     folder.hidden = forgetFolder.hidden = !widgets().photos;
     const chosen = widgets().zones.length ? widgets().zones : ZONES;
@@ -526,6 +533,31 @@ export function initWidgets() {
     writing = setTimeout(keep, 600);
   });
   note.addEventListener("change", keep);
+
+  let naming: ReturnType<typeof setTimeout> | undefined;
+  const keepOccasion = () => {
+    clearTimeout(naming);
+    if (widgets().countdown.name === occasion.value) return;
+    widgets().countdown.name = occasion.value;
+    save();
+  };
+  occasion.addEventListener("input", () => {
+    clearTimeout(naming);
+    naming = setTimeout(keepOccasion, 600);
+  });
+  occasion.addEventListener("change", keepOccasion);
+  day.addEventListener("change", () => {
+    // A day that is only half written is not one yet.
+    if (!day.validity.valid || (day.value && daysLeft(day.value) === null) || widgets().countdown.date === day.value) return;
+    widgets().countdown.date = day.value;
+    save();
+  });
+  forgetDay.addEventListener("click", () => {
+    widgets().countdown.date = "";
+    save();
+    day.focus();
+    day.value = "";
+  });
 
   element("widgets-photos-pick").addEventListener("click", async () => {
     const path = await invoke<string | null>("disk_pick");

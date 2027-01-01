@@ -185,7 +185,7 @@ html:has(body.desk) {
   border-bottom-right-radius: 14px;
 }
 
-:is([data-kind="music"].has-media, [data-kind="weather"].has-sky) .corner::before {
+:is([data-kind="music"].has-media, [data-kind="weather"].has-sky, [data-kind="network"].is-online, [data-kind="countdown"].has-day) .corner::before {
   border-color: #ffffff;
 }
 
@@ -272,7 +272,7 @@ html:has(body.desk) {
   will-change: transform;
 }
 
-/* Behind an application that fills the screen, and on the battery saver, only the
+/* Behind an application, whatever its size, and on the battery saver, only the
    minutes go on. */
 .is-calm .seconds {
   opacity: 0;
@@ -312,8 +312,7 @@ html:has(body.desk) {
 }
 
 .is-calm .rim path {
-  stroke: var(--lb-ink-primary);
-  opacity: 0.16;
+  opacity: 0;
 }
 
 /* The controls of the music only come with the pointer. */
@@ -1071,6 +1070,238 @@ html:has(body.desk) {
   fill: #20242f;
 }
 
+/* ---------- Network ---------- */
+
+[data-kind="network"].is-online {
+  color: #ffffff;
+  background: linear-gradient(160deg, #2a86f0, #0b55d4);
+}
+
+.network {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* The waves of the network, leaving from the corner. */
+.waves {
+  position: absolute;
+  inset-block-start: -58px;
+  inset-inline-end: -58px;
+  width: 190px;
+  height: 190px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 11;
+  opacity: 0.11;
+}
+
+.network .signal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #0b62e0;
+  background: #ffffff;
+  border-radius: 50%;
+}
+
+.network.is-off .signal {
+  color: var(--lb-ink-secondary);
+  background: var(--lb-line-strong);
+}
+
+.signal svg {
+  width: 26px;
+  height: 26px;
+}
+
+.network > div {
+  position: relative;
+  min-width: 0;
+}
+
+.network > div:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.network small {
+  display: block;
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
+.network.is-off small {
+  color: var(--lb-ink-secondary);
+  opacity: 1;
+}
+
+.network strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+[data-size="medium"] .network strong {
+  font-size: 24px;
+  -webkit-line-clamp: 1;
+}
+
+[data-size="medium"] .waves {
+  inset-block-start: -71px;
+  inset-inline-end: -40px;
+  width: 300px;
+  height: 300px;
+}
+
+/* ---------- Days left ---------- */
+
+[data-kind="countdown"].has-day {
+  color: #ffffff;
+  background: linear-gradient(165deg, #d4482f, #a8265a);
+}
+
+/* The day is over: its colour goes with it. */
+[data-kind="countdown"].is-past {
+  background: linear-gradient(165deg, #5f6b7c, #434c5b);
+}
+
+.countdown {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+}
+
+.until {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.until > :is(b, small) {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.until b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.until small {
+  font-size: 12px;
+  opacity: 0.88;
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: auto;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.left strong {
+  font-size: 58px;
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+}
+
+/* A thousand days and more. */
+.left strong.is-long {
+  font-size: 44px;
+}
+
+.left strong.is-word {
+  font-size: 25px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.left strong.is-word::first-letter {
+  text-transform: uppercase;
+}
+
+[data-size="medium"] .left {
+  flex-direction: row;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+[data-size="medium"] .left strong {
+  font-size: 70px;
+}
+
+[data-size="medium"] .left strong.is-long {
+  font-size: 36px;
+}
+
+[data-size="medium"] .left strong.is-word {
+  font-size: 27px;
+}
+
+/* The leaf of a calendar, for that day. */
+.leaf {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: center;
+  width: 104px;
+  overflow: hidden;
+  color: #1b1d22;
+  text-align: center;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 6px 16px -4px rgb(40 0 20 / 40%);
+}
+
+.leaf span {
+  padding: 5px 6px;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #1b1d22;
+}
+
+.leaf strong {
+  padding-top: 6px;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.leaf small {
+  padding: 2px 6px 9px;
+  overflow: hidden;
+  color: #5d6370;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* ---------- Nothing to show ---------- */
 
 .empty {
@@ -1481,15 +1712,21 @@ html:has(body.desk) {
     background: var(--lb-bg-canvas);
   }
 
-  .tile:is(.has-sky, .has-media, .has-photo) .corner::before {
+  .tile:is(.has-sky, .has-media, .has-photo, .is-online, .has-day) .corner::before {
     border-color: var(--lb-ink-secondary);
   }
 
   .rim,
   .melt,
+  .waves,
   .seconds,
   .source {
     display: none;
+  }
+
+  .network:not(.is-off) .signal {
+    color: #ffffff;
+    background: #0b62e0;
   }
 
   /* The cover as a small picture, the title beside it or under it. */

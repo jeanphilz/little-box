@@ -122,6 +122,7 @@ describe("hotkeyField", () => {
         note: "",
         photos: "",
         zones: [],
+        countdown: { date: "", name: "" },
         capsule: {
           enabled: false,
           corner: "top-right",
